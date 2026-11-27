@@ -78,6 +78,10 @@ def route(command: str, queue: Optional[Queue], branch: str, base_branch: str,
     n_done = len(done)
     active = queue.active_item()
     on_base = not branch or branch == base_branch
+    if not on_base:
+        number = _branch_issue(branch)
+        if number and any(_number(i.ref) == number for i in queue.items if i.completed):
+            on_base = True
     on_finished_branch = any(i.done_branch == branch for i in done)
 
     result: Route

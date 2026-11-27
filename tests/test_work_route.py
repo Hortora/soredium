@@ -79,9 +79,11 @@ class TestNothingActiveOnWorkingBranch:
         r = route("continue", queue(item(2), item(3)), "wip-experiment", "main")
         assert (r.stop, r.run, r.activate) == ("decision", "", "")
 
-    def test_branch_of_closed_item_is_a_decision(self):
+    def test_branch_of_closed_item_routes_to_next(self):
         r = route("continue", queue(closed(1), item(2)), "issue-1-x", "main")
-        assert r.stop == "decision"
+        assert r.run == "start"
+        assert r.activate == "o/r#2"
+        assert r.reason == "next_open_item"
 
     def test_same_number_in_two_repos_is_a_decision(self):
         q = Queue(items=[QueueItem("a/b#7", "x", False, False),
