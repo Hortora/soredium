@@ -54,8 +54,10 @@ Its CLAUDE.md holds artifact locations, routing, git discipline, and session str
 Without the marker, this is a project repo — its CLAUDE.md holds build commands,
 conventions, and project type.
 
-If `proj/CLAUDE.md` is a symlink to `wksp/CLAUDE.md`, you are editing the WORKSPACE
-CLAUDE.md through the project — apply workspace rules.
+If `proj/CLAUDE.md` is a symlink to the workspace's CLAUDE.md, you are editing the
+WORKSPACE CLAUDE.md through the project — apply workspace rules. In the notes store
+model (`.notes/` worktree), there is no separate workspace CLAUDE.md — the project
+CLAUDE.md holds everything.
 
 ### Workspace-only sections (NEVER write to project CLAUDE.md)
 
@@ -88,8 +90,8 @@ CLAUDE.md through the project — apply workspace rules.
 ### Absolute paths
 
 **Never write absolute paths** (`/Users/...`, `/home/...`) to ANY CLAUDE.md.
-Use relative paths via `proj/` and `wksp/` symlinks instead. Absolute paths
-break slot isolation — every slot clone inherits them.
+Use relative paths via `proj/` symlinks or `ctx.py` path resolution instead.
+Absolute paths break slot isolation — every slot clone inherits them.
 
 ## Workflow
 
@@ -407,7 +409,7 @@ Avoid these mistakes when updating CLAUDE.md:
 |---------|----------------|-----|
 | Writing workspace sections to project CLAUDE.md | Undoes manual separation, breaks slot isolation, erased 19 repos of fixes (#341) | Run §Content Boundary detection FIRST — never write Artifact Locations, Document Locations, Git Discipline, Structure, or `add-dir` to project CLAUDE.md |
 | Writing `# X Workspace` header to project CLAUDE.md | Project CLAUDE.md header is `# CLAUDE.md` — workspace header signals wrong context | Check `.workspace` marker before writing; project repos never get workspace headers |
-| Writing absolute paths to CLAUDE.md | Breaks slot isolation — every clone inherits them | Use `proj/` and `wksp/` symlinks for cross-repo paths |
+| Writing absolute paths to CLAUDE.md | Breaks slot isolation — every clone inherits them | Use `proj/` symlinks or `ctx.py` for cross-repo paths |
 | Modifying Project Type section | Breaks repository behavior, user-configured | Never touch this section, skip it entirely |
 | Applying changes without confirmation | User loses control | Always wait for explicit YES |
 | Documenting architecture in CLAUDE.md | Wrong file - ARC42STORIES.MD is for architecture | Focus on workflow/conventions only |

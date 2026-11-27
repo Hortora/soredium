@@ -10,8 +10,17 @@ slash-command: false
 
 # Workspace Init
 
-**Canonical workspaces only.** Slots, clones, and agents get a local `wksp/`
-directory automatically via `slot_lifecycle.py` — they do not use this skill.
+> **Migration in progress.** Permanent clones now use the notes store model
+> (`.notes/` worktree on an orphan `notes` branch) instead of companion
+> workspace repos. New clones are created with `clone_manager.create_clone`,
+> which activates the notes store automatically. Existing clones can be
+> migrated with `migrate_to_notes.py`. Canonical repos and slots still use
+> this skill's companion workspace model — their migration to notes store
+> is pending.
+
+**Canonical workspaces only.** Slots and agents get workspace state
+automatically via `slot_lifecycle.py`. Permanent clones use the notes store
+model — they do not use this skill.
 
 Creates a companion workspace at `~/claude/private/<project>/` or
 `~/claude/public/<project>/`. If the project belongs to a family of

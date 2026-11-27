@@ -54,7 +54,7 @@ The user may provide all of this in one sentence or you may need to ask.
 ### Step 2 — Find family root
 
 Walk up from CWD looking for a directory that is not itself a git repo
-and contains child directories with `wksp` symlinks. Or accept an
+and contains child directories that are git repos. Or accept an
 explicit path from the user.
 
 If the family root cannot be determined, ask:
@@ -279,8 +279,7 @@ python3 ~/.claude/skills/work-slot/slot_manager.py add-repo <slot-dir> repo=<rep
 Read output: `CLONED=yes`, `REPO_PATH=<path>`. If `ERROR=`, report and stop.
 
 The script clones the repo into the slot, sets up the isolated `.m2`,
-re-points `wksp`/`proj` symlinks, creates the feature branch, and
-updates `.slot` to include the new repo.
+creates the feature branch, and updates `.slot` to include the new repo.
 
 ---
 
@@ -327,15 +326,14 @@ nothing and enable branch hygiene scans, blog recovery, and stamp verification.
 - **Self-contained.** Everything under `slots/<N>/` — repo clones,
   one shared workspace, isolated `.m2`, `.slot` context file,
   `.queue` queue.
-- **One workspace per slot.** A single `wksp/` directory at the slot root
-  (git-inited, no remotes). Each project clone has a `wksp -> ../wksp`
-  symlink. No cloning of canonical workspaces. Workspace state never
-  flows back to canonical.
+- **One workspace per slot.** The slot root is the coordination repo. Queue
+  and work state live at the root (`.queue`). Permanent clones use the notes
+  store model (`.notes/` worktree in the project clone) instead. Workspace
+  state never flows back to canonical.
 - **Isolated .m2.** Every slot gets its own Maven local repo via
   `.mvn/maven.config`. No cross-contamination with the canonical repos.
-- **Symlinks.** Each project clone's `wksp` symlink points to the root
-  workspace. The root workspace has a `proj` symlink to the primary
-  project clone. ctx.py follows them transparently.
+- **Path resolution.** `ctx.py` and `topology.py` discover the workspace
+  via `.notes/` worktree, slot root markers, or `proj/` symlinks.
 - **Scaffold pre-created.** `.queue` and `JOURNAL.md` exist in the slot.
   work-start detects state 2 (scaffold exists) and runs the resume path.
 
@@ -364,23 +362,14 @@ should write to any cloned repo — that is the point of slots.
 
 ### Known limitations
 
-**IntelliJ rename blocked by wksp symlink.** `ide_refactor_rename` on
-types referenced in workspace markdown files (specs, plans, blog posts)
-fails with "read-only files or unresolved conflicts" when the `wksp`
-symlink is present. **Workaround:** remove the `wksp` symlink before
-the rename, ensure Maven is linked (`ide_open_project` with
-`autoLink: true`), perform the rename, then restore the symlink:
-
-```bash
-rm <repo>/wksp                    # remove symlink
-# ide_open_project with autoLink: true
-# ide_refactor_rename ...
-ln -s ../wksp <repo>/wksp                  # restore
-```
-
-The root cause is IntelliJ attempting to process text occurrences in
-non-Java files accessible via the symlink. When Maven is not linked,
-the rename also fails silently — always verify Maven is linked first.
+**IntelliJ rename blocked by symlinks.** `ide_refactor_rename` on types
+referenced in markdown files (specs, plans, blog posts) accessible via
+symlinks fails with "read-only files or unresolved conflicts".
+**Workaround:** remove the symlink before the rename, ensure Maven is
+linked (`ide_open_project` with `autoLink: true`), perform the rename,
+then restore the symlink. In the notes store model (`.notes/` worktree),
+this issue does not arise — `.notes/` is excluded from git tracking and
+IntelliJ indexing.
 
 ### What it doesn't do
 
