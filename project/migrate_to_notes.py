@@ -111,6 +111,58 @@ def migrate(project: Path, dry_run: bool = False) -> list[str]:
                 actions.append(f"copied pause stack from {pause_stack}")
             break
 
+    # Step 6: update CLAUDE.md — remove wksp references, add .notes/ note
+    claude_md = project / "CLAUDE.md"
+    if claude_md.exists():
+        actions.extend(_update_claude_md(claude_md, dry_run))
+
+    return actions
+
+
+def _update_claude_md(claude_md: Path, dry_run: bool) -> list[str]:
+    """Remove wksp/ references from CLAUDE.md and add .notes/ workspace note."""
+    import re
+    actions = []
+    content = claude_md.read_text()
+    original = content
+
+    # Replace wksp/ path references
+    content = content.replace("`wksp/`", "`.notes/`")
+    content = content.replace("wksp/", ".notes/")
+    content = re.sub(
+        r"\*\*Workspace:\*\*\s*`.notes/`",
+        "**Workspace state:** `.notes/` (notes store)",
+        content,
+    )
+
+    # Replace companion workspace instructions
+    content = re.sub(
+        r"Convention: `proj/` in workspace reaches the project repo; "
+        r"`.notes/` in the project repo reaches the workspace\.",
+        "Workspace state (queue, plans, work notes) lives in `.notes/` — "
+        "a git worktree on an orphan `notes` branch, independent of code branches.",
+        content,
+    )
+
+    # Replace two-repo git discipline
+    content = re.sub(
+        r"Two git repositories are active in every session:.*?"
+        r"(?=\n##|\n---|\Z)",
+        "Workspace state lives in `.notes/` (orphan `notes` branch). "
+        "Code lives on `main` or feature branches. They never interact.\n",
+        content,
+        flags=re.DOTALL,
+    )
+
+    if content != original:
+        if dry_run:
+            actions.append("WOULD update CLAUDE.md (remove wksp refs, add .notes/ note)")
+        else:
+            claude_md.write_text(content)
+            actions.append("updated CLAUDE.md (removed wksp refs, added .notes/ note)")
+    else:
+        actions.append("CLAUDE.md has no wksp references to update")
+
     return actions
 
 
