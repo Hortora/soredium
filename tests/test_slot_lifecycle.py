@@ -100,78 +100,62 @@ class TestAllocateSlotNumber:
 
 
 
-class TestRootWorkspaceCreation:
+class TestSlotCoordinationRepo:
     @patch("slot_lifecycle.run_cmd")
-    def test_slot_creates_root_wksp_with_workspace_marker(self, mock_cmd, tmp_path):
-        """New workspace model: one wksp/ at slot root with .workspace marker."""
+    def test_slot_root_has_gitignore_and_no_wksp(self, mock_cmd, tmp_path):
+        """New model: slot root gets .gitignore, no wksp/ directory."""
         family = tmp_path / "casehub"
         family.mkdir()
-        engine = init_repo(family / "engine")
-        ws_engine = init_repo(tmp_path / "public" / "casehub" / "engine")
-        (engine / "wksp").symlink_to(ws_engine)
+        init_repo(family / "engine")
 
         mock_cmd.return_value = (0, "", "")
 
-        with patch("slot_lifecycle.resolve_workspace_source") as mock_resolve:
-            mock_resolve.return_value = (ws_engine, "wsp-casehub-engine")
-            result = slot_lifecycle.create_slot(
-                family_root=family,
-                repos=["engine"],
-                branch="issue-99-test",
-                issue="99",
-                issue_repo="casehubio/parent",
-                covers="99",
-                context="Test root wksp",
-            )
+        result = slot_lifecycle.create_slot(
+            family_root=family,
+            repos=["engine"],
+            branch="issue-99-test",
+            issue="99",
+            issue_repo="casehubio/parent",
+            covers="99",
+            context="Test coordination repo",
+        )
 
         slot_dir = family / "slots" / str(result["slot_number"])
-        root_wksp = slot_dir / "wksp"
-        assert root_wksp.is_dir()
-        assert (root_wksp / ".workspace").exists()
+        assert (slot_dir / ".gitignore").exists()
+        gitignore = (slot_dir / ".gitignore").read_text()
+        assert "/engine" in gitignore
+        assert not (slot_dir / "wksp").exists()
+        # git init was called on slot root
+        init_calls = [c for c in mock_cmd.call_args_list
+                      if len(c[0]) > 0 and "init" in str(c[0][0])]
+        assert any(str(slot_dir) in str(c) for c in init_calls)
 
-
-
-class TestMultiRepoSharedWorkspace:
     @patch("slot_lifecycle.run_cmd")
-    def test_multi_repo_slot_shares_one_root_wksp(self, mock_cmd, tmp_path):
-        """Multi-repo slots get ONE root wksp/, not per-repo workspace clones."""
+    def test_multi_repo_slot_no_wksp_symlinks(self, mock_cmd, tmp_path):
+        """Multi-repo slots: no wksp/ dir, no wksp symlinks in clones."""
         family = tmp_path / "hortora"
         family.mkdir()
 
-        ws_trellis = init_repo(tmp_path / "public" / "hortora" / "trellis")
-        ws_pages = init_repo(tmp_path / "public" / "casehub" / "pages")
-
-        repo_a = init_repo(family / "trellis")
-        (repo_a / "wksp").symlink_to(ws_trellis)
-
-        repo_b = init_repo(family / "pages")
-        (repo_b / "wksp").symlink_to(ws_pages)
+        init_repo(family / "trellis")
+        init_repo(family / "pages")
 
         mock_cmd.return_value = (0, "", "")
 
-        with patch("slot_lifecycle.resolve_workspace_source") as mock_resolve:
-            mock_resolve.side_effect = [
-                (ws_trellis, "wsp-hortora-trellis"),
-                (ws_pages, "wsp-casehub-pages"),
-            ]
-            result = slot_lifecycle.create_slot(
-                family_root=family,
-                repos=["trellis", "pages"],
-                branch="issue-200-test",
-                issue="200",
-                issue_repo="Hortora/soredium",
-                covers="200",
-                context="Multi-repo test",
-            )
+        result = slot_lifecycle.create_slot(
+            family_root=family,
+            repos=["trellis", "pages"],
+            branch="issue-200-test",
+            issue="200",
+            issue_repo="Hortora/soredium",
+            covers="200",
+            context="Multi-repo test",
+        )
 
         slot_dir = family / "slots" / str(result["slot_number"])
-        root_wksp = slot_dir / "wksp"
-        assert root_wksp.is_dir(), "Expected one root wksp/ directory"
-        assert (root_wksp / ".workspace").exists()
-        for repo_name in ["trellis", "pages"]:
-            clone_wksp = slot_dir / repo_name / "wksp"
-            assert clone_wksp.is_symlink(), f"{repo_name}/wksp should be a symlink"
-            assert str(clone_wksp.resolve()) == str(root_wksp.resolve())
+        assert not (slot_dir / "wksp").exists()
+        gitignore = (slot_dir / ".gitignore").read_text()
+        assert "/trellis" in gitignore
+        assert "/pages" in gitignore
 
 
 
@@ -244,77 +228,50 @@ class TestCreateSlot:
     def test_clone_failure_exits(self, mock_cmd, mock_git_cmd, tmp_path, capsys):
         family = tmp_path / "casehub"
         engine = init_repo(family / "engine")
-        ws_engine = init_repo(tmp_path / "public" / "casehub" / "engine")
-        (engine / "wksp").symlink_to(ws_engine)
 
         mock_cmd.side_effect = [
+            (0, "", ""),  # git init
+            (0, "", ""),  # git config email
+            (0, "", ""),  # git config name
             (1, "", "fatal: clone failed"),  # clone fails
         ]
         mock_git_cmd.return_value = (0, "", "")
 
-        with patch("slot_lifecycle.resolve_workspace_source") as mock_resolve:
-            mock_resolve.return_value = (ws_engine, "wsp-casehub-engine")
-            with pytest.raises(slot_core.SlotCreationError, match="clone_failed"):
-                slot_lifecycle.create_slot(
-                    family_root=family,
-                    repos=["engine"],
-                    branch="issue-42-spi",
-                    issue="42",
-                    issue_repo="casehubio/engine",
-                    covers="42",
-                    context="test",
-                )
-
-
-
-class TestCreateSlotPrimaryWorkspace:
-    @patch("slot_lifecycle.run_cmd")
-    def test_errors_when_primary_repo_has_no_workspace(self, mock_cmd, tmp_path):
-        """When the primary repo has no workspace (even after discovery), create_slot should error."""
-        family = tmp_path / "casehub"
-        family.mkdir()
-        init_repo(family / "engine")
-
-        mock_cmd.return_value = (0, "", "")
-
-        with patch("slot_lifecycle.discover_workspace", return_value=None):
-            with pytest.raises(slot_core.SlotCreationError, match="primary_no_workspace"):
-                slot_lifecycle.create_slot(
-                    family_root=family,
-                    repos=["engine"],
-                    branch="issue-42-spi",
-                    issue="42",
-                    issue_repo="casehubio/engine",
-                    covers="42",
-                    context="Add SPI layer",
-                )
-
-    @patch("slot_lifecycle.run_cmd")
-    def test_discovers_workspace_and_creates_root_wksp(self, mock_cmd, tmp_path):
-        """When wksp symlink is missing but discover_workspace finds it,
-        a root wksp/ is created (not a workspace clone)."""
-        family = tmp_path / "casehub"
-        family.mkdir()
-        engine = init_repo(family / "engine")
-        ws_engine = init_repo(tmp_path / "public" / "casehub" / "engine")
-
-        mock_cmd.return_value = (0, "", "")
-
-        with patch("slot_lifecycle.resolve_workspace_source", return_value=None), \
-             patch("slot_lifecycle.discover_workspace", return_value=(ws_engine, "wsp-casehub-engine")):
-            result = slot_lifecycle.create_slot(
+        with pytest.raises(slot_core.SlotCreationError, match="clone_failed"):
+            slot_lifecycle.create_slot(
                 family_root=family,
                 repos=["engine"],
                 branch="issue-42-spi",
                 issue="42",
                 issue_repo="casehubio/engine",
                 covers="42",
-                context="Add SPI layer",
+                context="test",
             )
 
+
+
+class TestCreateSlotPrimaryWorkspace:
+    @patch("slot_lifecycle.run_cmd")
+    def test_no_workspace_needed_in_new_model(self, mock_cmd, tmp_path):
+        """New model: slots scaffold at root, no workspace required."""
+        family = tmp_path / "casehub"
+        family.mkdir()
+        init_repo(family / "engine")
+
+        mock_cmd.return_value = (0, "", "")
+
+        result = slot_lifecycle.create_slot(
+            family_root=family,
+            repos=["engine"],
+            branch="issue-42-spi",
+            issue="42",
+            issue_repo="casehubio/engine",
+            covers="42",
+            context="Add SPI layer",
+        )
         slot_dir = family / "slots" / str(result["slot_number"])
-        assert (slot_dir / "wksp").is_dir()
-        assert (slot_dir / "wksp" / ".workspace").exists()
+        assert not (slot_dir / "wksp").exists()
+        assert (slot_dir / ".gitignore").exists()
 
     @patch("slot_lifecycle.run_cmd")
     def test_no_error_when_primary_has_workspace(self, mock_cmd, tmp_path, capsys):
@@ -1330,32 +1287,28 @@ class TestMigrateRemotes:
 
 class TestCreateSlotNoWorkspaceClone:
     @patch("slot_lifecycle.run_cmd")
-    def test_no_workspace_clone_created(self, mock_cmd, tmp_path):
-        """New model: no wsp-* clone directories are created in the slot."""
+    def test_no_workspace_or_wsp_dirs_created(self, mock_cmd, tmp_path):
+        """New model: no wsp-* clone dirs and no wksp/ dir in the slot."""
         family = tmp_path / "casehub"
         family.mkdir()
-        engine = init_repo(family / "engine")
-        ws_engine = init_repo(tmp_path / "public" / "casehub" / "engine")
-        (engine / "wksp").symlink_to(ws_engine)
+        init_repo(family / "engine")
 
         mock_cmd.return_value = (0, "", "")
 
-        with patch("slot_lifecycle.resolve_workspace_source") as mock_resolve:
-            mock_resolve.return_value = (ws_engine, "wsp-casehub-engine")
-            result = slot_lifecycle.create_slot(
-                family_root=family,
-                repos=["engine"],
-                branch="issue-99-test",
-                issue="99",
-                issue_repo="casehubio/parent",
-                covers="99",
-                context="Test no wsp clone",
-            )
+        result = slot_lifecycle.create_slot(
+            family_root=family,
+            repos=["engine"],
+            branch="issue-99-test",
+            issue="99",
+            issue_repo="casehubio/parent",
+            covers="99",
+            context="Test no wsp clone",
+        )
 
         slot_dir = family / "slots" / str(result["slot_number"])
         wsp_dirs = [d for d in slot_dir.iterdir() if d.is_dir() and d.name.startswith("wsp-")]
-        assert len(wsp_dirs) == 0, f"Should not create wsp-* dirs, found: {wsp_dirs}"
-        assert (slot_dir / "wksp").is_dir()
+        assert len(wsp_dirs) == 0
+        assert not (slot_dir / "wksp").exists()
 
 
 
@@ -1990,27 +1943,26 @@ class TestPostCreationChecksSoftFail:
     def test_construction_failure_still_cleans_up(self, mock_cmd, mock_git_cmd, tmp_path):
         """Clone failures (construction phase) must still destroy the slot."""
         family = tmp_path / "casehub"
-        engine = init_repo(family / "engine")
-        ws_engine = init_repo(tmp_path / "public" / "casehub" / "engine")
-        (engine / "wksp").symlink_to(ws_engine)
+        init_repo(family / "engine")
 
         mock_cmd.side_effect = [
+            (0, "", ""),  # git init
+            (0, "", ""),  # git config email
+            (0, "", ""),  # git config name
             (1, "", "fatal: clone failed"),  # clone fails
         ]
         mock_git_cmd.return_value = (0, "", "")
 
-        with patch("slot_lifecycle.resolve_workspace_source") as mock_resolve:
-            mock_resolve.return_value = (ws_engine, "wsp-casehub-engine")
-            with pytest.raises(slot_core.SlotCreationError, match="clone_failed"):
-                slot_lifecycle.create_slot(
-                    family_root=family,
-                    repos=["engine"],
-                    branch="issue-97-test",
-                    issue="97",
-                    issue_repo="casehubio/engine",
-                    covers="97",
-                    context="clone fail test",
-                )
+        with pytest.raises(slot_core.SlotCreationError, match="clone_failed"):
+            slot_lifecycle.create_slot(
+                family_root=family,
+                repos=["engine"],
+                branch="issue-97-test",
+                issue="97",
+                issue_repo="casehubio/engine",
+                covers="97",
+                context="clone fail test",
+            )
 
         slots_dir = family / "slots"
         slot_dirs = list(slots_dir.iterdir()) if slots_dir.exists() else []

@@ -159,6 +159,7 @@ def clone_repo_pair(
     m2_dir: Path | None = None,
     strip_lifecycle: bool = True,
     ws_info: tuple[Path, str] | None = None,
+    skip_workspace: bool = False,
 ) -> RepoPairResult:
     """Clone a project repo and its workspace into target_dir.
 
@@ -212,43 +213,42 @@ def clone_repo_pair(
                      "chore: add slot infrastructure to .gitignore"])
 
     # --- workspace ---
-    # One workspace per slot/clone root, shared by all project clones.
-    # Each project clone gets a wksp -> ../wksp symlink.
-    # The root workspace is created by create_slot; here we just wire the symlink.
     ws_dir: Path | None = None
     ws_name = "wksp"
-    root_wksp = target_dir / "wksp"
 
-    if auto_discover:
-        ws_info = resolve_workspace_source(repo_path)
-        if not ws_info:
-            ws_info = discover_workspace(repo_path)
+    if not skip_workspace:
+        # Old model: one wksp/ directory per slot/clone root, shared by all
+        # project clones. Each project clone gets a wksp -> ../wksp symlink.
+        root_wksp = target_dir / "wksp"
 
-    if ws_info:
-        ws_source, _ = ws_info
-        # Create root workspace if this is the first repo being cloned
-        if not root_wksp.exists():
-            root_wksp.mkdir(exist_ok=True)
-            run_cmd(["git", "init", "-q", str(root_wksp)])
-            if branch:
-                run_cmd(["git", "-C", str(root_wksp), "checkout", "-b", branch])
-            else:
-                run_cmd(["git", "-C", str(root_wksp),
-                         "commit", "--allow-empty", "-m", "init workspace"])
-            (root_wksp / ".workspace").write_text(f"project: {clone_dest}\n")
-            create_proj_symlink(root_wksp, clone_dest)
-            replicate_claude_md(repo_path, root_wksp, clone_dest)
+        if auto_discover:
+            ws_info = resolve_workspace_source(repo_path)
+            if not ws_info:
+                ws_info = discover_workspace(repo_path)
 
-        # Symlink from project clone to root workspace
-        pc_wksp = clone_dest / "wksp"
-        if pc_wksp.is_symlink():
-            pc_wksp.unlink()
-        if not pc_wksp.exists():
-            pc_wksp.symlink_to("../wksp")
-        _exclude_symlinks(clone_dest)
+        if ws_info:
+            ws_source, _ = ws_info
+            if not root_wksp.exists():
+                root_wksp.mkdir(exist_ok=True)
+                run_cmd(["git", "init", "-q", str(root_wksp)])
+                if branch:
+                    run_cmd(["git", "-C", str(root_wksp), "checkout", "-b", branch])
+                else:
+                    run_cmd(["git", "-C", str(root_wksp),
+                             "commit", "--allow-empty", "-m", "init workspace"])
+                (root_wksp / ".workspace").write_text(f"project: {clone_dest}\n")
+                create_proj_symlink(root_wksp, clone_dest)
+                replicate_claude_md(repo_path, root_wksp, clone_dest)
 
-        path_map[str(ws_source.resolve())] = str(root_wksp)
-        ws_dir = root_wksp
+            pc_wksp = clone_dest / "wksp"
+            if pc_wksp.is_symlink():
+                pc_wksp.unlink()
+            if not pc_wksp.exists():
+                pc_wksp.symlink_to("../wksp")
+            _exclude_symlinks(clone_dest)
+
+            path_map[str(ws_source.resolve())] = str(root_wksp)
+            ws_dir = root_wksp
 
     return RepoPairResult(
         clone_dest=clone_dest, ws_dir=ws_dir, ws_name=ws_name,
@@ -399,6 +399,13 @@ def create_slot(family_root: Path, repos: list[str], branch: str,
         generate_mvn_wrapper(slot_dir)
         path_map: dict[str, str] = {}
 
+        # New format: slot root is a coordination repo. Project clone dirs
+        # are gitignored. No wksp/ directory — queue and work state live
+        # at the slot root directly.
+        run_cmd(["git", "init", "-q", str(slot_dir)])
+        run_cmd(["git", "-C", str(slot_dir), "config", "user.email", "slot@soredium.local"])
+        run_cmd(["git", "-C", str(slot_dir), "config", "user.name", "Slot"])
+
         for repo_name in repos:
             repo_path = family_root / repo_name
             if not repo_path.is_dir():
@@ -407,8 +414,13 @@ def create_slot(family_root: Path, repos: list[str], branch: str,
             sync_main(str(repo_path))
 
             pair_result = clone_repo_pair(slot_dir, repo_path, branch,
-                                          m2_dir=m2_dir)
+                                          m2_dir=m2_dir, skip_workspace=True)
             path_map.update(pair_result.path_map)
+
+        # .gitignore project clone dirs so they don't pollute the coordination repo
+        ignore_lines = [f"/{r}" for r in repos]
+        ignore_lines += ["/.m2", "/mvn", "/mvnw", "/mvnw.cmd", ".DS_Store"]
+        (slot_dir / ".gitignore").write_text("\n".join(ignore_lines) + "\n")
 
         sanitized = sanitize_slot_claude_md(slot_dir, path_map)
         for s in sanitized:
@@ -424,37 +436,29 @@ def create_slot(family_root: Path, repos: list[str], branch: str,
         import queue_home
         queue_home.mark(slot_dir)
 
-        primary_repo = repos[0]
-        primary_wksp = slot_dir / primary_repo / "wksp"
-        if not primary_wksp.exists():
-            raise SlotCreationError(
-                f"primary_no_workspace repo={primary_repo}: "
-                f"primary repo has no workspace — .plan cannot be scaffolded. "
-                f"Add a wksp symlink to {family_root / primary_repo} pointing to its workspace.")
-        if primary_wksp.exists():
-            ws_path = primary_wksp.resolve()
-            scaffold_script = Path.home() / ".claude" / "skills" / "work-start" / "scaffold.py"
-            if scaffold_script.exists():
-                scaffold_args = [
-                    sys.executable, str(scaffold_script), str(ws_path),
-                    f"branch={branch}",
-                    f"project-sha=slot-creation",
-                    f"date={datetime.date.today().isoformat()}",
-                    f"issue={issue}",
-                    f"issue-repo={issue_repo}",
-                    f"covers={covers}",
-                    "force=yes",
-                ]
-                cover_refs = parse_covers_qualified(covers)
-                if len(cover_refs) > 1:
-                    plan_content = _build_epic_plan(
-                        branch, issue_repo, cover_refs,
-                        datetime.date.today().isoformat(),
-                    )
-                    if plan_content:
-                        scaffold_args.append("plan=yes")
-                        scaffold_args.append(f"plan-content={plan_content}")
-                run_cmd(scaffold_args)
+        # Scaffold at the slot root directly (not in wksp/)
+        scaffold_script = Path.home() / ".claude" / "skills" / "work-start" / "scaffold.py"
+        if scaffold_script.exists():
+            scaffold_args = [
+                sys.executable, str(scaffold_script), str(slot_dir),
+                f"branch={branch}",
+                f"project-sha=slot-creation",
+                f"date={datetime.date.today().isoformat()}",
+                f"issue={issue}",
+                f"issue-repo={issue_repo}",
+                f"covers={covers}",
+                "force=yes",
+            ]
+            cover_refs = parse_covers_qualified(covers)
+            if len(cover_refs) > 1:
+                plan_content = _build_epic_plan(
+                    branch, issue_repo, cover_refs,
+                    datetime.date.today().isoformat(),
+                )
+                if plan_content:
+                    scaffold_args.append("plan=yes")
+                    scaffold_args.append(f"plan-content={plan_content}")
+            run_cmd(scaffold_args)
 
         instance_name = ""
         if isx:

@@ -114,18 +114,100 @@ def migrate(project: Path, dry_run: bool = False) -> list[str]:
     return actions
 
 
+def migrate_slot(slot_dir: Path, dry_run: bool = False) -> list[str]:
+    """Migrate an existing slot to new format (coordination repo at root).
+
+    Steps:
+    1. git init at slot root (if not already)
+    2. Write .gitignore for project clone dirs
+    3. Remove wksp symlinks from project clones
+    4. Remove wksp/ directory reference (leave on disk, gitignored)
+    5. Commit .slot, .queue, .gitignore to coordination repo
+    """
+    import subprocess
+
+    actions: list[str] = []
+    slot_dir = slot_dir.resolve()
+
+    if not (slot_dir / ".slot").exists():
+        return [f"ERROR: {slot_dir} has no .slot file"]
+
+    # Step 1: git init at slot root
+    is_repo = (slot_dir / ".git").exists()
+    if is_repo:
+        actions.append("slot root already a git repo")
+    elif dry_run:
+        actions.append("WOULD git init at slot root")
+    else:
+        subprocess.run(["git", "init", "-q", str(slot_dir)],
+                       capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(slot_dir), "config", "user.email", "slot@soredium.local"],
+                       capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(slot_dir), "config", "user.name", "Slot"],
+                       capture_output=True, text=True)
+        actions.append("git init at slot root")
+
+    # Step 2: .gitignore for project clone dirs and wksp
+    repo_dirs = [d.name for d in sorted(slot_dir.iterdir())
+                 if d.is_dir() and (d / ".git").exists() and d.name != ".git"]
+    ignore_lines = [f"/{d}" for d in repo_dirs]
+    if (slot_dir / "wksp").is_dir():
+        ignore_lines.append("/wksp")
+    ignore_lines += ["/.m2", "/mvn", "/mvnw", "/mvnw.cmd", ".DS_Store"]
+
+    gitignore = slot_dir / ".gitignore"
+    if gitignore.exists():
+        actions.append(f".gitignore already exists")
+    elif dry_run:
+        actions.append(f"WOULD write .gitignore ({len(ignore_lines)} entries)")
+    else:
+        gitignore.write_text("\n".join(ignore_lines) + "\n")
+        actions.append(f"wrote .gitignore ({len(ignore_lines)} entries)")
+
+    # Step 3: remove wksp symlinks from project clones
+    for d in sorted(slot_dir.iterdir()):
+        if not d.is_dir() or not (d / ".git").exists():
+            continue
+        wksp_sym = d / "wksp"
+        if wksp_sym.is_symlink():
+            if dry_run:
+                actions.append(f"WOULD remove {d.name}/wksp symlink")
+            else:
+                wksp_sym.unlink()
+                actions.append(f"removed {d.name}/wksp symlink")
+
+    # Step 4: commit coordination files
+    if not dry_run and not is_repo:
+        to_add = [f for f in [".slot", ".queue", ".queue-root", ".gitignore", ".pause-stack"]
+                  if (slot_dir / f).exists()]
+        if to_add:
+            subprocess.run(["git", "-C", str(slot_dir), "add", "--"] + to_add,
+                           capture_output=True, text=True)
+            subprocess.run(["git", "-C", str(slot_dir), "commit", "-q",
+                            "-m", "chore: initialize slot coordination repo"],
+                           capture_output=True, text=True)
+            actions.append(f"committed {', '.join(to_add)} to coordination repo")
+
+    return actions
+
+
 def main() -> int:
     if len(sys.argv) < 2:
-        print("Usage: migrate_to_notes.py <project-path> [--dry-run]", file=sys.stderr)
+        print("Usage: migrate_to_notes.py <path> [--dry-run] [--slot]", file=sys.stderr)
         return 1
 
-    project = Path(sys.argv[1]).resolve()
+    target = Path(sys.argv[1]).resolve()
     dry_run = "--dry-run" in sys.argv
+    is_slot = "--slot" in sys.argv
 
     if dry_run:
         print("DRY RUN — no changes will be made\n")
 
-    actions = migrate(project, dry_run=dry_run)
+    if is_slot:
+        actions = migrate_slot(target, dry_run=dry_run)
+    else:
+        actions = migrate(target, dry_run=dry_run)
+
     for action in actions:
         print(f"  {action}")
 
@@ -133,7 +215,8 @@ def main() -> int:
         return 1
 
     if not dry_run:
-        print("\nMigration complete. The old workspace clone stays on disk as a backup.")
+        label = "slot" if is_slot else "project"
+        print(f"\n{label.title()} migration complete.")
     return 0
 
 
