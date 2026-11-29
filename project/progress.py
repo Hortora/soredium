@@ -12,6 +12,30 @@ from pathlib import Path
 PROGRESS_FILE = ".work-progress"
 PROGRESS_TMP = ".work-progress.tmp"
 LEGACY_FILE = ".close-progress"
+_EXCLUDE_LINES = frozenset({".work-progress", ".work-progress.tmp", ".close-progress"})
+
+
+def _ensure_excluded(workspace: Path) -> None:
+    """Add progress files to .git/info/exclude so they are never committed."""
+    import subprocess
+    result = subprocess.run(["git", "-C", str(workspace), "rev-parse", "--git-dir"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return
+    git_dir = result.stdout.strip()
+    p = Path(git_dir)
+    if not p.is_absolute():
+        p = workspace / p
+    exclude = p / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = set()
+    if exclude.is_file():
+        existing = set(exclude.read_text().splitlines())
+    missing = _EXCLUDE_LINES - existing
+    if missing:
+        with exclude.open("a") as f:
+            for line in sorted(missing):
+                f.write(line + "\n")
 
 DONE_VALUES = frozenset({"done", "skipped", "skipped_error"})
 
@@ -161,6 +185,7 @@ class Progress:
         lines = [f"{k}={v}" for k, v in self._data.items()]
         tmp.write_text("\n".join(lines) + "\n")
         os.replace(tmp, path)
+        _ensure_excluded(workspace)
 
     @classmethod
     def load(cls, workspace: Path) -> Progress:
