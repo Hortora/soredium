@@ -228,7 +228,24 @@ def migrate_slot(slot_dir: Path, dry_run: bool = False) -> list[str]:
                 wksp_sym.unlink()
                 actions.append(f"removed {d.name}/wksp symlink")
 
-    # Step 4: commit coordination files
+    # Step 4: disable old wksp/ so topology doesn't find it
+    wksp_dir = slot_dir / "wksp"
+    wksp_marker = wksp_dir / ".workspace"
+    if wksp_marker.exists():
+        if dry_run:
+            actions.append(f"WOULD remove wksp/.workspace marker")
+        else:
+            wksp_marker.unlink()
+            actions.append("removed wksp/.workspace marker")
+    wksp_claude = wksp_dir / "CLAUDE.md"
+    if wksp_claude.exists():
+        if dry_run:
+            actions.append(f"WOULD rename wksp/CLAUDE.md → .old")
+        else:
+            wksp_claude.rename(wksp_dir / "CLAUDE.md.old")
+            actions.append("renamed wksp/CLAUDE.md → .old")
+
+    # Step 5: commit coordination files
     if not dry_run and not is_repo:
         to_add = [f for f in [".slot", ".queue", ".queue-root", ".gitignore", ".pause-stack"]
                   if (slot_dir / f).exists()]
