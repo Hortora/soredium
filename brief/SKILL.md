@@ -34,7 +34,7 @@ Adapt output to the STATE field:
 
 ```
 Branch: <BRANCH>  Issue: #<ISSUE>
-<HANDOFF_SUMMARY if non-empty>
+<WORK_NOTES_SUMMARY if work notes exist for active item>
 
 Plan: <PLAN_POSITION> (<PLAN_BATCH>)  Active: #<ACTIVE_ISSUE>
   — or "No plan" if HAS_PLAN=no
@@ -78,4 +78,4 @@ Use `work` to start something new.
 
 **Does not invoke:** Any other skill — purely informational, no side effects.
 
-**Related to:** `work` (routes lifecycle actions), `handover` (writes HANDOFF.md that brief reads)
+**Related to:** `work` (routes lifecycle actions), `handover` (writes work notes that brief reads)

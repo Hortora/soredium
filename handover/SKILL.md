@@ -31,7 +31,7 @@ When the user says "resume handover": read `handlers/resume.md`.
 Call the orchestrator. Follow its output. That is the job.
 
 <HARD-GATE>
-A hook blocks HANDOFF.md commits without orchestrator completion.
+A hook blocks work notes commits without orchestrator completion.
 Session-bound steps (forage, protocol, write-content, garden feedback)
 depend on conversation context — they cannot be deferred. "Defer to
 next session" means "lose forever."
@@ -94,4 +94,4 @@ The orchestrator's `ACTION=complete` output is the summary. Print it.
 **Invokes:** `forage`, `protocol`, `write-content`, `update-claude-md` (via wrap checklist),
 `implementation-doc-sync`
 
-**Complements:** `work-slot` — slot sessions use handover for HANDOFF.md
+**Complements:** `work-slot` — slot sessions use work notes (`queue/<slug>/WORK-NOTES.md`)

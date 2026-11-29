@@ -7,7 +7,7 @@ Found .queue with {ORPHANED_REMAINING} remaining items on closed branch {ORPHANE
 Next item: {ORPHANED_NEXT}
 
   1) Carry forward (Recommended)
-     Copy .queue and HANDOFF.md to this branch and continue the queue.
+     Copy .queue to the queue directory and continue the queue.
 
   2) Start fresh
      Ignore the orphaned queue. Scaffold a new .queue for this issue only.
@@ -15,9 +15,9 @@ Next item: {ORPHANED_NEXT}
 
 Based on user choice:
 
-- **Carry forward**: Read `.orphaned-plan` marker, write `.queue` and `HANDOFF.md`
-  to the queue directory (resolved via `queue_io.queue_dir(workspace)`), commit
-  them, then delete the marker.
+- **Carry forward**: Read `.orphaned-plan` marker, write `.queue` to the queue
+  directory (resolved via `queue_io.queue_dir(workspace)`). For notes store
+  repos, use `NotesStore.write()`; for slot roots, write directly. Delete the marker.
   ```python
   import json
   from project.queue_io import queue_dir
@@ -25,10 +25,7 @@ Based on user choice:
   data = json.loads(marker.read_text())
   qdir = queue_dir(workspace)
   (qdir / ".queue").write_text(data["plan_content"])
-  if data.get("handoff_content"):
-      (Path(workspace) / "HANDOFF.md").write_text(data["handoff_content"])
   marker.unlink()
-  git add .queue HANDOFF.md && git commit -m "chore: carry forward .queue from {ORPHANED_BRANCH}"
   ```
 
 - **Start fresh**: Delete the marker and continue. The scaffold step will create

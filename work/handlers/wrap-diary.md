@@ -16,7 +16,7 @@ entry when this work continues its story.
    is mandatory: an entry without a diagram is incomplete.
 3. Complete frontmatter: `entry_type`, `subtype` for a note, and `projects` as the
    full `owner/repo`.
-4. Commit it in the workspace. Open it in Typora.
+4. Commit it in the target repo's `docs/blog/`. Open it in Typora.
 5. Report: `step_done=diary outcome=completed produced=1`
 
 **Diagram gate:** Before reporting `outcome=completed`, verify the entry
