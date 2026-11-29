@@ -362,6 +362,92 @@ def _run_post_creation_checks(slot_dir: Path) -> None:
         print(f"WARN=postcondition_error {e}")
 
 
+def _write_slot_claude_md(slot_dir: Path, slot_num: int, repos: list[str],
+                          issue: str, issue_repo: str, covers: str,
+                          context: str, family_root: Path) -> None:
+    """Write a CLAUDE.md at the slot root for session orientation."""
+    family_name = family_root.name
+    ref = f"{issue_repo}#{issue}" if issue_repo and issue else ""
+    repo_table = "\n".join(f"| {r} | |" for r in repos)
+
+    # Detect project type from first repo's CLAUDE.md
+    project_type = "java"
+    for r in repos:
+        cmd = family_root / r / "CLAUDE.md"
+        if cmd.exists():
+            import re
+            m = re.search(r"(?:^type:\s*|^\*\*Type:\*\*\s*)(.+)", cmd.read_text(), re.MULTILINE)
+            if m:
+                project_type = m.group(1).strip()
+            break
+
+    content = f"""# Slot {slot_num}
+
+{ref + ': ' if ref else ''}{context}
+
+## Project Type
+
+type: {project_type}
+
+## Repos
+
+| Repo | What it is |
+|------|-----------|
+{repo_table}
+
+Each repo has its own CLAUDE.md with build commands and conventions — read the target repo's CLAUDE.md before working in it.
+
+## Queue
+
+The queue lives at this slot root (`.queue`). Each item names its target repo.
+
+The target repo in the ref (e.g. `{issue_repo}#N`) is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to — not a fixed repo. Issues must always be long-form: title, context, acceptance criteria, and scope.
+
+## Artifact Routing (per queue item)
+
+| Artifact | Where |
+|----------|-------|
+| Code | Target repo for the active item |
+| Specs | Target repo `docs/specs/` |
+| ADRs | Target repo `docs/adr/` |
+| Blog entries | Target repo `docs/blog/` |
+| Plans | Slot root `.queue` |
+
+## Git Strategy
+
+**Slots never push to remotes.** The topology is:
+
+```
+GitHub remotes
+  ↕ push/fetch
+~/{'' if family_name == 'claude' else 'claude/'}{family_name}/<repo>/          ← canonical (sync point, always on main)
+  ↕ local fast-forward
+{slot_dir}/<repo>/  ← this slot (feature branches)
+```
+
+- **Canonical repos** are the only repos that push to and fetch from GitHub remotes. They stay on main.
+- **Slot clones** land work onto canonical via rebase + fast-forward (handled by `work end`). No force-push, no merge commits.
+- **Branch creation:** `work start` creates feature branches in the slot's project clones. The slot root (coordination repo) stays on main.
+
+## Build
+
+Maven with slot-local `.m2/` — no cross-contamination with canonical repos.
+
+```bash
+./mvn clean install          # from any repo dir — uses slot .m2
+```
+
+## Work Tracking
+
+Issue tracking: enabled
+"""
+    claude_md = slot_dir / "CLAUDE.md"
+    claude_md.write_text(content)
+    run_cmd(["git", "-C", str(slot_dir), "add", "CLAUDE.md"])
+    run_cmd(["git", "-C", str(slot_dir), "commit", "-q", "-m",
+             "chore: add slot root CLAUDE.md"])
+
+
 def create_slot(family_root: Path, repos: list[str], branch: str,
                 issue: str, issue_repo: str, covers: str,
                 context: str, title: str = "", description: str = "",
@@ -473,6 +559,9 @@ def create_slot(family_root: Path, repos: list[str], branch: str,
                    isolation_type="isx" if isx else "",
                    isx_instance=instance_name if isx else "",
                    isx_template=isx_template if isx else "")
+
+        _write_slot_claude_md(slot_dir, slot_num, repos, issue, issue_repo,
+                              covers, context, family_root)
 
         if isx:
             _wire_isx_remotes(slot_dir, repos, instance_name)
