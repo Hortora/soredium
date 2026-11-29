@@ -365,10 +365,14 @@ def _run_post_creation_checks(slot_dir: Path) -> None:
 def _write_slot_claude_md(slot_dir: Path, slot_num: int, repos: list[str],
                           issue: str, issue_repo: str, covers: str,
                           context: str, family_root: Path) -> None:
-    """Write a CLAUDE.md at the slot root for session orientation."""
+    """Write a CLAUDE.md at the slot root for session orientation.
+
+    Permanent infrastructure only — no task-specific content. Task context
+    goes in WORK-NOTES.md under the queue directory for that item.
+    """
     family_name = family_root.name
-    ref = f"{issue_repo}#{issue}" if issue_repo and issue else ""
     repo_table = "\n".join(f"| {r} | |" for r in repos)
+    canonical_path = f"~/claude/{family_name}"
 
     # Detect project type from first repo's CLAUDE.md
     project_type = "java"
@@ -381,9 +385,20 @@ def _write_slot_claude_md(slot_dir: Path, slot_num: int, repos: list[str],
                 project_type = m.group(1).strip()
             break
 
-    content = f"""# Slot {slot_num}
+    # Read project description from first repo's CLAUDE.md if available
+    project_desc = ""
+    for r in repos:
+        cmd = family_root / r / "CLAUDE.md"
+        if cmd.exists():
+            import re
+            m = re.search(r"^(?:##\s+)?(?:What is|Project Identity).*?\n\n(.+?)(?:\n\n|\n##)", cmd.read_text(), re.MULTILINE | re.DOTALL)
+            if m:
+                project_desc = m.group(1).strip().split("\n")[0]
+            break
 
-{ref + ': ' if ref else ''}{context}
+    content = f"""# {family_name} Slot
+
+{project_desc}
 
 ## Project Type
 
@@ -399,7 +414,13 @@ Each repo has its own CLAUDE.md with build commands and conventions — read the
 
 ## Queue
 
-The queue lives at this slot root (`.queue`). Read it to find the active item. Each item's ref names its target repo (e.g. `casehubio/engine#966`). That repo is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to. Issues must always be long-form: title, context, acceptance criteria, and scope.
+The queue lives at this slot root (`.queue`). Read it to find the active item. Each item's ref names its target repo (e.g. `{issue_repo or 'org/repo'}#N`). That repo is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to. Issues must always be long-form: title, context, acceptance criteria, and scope.
+
+## Work Notes
+
+Each work area has a persistent logbook at `queue/<slug>/WORK-NOTES.md`. This is not a handoff — it's a living document that every session reads and extends. Record decisions, blockers, discoveries, and what's next. Never delete work notes — they're the history of the work.
+
+Read the active item's work notes at session start for context.
 
 ## Artifact Routing (per queue item)
 
@@ -410,6 +431,7 @@ The queue lives at this slot root (`.queue`). Read it to find the active item. E
 | ADRs | Target repo `docs/adr/` |
 | Blog entries | Target repo `docs/blog/` |
 | Plans | Slot root `.queue` |
+| Work notes | `queue/<slug>/WORK-NOTES.md` |
 
 ## Git Strategy
 
@@ -418,12 +440,12 @@ The queue lives at this slot root (`.queue`). Read it to find the active item. E
 ```
 GitHub remotes
   ↕ push/fetch
-~/{'' if family_name == 'claude' else 'claude/'}{family_name}/<repo>/          ← canonical (sync point, always on main)
+{canonical_path}/<repo>/            ← canonical (sync point, always on main)
   ↕ local fast-forward
-{slot_dir}/<repo>/  ← this slot (feature branches)
+this slot/<repo>/                   ← slot clone (feature branches)
 ```
 
-- **Canonical repos** are the only repos that push to and fetch from GitHub remotes. They stay on main.
+- **Canonical repos** (`{canonical_path}/`) are the only repos that push to and fetch from GitHub remotes. They stay on main.
 - **Slot clones** land work onto canonical via rebase + fast-forward (handled by `work end`). No force-push, no merge commits.
 - **Branch creation:** `work start` creates feature branches in the slot's project clones. The slot root (coordination repo) stays on main.
 
