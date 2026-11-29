@@ -399,9 +399,7 @@ Each repo has its own CLAUDE.md with build commands and conventions — read the
 
 ## Queue
 
-The queue lives at this slot root (`.queue`). Each item names its target repo.
-
-The target repo in the ref (e.g. `{issue_repo}#N`) is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to — not a fixed repo. Issues must always be long-form: title, context, acceptance criteria, and scope.
+The queue lives at this slot root (`.queue`). Read it to find the active item. Each item's ref names its target repo (e.g. `casehubio/engine#966`). That repo is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to. Issues must always be long-form: title, context, acceptance criteria, and scope.
 
 ## Artifact Routing (per queue item)
 
