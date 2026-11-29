@@ -632,19 +632,25 @@ def build_context(args: dict[str, str]) -> WorkContext:
     proj = Path(args.get("project", "."))
     from progress import Progress
     progress = Progress.load(ws)
+    branch = args.get("branch", "")
+    base = args.get("base_branch", "main")
+    if branch == base or not branch:
+        saved = progress.get("branch_name_produced") or args.get("branch_name", "")
+        if saved:
+            branch = saved
     from repo_state import classify_repos as _classify_repos
     repos = _classify_repos(
         project=proj,
         workspace=ws,
-        branch=args.get("branch", ""),
-        base_branch=args.get("base_branch", "main"),
+        branch=branch,
+        base_branch=base,
         slot_path=Path(args["slot_path"]) if args.get("slot_path") else None,
     )
     return WorkContext(
         workspace=ws,
         project=proj,
-        branch=args.get("branch", ""),
-        base_branch=args.get("base_branch", "main"),
+        branch=branch,
+        base_branch=base,
         on_main=args.get("on_main", "no") == "yes",
         in_slot=args.get("in_slot", "no") == "yes",
         covers=args.get("covers", ""),
