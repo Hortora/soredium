@@ -194,8 +194,9 @@ def resolve(cwd=None) -> dict[str, str]:
     if wksp_ok and topo.layout == "single" and not (cwd_path / "proj").is_symlink():
         wksp_ok = False
     notes_ok = topo.notes_path is not None
+    slot_root_ok = topo.slot_dir is not None and (topo.slot_dir / ".queue-root").is_file()
     wksp_declined = "workspace: declined" in scope_text or "workspace: declined" in root_text
-    workspace_ok = "yes" if (wksp_ok or proj_ok or wksp_declined or notes_ok) else "no"
+    workspace_ok = "yes" if (wksp_ok or proj_ok or wksp_declined or notes_ok or slot_root_ok) else "no"
 
     # Identity — from .queue's ## State section (via read_queue), with
     # .plan fallback (via plan_manager.detect) and .meta fallback
