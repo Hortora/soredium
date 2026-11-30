@@ -260,8 +260,8 @@ def check_stale_scaffold_on_main(project, workspace, base_branch="main"):
                         f"DETAIL=workspace main has stale scaffold: {', '.join(stale)} — run cleanup-scaffold")
             return "CHECK=stale_scaffold_on_main STATUS=ok"
     stale = []
-    inherited = (".queue", ".plan") if _queue_is_elsewhere(ws) else ()
-    for name in (".queue", ".plan", ".meta", ".epic", "JOURNAL.md", ".execute-progress"):
+    inherited = (".plan", ".queue") if _queue_is_elsewhere(ws) else ()
+    for name in (".plan", ".queue", ".meta", ".epic", "JOURNAL.md", ".execute-progress"):
         if name in inherited:
             continue
         if (ws / name).exists():

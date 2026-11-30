@@ -194,7 +194,7 @@ def resolve(cwd=None) -> dict[str, str]:
     if wksp_ok and topo.layout == "single" and not (cwd_path / "proj").is_symlink():
         wksp_ok = False
     notes_ok = topo.notes_path is not None
-    slot_root_ok = topo.slot_dir is not None and (topo.slot_dir / ".queue-root").is_file()
+    slot_root_ok = topo.slot_dir is not None and ((topo.slot_dir / ".plan-root").is_file() or (topo.slot_dir / ".queue-root").is_file())
     wksp_declined = "workspace: declined" in scope_text or "workspace: declined" in root_text
     workspace_ok = "yes" if (wksp_ok or proj_ok or wksp_declined or notes_ok or slot_root_ok) else "no"
 
@@ -325,8 +325,8 @@ def resolve(cwd=None) -> dict[str, str]:
     unfinished_warn = ""
     from queue_io import queue_dir as _queue_dir
     _qdir = _queue_dir(Path(workspace))
-    _has_local_queue = ((_qdir / ".queue").exists() or (Path(workspace) / ".plan").exists()
-                        or (_qdir / ".plan").exists())
+    _has_local_queue = ((_qdir / ".plan").exists() or (_qdir / ".queue").exists()
+                        or (Path(workspace) / ".plan").exists())
     if not _has_local_queue:
         try:
             _lib = Path.home() / ".claude" / "lib"

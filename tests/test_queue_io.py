@@ -1,4 +1,4 @@
-"""Tests for project.queue_io — .queue reader/writer with .plan migration."""
+"""Tests for project.queue_io — .plan reader/writer with .queue fallback."""
 from __future__ import annotations
 
 import pytest
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from project.queue_io import (
     read_queue, write_queue, Queue, QueueItem, QueueState,
-    migrate_plan_to_queue, parse_covers, parse_covers_qualified, CoverRef,
+    migrate_queue_to_plan, parse_covers, parse_covers_qualified, CoverRef,
     validate_queue, Finding,
 )
 
@@ -14,7 +14,7 @@ from project.queue_io import (
 # --- read / write basics ---
 
 def test_read_queue_basic(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [x] Hortora/soredium#381 — Implement batch processing\n"
         "- [ ] Hortora/soredium#382 — Add retry logic        ← active\n"
         "- [ ] Hortora/soredium#383 — Dashboard metrics\n"
@@ -43,7 +43,7 @@ def test_read_queue_no_file(tmp_path):
 
 
 def test_active_item(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [x] Hortora/soredium#381 — Done\n"
         "- [ ] Hortora/soredium#382 — Active        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
@@ -53,7 +53,7 @@ def test_active_item(tmp_path):
 
 
 def test_complete_active_and_activate_next(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — First        ← active\n"
         "- [ ] R#2 — Second\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
@@ -69,7 +69,7 @@ def test_complete_active_and_activate_next(tmp_path):
 
 
 def test_complete_last_item_drains(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — Only        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
     )
@@ -81,7 +81,7 @@ def test_complete_last_item_drains(tmp_path):
 
 
 def test_invalid_status_raises(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — Task        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
     )
@@ -91,7 +91,7 @@ def test_invalid_status_raises(tmp_path):
 
 
 def test_write_queue_roundtrip(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [x] R#1 — Done\n"
         "- [ ] R#2 — Active        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
@@ -137,13 +137,13 @@ def test_migrate_closing_state(tmp_path):
     assert q.state.status == "active"
 
 
-def test_no_migration_if_queue_exists(tmp_path):
-    (tmp_path / ".queue").write_text(
-        "- [ ] R#1 — Queue        ← active\n"
+def test_plan_wins_when_both_exist(tmp_path):
+    (tmp_path / ".plan").write_text(
+        "- [ ] R#1 — Plan        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
     )
-    (tmp_path / ".plan").write_text(
-        "- [ ] R#2 — Plan        ← active\n"
+    (tmp_path / ".queue").write_text(
+        "- [ ] R#2 — Queue        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
     )
     q = read_queue(tmp_path)
@@ -151,7 +151,7 @@ def test_no_migration_if_queue_exists(tmp_path):
 
 
 def test_preserves_deferred_section(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — Task        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
         "\n## Deferred\n"
@@ -190,7 +190,7 @@ def test_parse_covers_qualified_mixed():
 
 def test_queue_with_nested_tasks(tmp_path):
     """Queue items may have indented sub-tasks (batch structure)."""
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — First        ← active\n"
         "  - [ ] Sub-task A\n"
         "  - [x] Sub-task B\n"
@@ -205,7 +205,7 @@ def test_queue_with_nested_tasks(tmp_path):
 # --- validate_queue ---
 
 def test_validate_queue_ok(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — Task        ← active\n"
         "\n## State\nbranch: issue-1\nissue-repo: R\nstatus: active\n"
     )
@@ -247,7 +247,7 @@ def test_validate_queue_branch_mismatch_on_main_ok(tmp_path):
 
 
 def test_validate_queue_merge_conflict(tmp_path):
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "<<<<<<< HEAD\n"
         "- [ ] R#1 — Task\n"
         "=======\n"
@@ -264,7 +264,7 @@ def test_validate_queue_merge_conflict(tmp_path):
 
 def test_queue_with_covers_field(tmp_path):
     """covers: field in State section is preserved."""
-    (tmp_path / ".queue").write_text(
+    (tmp_path / ".plan").write_text(
         "- [ ] R#1 — Task        ← active\n"
         "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
         "covers: R#1\n"
@@ -299,38 +299,38 @@ class TestReadingNeverWrites:
         assert [i.ref for i in queue.items] == ["R#1", "R#0"]
         assert queue.active_item().ref == "R#1" and queue.state.covers == "R#1"
 
-    def test_reading_a_queue_file_leaves_it_alone_too(self, tmp_path):
+    def test_reading_a_queue_fallback_leaves_it_alone_too(self, tmp_path):
         (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
         before = _snapshot(tmp_path)
         read_queue(tmp_path)
         assert _snapshot(tmp_path) == before
 
-    def test_the_queue_file_wins_when_both_exist(self, tmp_path):
+    def test_the_plan_file_wins_when_both_exist(self, tmp_path):
         (tmp_path / ".plan").write_text(PLAN_TEXT)
         (tmp_path / ".queue").write_text("- [ ] R#9 — Newer        ← active\n\n## State\n"
                                          "branch: b\nissue-repo: R\nstatus: active\n")
-        assert read_queue(tmp_path).active_item().ref == "R#9"
+        assert read_queue(tmp_path).active_item().ref == "R#1"
 
-    def test_writing_converts_and_keeps_the_old_file_aside(self, tmp_path, capsys):
+    def test_writing_converts_queue_and_keeps_old_file_aside(self, tmp_path, capsys):
         from project.queue_io import write_queue
-        (tmp_path / ".plan").write_text(PLAN_TEXT)
+        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
         queue = read_queue(tmp_path)
 
         write_queue(tmp_path, queue)
 
-        assert (tmp_path / ".queue").exists()
-        assert not (tmp_path / ".plan").exists()
-        assert (tmp_path / ".plan.bak").read_text() == PLAN_TEXT
-        assert "MIGRATED_PLAN=" in capsys.readouterr().err
+        assert (tmp_path / ".plan").exists()
+        assert not (tmp_path / ".queue").exists()
+        assert (tmp_path / ".queue.bak").read_text() == PLAN_TEXT.replace("state: active", "status: active")
+        assert "MIGRATED_QUEUE=" in capsys.readouterr().err
         assert [i.ref for i in read_queue(tmp_path).items] == ["R#1", "R#0"]
 
     def test_ensure_queue_file_converts_once_and_says_so(self, tmp_path, capsys):
         from project.queue_io import ensure_queue_file
-        (tmp_path / ".plan").write_text(PLAN_TEXT)
+        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
 
         assert ensure_queue_file(tmp_path) is True
-        assert "MIGRATED_PLAN=" in capsys.readouterr().err
-        assert (tmp_path / ".queue").exists() and (tmp_path / ".plan.bak").exists()
+        assert "MIGRATED_QUEUE=" in capsys.readouterr().err
+        assert (tmp_path / ".plan").exists() and (tmp_path / ".queue.bak").exists()
         assert ensure_queue_file(tmp_path) is False
         assert capsys.readouterr().err == ""
 
@@ -340,40 +340,40 @@ class TestReadingNeverWrites:
         assert list(tmp_path.iterdir()) == []
 
 
-class TestPlanFileIsRetiredOnlyOnce:
-    """Hortora/soredium#574 regression: a workspace that has both files keeps both."""
+class TestQueueFileIsRetiredOnlyOnce:
+    """When both .plan and .queue exist, writing keeps .queue alone."""
 
-    def test_writing_when_both_exist_leaves_the_plan_file_alone(self, tmp_path, capsys):
+    def test_writing_when_both_exist_leaves_the_queue_file_alone(self, tmp_path, capsys):
         from project.queue_io import write_queue
-        (tmp_path / ".plan").write_text("an older, tracked plan file\n")
-        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
+        (tmp_path / ".queue").write_text("an older, tracked queue file\n")
+        (tmp_path / ".plan").write_text(PLAN_TEXT.replace("state: active", "status: active"))
         queue = read_queue(tmp_path)
 
         write_queue(tmp_path, queue)
         write_queue(tmp_path, queue)
 
-        assert (tmp_path / ".plan").read_text() == "an older, tracked plan file\n"
-        assert not (tmp_path / ".plan.bak").exists()
-        assert "MIGRATED_PLAN" not in capsys.readouterr().err
+        assert (tmp_path / ".queue").read_text() == "an older, tracked queue file\n"
+        assert not (tmp_path / ".queue.bak").exists()
+        assert "MIGRATED_QUEUE" not in capsys.readouterr().err
 
-    def test_a_tracked_plan_file_does_not_become_an_uncommitted_deletion(self, tmp_path):
+    def test_a_tracked_queue_file_does_not_become_an_uncommitted_deletion(self, tmp_path):
         import subprocess
         from project.queue_io import write_queue
         def g(*a):
             return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True)
         g("init", "-q", "-b", "main")
-        (tmp_path / ".plan").write_text("tracked\n")
-        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
+        (tmp_path / ".queue").write_text("tracked\n")
+        (tmp_path / ".plan").write_text(PLAN_TEXT.replace("state: active", "status: active"))
         g("add", "-A")
         g("commit", "-q", "-m", "both files tracked")
 
         write_queue(tmp_path, read_queue(tmp_path))
 
-        assert " D .plan" not in g("status", "--porcelain").stdout
-        assert (tmp_path / ".plan").exists()
+        assert " D .queue" not in g("status", "--porcelain").stdout
+        assert (tmp_path / ".queue").exists()
 
-    def test_the_first_conversion_still_retires_it(self, tmp_path):
+    def test_the_first_conversion_still_retires_queue(self, tmp_path):
         from project.queue_io import write_queue
-        (tmp_path / ".plan").write_text(PLAN_TEXT)
+        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
         write_queue(tmp_path, read_queue(tmp_path))
-        assert not (tmp_path / ".plan").exists() and (tmp_path / ".plan.bak").exists()
+        assert not (tmp_path / ".queue").exists() and (tmp_path / ".queue.bak").exists()

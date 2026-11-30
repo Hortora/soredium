@@ -873,7 +873,7 @@ class TestIdleRepoGuard:
         _add_commits(proj, "issue-1-feat", 2)
         pre = _main_head(proj)
         _make_queue(ws, "issue-1-feat")
-        _git(ws, "add", ".queue")
+        _git(ws, "add", ".plan")
         _git(ws, "commit", "-m", "queue Refs #1")
         self._stuck_rebase(ws)
 
@@ -955,7 +955,7 @@ class TestIssueReferenceHook:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 2)
         _make_queue(repo, "issue-1-feat", issue_repo="Owner/repo")
-        _git(repo, "add", ".queue")
+        _git(repo, "add", ".plan")
         _git(repo, "commit", "-m", "chore: queue Refs #1")
         squash_marker.mark(repo, "issue-1-feat")
         _require_issue_refs(repo)
@@ -1123,7 +1123,7 @@ class TestStampReferenceNamesTheRightRepository:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 2)
         _make_queue(repo, "issue-1-feat", issue_repo=issue_repo)
-        _git(repo, "add", ".queue")
+        _git(repo, "add", ".plan")
         _git(repo, "commit", "-m", "chore: queue Refs #1")
         squash_marker.mark(repo, "issue-1-feat")
         return repo
@@ -1219,7 +1219,7 @@ class TestUnpublishedCountsEveryCoveredRepo:
         _publish_as(repo, tmp_path, "Owner/repo")
         _add_commits(repo, "issue-1-feat", commits)
         _make_queue(repo, "issue-1-feat", issue_repo="Owner/repo")
-        _git(repo, "add", ".queue")
+        _git(repo, "add", ".plan")
         _git(repo, "commit", "-m", "chore: queue Refs #1")
         squash_marker.mark(repo, "issue-1-feat")
         return repo
@@ -1253,7 +1253,7 @@ class TestUnpublishedCountsEveryCoveredRepo:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 1)
         _make_queue(repo, "issue-1-feat")
-        _git(repo, "add", ".queue")
+        _git(repo, "add", ".plan")
         _git(repo, "commit", "-m", "chore: queue Refs #1")
         squash_marker.mark(repo, "issue-1-feat")
 

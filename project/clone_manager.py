@@ -57,7 +57,7 @@ def create_clone(family_root: Path, repo: str) -> dict[str, str]:
       .slot              slot file (slot_number=None)
       .permanent         marker file
 
-    The clone's queue lives in the project's notes store (.notes/.queue).
+    The clone's queue lives in the project's notes store (.notes/.plan).
     """
     canonical = family_root / repo
     if not canonical.is_dir() or not (canonical / ".git").exists():
@@ -92,10 +92,12 @@ def create_clone(family_root: Path, repo: str) -> dict[str, str]:
     store = NotesStore(clone_project)
     try:
         store.ensure()
-        inherited_queue = clone_project / ".queue"
-        if inherited_queue.exists():
-            store.write(".queue", inherited_queue.read_text(),
-                        "migrate inherited queue to notes store")
+        inherited_plan = clone_project / ".plan"
+        if not inherited_plan.exists():
+            inherited_plan = clone_project / ".queue"
+        if inherited_plan.exists():
+            store.write(".plan", inherited_plan.read_text(),
+                        "migrate inherited plan to notes store")
         queue = "notes_store"
     except Exception as error:
         queue = f"notes_store_failed: {error}"

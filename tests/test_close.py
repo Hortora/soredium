@@ -552,21 +552,21 @@ class TestElevateQueue:
 
         ws = tmp_path / "workspace"
         ws.mkdir()
-        (ws / ".queue").write_text("queue content")
+        (ws / ".plan").write_text("queue content")
 
         slot_root = tmp_path / "slot"
         slot_root.mkdir()
 
         elevate_queue(ws, slot_root)
-        assert (slot_root / ".queue").exists()
-        assert (slot_root / ".queue").read_text() == "queue content"
+        assert (slot_root / ".plan").exists()
+        assert (slot_root / ".plan").read_text() == "queue content"
 
     def test_elevate_skips_non_slot(self, tmp_path: Path) -> None:
         from close import elevate_queue
 
         ws = tmp_path / "workspace"
         ws.mkdir()
-        (ws / ".queue").write_text("queue content")
+        (ws / ".plan").write_text("queue content")
 
         elevate_queue(ws, None)
 
@@ -575,14 +575,14 @@ class TestElevateQueue:
 
         ws = tmp_path / "workspace"
         ws.mkdir()
-        (ws / ".queue").write_text("workspace queue")
+        (ws / ".plan").write_text("workspace queue")
 
         slot_root = tmp_path / "slot"
         slot_root.mkdir()
-        (slot_root / ".queue").write_text("slot-level epic queue")
+        (slot_root / ".plan").write_text("slot-level epic queue")
 
         elevate_queue(ws, slot_root)
-        assert (slot_root / ".queue").read_text() == "slot-level epic queue"
+        assert (slot_root / ".plan").read_text() == "slot-level epic queue"
 
 
 # --- close orchestration integration test ---
@@ -607,7 +607,7 @@ class TestCloseIntegration:
             ],
             state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
         ))
-        subprocess.run(["git", "-C", str(ws), "add", ".queue"],
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
         subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
                        capture_output=True, check=True)
@@ -656,7 +656,7 @@ class TestCloseIntegration:
             items=[QueueItem(ref="R#1", title="Feat", completed=False, active=True)],
             state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
         ))
-        subprocess.run(["git", "-C", str(ws), "add", ".queue"],
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
         subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
                        capture_output=True, check=True)
@@ -703,7 +703,7 @@ class TestCloseIntegration:
             items=[QueueItem(ref="R#1", title="Feat", completed=False, active=True)],
             state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
         ))
-        subprocess.run(["git", "-C", str(ws), "add", ".queue"],
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
         subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
                        capture_output=True, check=True)

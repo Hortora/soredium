@@ -77,13 +77,13 @@ class TestCandidates:
         assert by_name["7"].items == 1
 
     def test_listing_changes_no_file(self, slot):
-        (slot / "wsp-b" / ".queue").unlink()
-        (slot / "wsp-b" / ".plan").write_text(
+        (slot / "wsp-b" / ".plan").unlink()
+        (slot / "wsp-b" / ".queue").write_text(
             "- [ ] O/x#9: Old\n\n## State\nbranch: issue-9-z\nstate: active\n")
         before = tree(slot)
         found = queue_home.candidates(slot)
         assert tree(slot) == before
-        assert next(c for c in found if c.directory.name == "wsp-b").name == ".plan"
+        assert next(c for c in found if c.directory.name == "wsp-b").name == ".queue"
 
 
 class TestAdopt:
@@ -98,13 +98,13 @@ class TestAdopt:
     def test_a_dry_run_says_what_would_happen_and_changes_nothing(self, slot):
         before = tree(slot)
         plan = queue_home.adopt(slot, source=slot / "wsp-a")
-        assert plan["applied"] is False and plan["chosen"].endswith("wsp-a/.queue")
+        assert plan["applied"] is False and plan["chosen"].endswith("wsp-a/.plan")
         assert plan["backup"]
         assert tree(slot) == before
 
     def test_apply_copies_the_chosen_queue_keeps_the_old_root_and_marks_the_slot(self, slot):
-        old_root = (slot / ".queue").read_bytes()
-        other = (slot / "wsp-b" / ".queue").read_bytes()
+        old_root = (slot / ".plan").read_bytes()
+        other = (slot / "wsp-b" / ".plan").read_bytes()
 
         plan = queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
 
@@ -115,8 +115,8 @@ class TestAdopt:
         assert adopted.state.status == "idle", "status must be idle on adopt"
         assert adopted.active_item() is None, "no item should be active after adopt"
         assert Path(plan["backup"]).read_bytes() == old_root
-        assert (slot / "wsp-a" / ".queue").exists(), "the source is kept"
-        assert (slot / "wsp-b" / ".queue").read_bytes() == other, "the others are kept"
+        assert (slot / "wsp-a" / ".plan").exists(), "the source is kept"
+        assert (slot / "wsp-b" / ".plan").read_bytes() == other, "the others are kept"
         assert queue_home.home(slot / "wsp-b") == slot.resolve()
         assert "adopted-from:" in (slot / queue_home.MARKER).read_text()
 
@@ -129,10 +129,10 @@ class TestAdopt:
 
     def test_a_second_backup_never_overwrites_the_first(self, slot):
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
-        first = sorted(p.name for p in slot.glob(".queue.before-adopt-*"))
+        first = sorted(p.name for p in slot.glob(".plan.before-adopt-*"))
         (slot / queue_home.MARKER).unlink()
         queue_home.adopt(slot, source=slot / "wsp-b", apply=True)
-        second = sorted(p.name for p in slot.glob(".queue.before-adopt-*"))
+        second = sorted(p.name for p in slot.glob(".plan.before-adopt-*"))
         assert len(first) == 1 and len(second) == 2 and first[0] in second
 
     def test_an_already_switched_slot_is_refused(self, slot):
@@ -149,19 +149,19 @@ class TestAdopt:
         assert refused.value.code == "no_queue_there" and tree(slot) == before
 
     def test_an_unreadable_queue_is_refused_and_changes_nothing(self, slot):
-        (slot / "wsp-b" / ".queue").write_bytes(b"\xff\xfe not a queue")
+        (slot / "wsp-b" / ".plan").write_bytes(b"\xff\xfe not a queue")
         before = tree(slot)
         with pytest.raises(queue_home.AdoptError) as refused:
             queue_home.adopt(slot, source=slot / "wsp-b", apply=True)
         assert refused.value.code == "unreadable" and tree(slot) == before
 
-    def test_an_older_plan_file_is_adopted_as_a_queue_and_the_plan_is_left_alone(self, slot):
-        (slot / "wsp-b" / ".queue").unlink()
-        plan_text = "- [ ] O/x#9: Old\n\n## State\nbranch: issue-9-z\nstate: active\n"
-        (slot / "wsp-b" / ".plan").write_text(plan_text)
+    def test_an_older_queue_file_is_adopted_as_plan_and_the_queue_is_left_alone(self, slot):
+        (slot / "wsp-b" / ".plan").unlink()
+        queue_text = "- [ ] O/x#9: Old\n\n## State\nbranch: issue-9-z\nstatus: active\n"
+        (slot / "wsp-b" / ".queue").write_text(queue_text)
         queue_home.adopt(slot, source=slot / "wsp-b", apply=True)
-        assert (slot / "wsp-b" / ".plan").read_text() == plan_text
-        assert not (slot / "wsp-b" / ".queue").exists()
+        assert (slot / "wsp-b" / ".queue").read_text() == queue_text
+        assert not (slot / "wsp-b" / ".plan").exists()
         adopted = read_queue(slot)
         assert adopted.state.branch == "", "branch must be cleared on adopt"
         assert adopted.state.status == "idle", "status must be idle on adopt"
@@ -186,7 +186,7 @@ class TestAdopt:
         (area / ".slot").write_text("# Slot 8\n")
         plan = queue_home.adopt(area, apply=True)
         assert plan["applied"] and queue_home.uses_root(area)
-        assert not (area / ".queue").exists()
+        assert not (area / ".plan").exists()
 
     def test_not_a_slot_is_refused(self, tmp_path):
         with pytest.raises(queue_home.AdoptError) as refused:
@@ -214,7 +214,7 @@ class TestQueueValidation:
         area = tmp_path / "slot"
         area.mkdir()
         (area / ".slot").write_text("# Slot\n")
-        (area / ".queue").write_text(
+        (area / ".plan").write_text(
             "<<<<<<< HEAD\n"
             "- [ ] o/r#1 — First\n"
             "=======\n"
@@ -232,7 +232,7 @@ class TestCommandLine:
         done = subprocess.run(["python3", SCRIPT, "show", str(slot)], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
         assert "USES_ROOT_QUEUE=no" in done.stdout
-        assert done.stdout.count("\nQUEUE=") == 3 and "wsp-a/.queue: 3 items" in done.stdout
+        assert done.stdout.count("\nQUEUE=") == 3 and "wsp-a/.plan: 3 items" in done.stdout
         assert tree(slot) == before
 
     def test_adopt_is_a_dry_run_until_apply_is_given(self, slot):
@@ -267,15 +267,15 @@ class TestTheToolsFollowTheMarker:
 
     def test_a_write_from_a_workspace_clone_changes_only_the_root_queue(self, slot):
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
-        inherited = {n: (slot / n / ".queue").read_bytes() for n in ("wsp-a", "wsp-b")}
+        inherited = {n: (slot / n / ".plan").read_bytes() for n in ("wsp-a", "wsp-b")}
         current = read_queue(slot / "wsp-b")
         current.items.append(QueueItem(ref="o/r#50", title="New", completed=False, active=False))
 
         write_queue(slot / "wsp-b", current)
 
         assert [i.ref for i in read_queue(slot, exact=True).items][-1] == "o/r#50"
-        assert {n: (slot / n / ".queue").read_bytes() for n in ("wsp-a", "wsp-b")} == inherited
-        assert not list((slot / "wsp-b").glob(".queue.tmp"))
+        assert {n: (slot / n / ".plan").read_bytes() for n in ("wsp-a", "wsp-b")} == inherited
+        assert not list((slot / "wsp-b").glob(".plan.tmp"))
 
     def test_a_marked_slot_with_no_root_queue_has_no_queue(self, tmp_path):
         """The queue a workspace clone inherited from its repo is not this slot's work."""
@@ -295,7 +295,7 @@ class TestTheToolsFollowTheMarker:
         (area / "wsp" / ".workspace").write_text("project: x\n")
         queue_home.mark(area)
         write_queue(area / "wsp", queue("o/r#4", active="o/r#4"))
-        assert (area / ".queue").is_file() and not (area / "wsp" / ".queue").exists()
+        assert (area / ".plan").is_file() and not (area / "wsp" / ".plan").exists()
 
     def test_show_after_the_switch_still_lists_each_clones_own_file(self, slot):
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
@@ -325,8 +325,8 @@ class TestAWorkspaceKeepsItsQueueUntilItIsMovedOnPurpose:
     def test_a_notes_worktree_appearing_does_not_hide_an_existing_queue(self, workspace):
         from notes_store import NotesStore
         write_queue(workspace, queue("o/r#1", active="o/r#1"))
-        _git(workspace, "add", ".queue")
-        _git(workspace, "commit", "-q", "-m", "queue")
+        _git(workspace, "add", ".plan")
+        _git(workspace, "commit", "-q", "-m", "plan")
         NotesStore(workspace).ensure()
 
         assert read_queue(workspace).active_item().ref == "o/r#1"
@@ -334,7 +334,7 @@ class TestAWorkspaceKeepsItsQueueUntilItIsMovedOnPurpose:
         current.items.append(QueueItem(ref="o/r#2", title="Two", completed=False, active=False))
         write_queue(workspace, current)
 
-        assert not (workspace / ".notes" / ".queue").exists()
+        assert not (workspace / ".notes" / ".plan").exists()
         assert len(read_queue(workspace, exact=True).items) == 2
 
     def test_an_older_plan_file_is_not_hidden_either(self, workspace):
@@ -347,8 +347,8 @@ class TestAWorkspaceKeepsItsQueueUntilItIsMovedOnPurpose:
         from notes_store import NotesStore
         NotesStore(workspace).ensure()
         write_queue(workspace, queue("o/r#1", active="o/r#1"))
-        assert (workspace / ".notes" / ".queue").is_file()
-        assert not (workspace / ".queue").exists()
+        assert (workspace / ".notes" / ".plan").is_file()
+        assert not (workspace / ".plan").exists()
         assert read_queue(workspace).active_item().ref == "o/r#1"
 
     def test_once_notes_holds_the_queue_a_stray_file_in_the_workspace_is_ignored(self, workspace):

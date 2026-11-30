@@ -1,7 +1,7 @@
 """Atomic close ceremony for work-end.
 
 Single entry point: close(workspace) → CloseResult.
-Reads .queue and git state; lands branches, stamps, advances queue.
+Reads .plan and git state; lands branches, stamps, advances queue.
 Each step is idempotent — re-running after failure picks up from
 committed state.
 
@@ -377,8 +377,8 @@ def commit_pipeline_files(repo: Path, issue: str) -> list[str]:
 
     from queue_io import queue_dir
     parent = repo.parent
-    is_slot = (parent / ".slot").exists() or (parent / ".queue-root").exists()
-    if is_slot and (parent / ".queue-root").exists():
+    is_slot = (parent / ".slot").exists() or (parent / ".plan-root").exists() or (parent / ".queue-root").exists()
+    if is_slot and ((parent / ".plan-root").exists() or (parent / ".queue-root").exists()):
         qdir = queue_dir(repo)
         if qdir != repo:
             candidates = [c for c in candidates if c not in (".queue", ".plan")]
@@ -905,12 +905,13 @@ def settle_queue(workspace: Path) -> Optional[QueueItem]:
 def commit_and_push_queue(workspace: Path, closing_issue: str, refs_issue: str = "") -> None:
     if queue_dir(workspace) != workspace:
         return      # the queue is at the area root or in the notes store: not a file tracked here
-    if not (workspace / ".queue").exists():
+    plan_name = ".plan" if (workspace / ".plan").exists() else ".queue"
+    if not (workspace / plan_name).exists():
         return
-    _git(workspace, "add", ".queue")
+    _git(workspace, "add", plan_name)
     result = _git(workspace, "commit", "-m", f"chore: advance queue — completed {closing_issue}",
-                  "-m", _issue_trailer(refs_issue or closing_issue, workspace), "--", ".queue")
-    if result.returncode != 0 and _git(workspace, "status", "--porcelain", "--", ".queue").stdout.strip():
+                  "-m", _issue_trailer(refs_issue or closing_issue, workspace), "--", plan_name)
+    if result.returncode != 0 and _git(workspace, "status", "--porcelain", "--", plan_name).stdout.strip():
         raise RuntimeError(
             f"queue commit failed in {workspace.name}: {result.stderr.strip()}")
 
@@ -922,14 +923,16 @@ def elevate_queue(workspace: Path, slot_root: Optional[Path]) -> None:
         return
     if queue_dir(workspace) != workspace:
         return      # the slot already uses its root queue (#577): nothing is copied up
-    ws_queue = workspace / ".queue"
-    slot_queue = slot_root / ".queue"
-    if not ws_queue.exists():
+    ws_plan = workspace / ".plan"
+    if not ws_plan.exists():
+        ws_plan = workspace / ".queue"
+    slot_plan = slot_root / ".plan"
+    if not ws_plan.exists():
         return
-    if slot_queue.exists():
+    if slot_plan.exists():
         return
     import shutil
-    shutil.copy2(str(ws_queue), str(slot_queue))
+    shutil.copy2(str(ws_plan), str(slot_plan))
 
 
 # --- checkout ---

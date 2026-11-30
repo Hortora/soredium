@@ -240,10 +240,10 @@ point or run `git checkout -b` yourself.
 
 ---
 
-## Fallback: merge conflict in .queue
+## Fallback: merge conflict in .plan
 
 If routing returns unexpected results (wrong issue, missing items), check
-whether the `.queue` file contains merge conflict markers (`<<<<<<`). If
+whether the `.plan` file contains merge conflict markers (`<<<<<<`). If
 it does, stop and show the user both sides of the conflict. The queue is
 the only record of what is finished and what is waiting: never delete or
 hand-edit it. Once the user has said which side is right, restore that

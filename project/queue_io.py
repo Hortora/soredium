@@ -1,12 +1,16 @@
-"""Single source of truth for .queue file I/O.
+"""Single source of truth for .plan file I/O.
 
-Owns all CRUD operations for the issue queue. The queue is never deleted
-during normal operation — only read, written, and migrated from .plan.
+Owns all CRUD operations for the issue queue (stored in ``.plan``). The plan
+is never deleted during normal operation — only read and written.
 
 When a workspace has a notes worktree (``.notes/`` on an orphan ``notes``
-branch), the queue is read from and written to ``.notes/.queue`` instead of
-``workspace/.queue``.  Each write through the notes store is one commit on
+branch), the plan is read from and written to ``.notes/.plan`` instead of
+``workspace/.plan``.  Each write through the notes store is one commit on
 the ``notes`` branch.  When no notes worktree exists, behaviour is unchanged.
+
+Historical note: ``.plan`` was briefly renamed to ``.queue`` but the rename
+was incomplete and caused confusion. Code still reads ``.queue`` as a
+fallback but always writes ``.plan``.
 """
 from __future__ import annotations
 
@@ -137,7 +141,7 @@ def _parse_item(line: str) -> Optional[QueueItem]:
 _KNOWN_STATE_FIELDS = {"branch", "issue-repo", "status", "covers"}
 
 
-ROOT_QUEUE_MARKER = ".queue-root"
+ROOT_QUEUE_MARKER = ".plan-root"
 
 
 def _has_notes_store(workspace: Path) -> bool:
@@ -171,13 +175,13 @@ def queue_dir(workspace: Path) -> Path:
     A queue is local to its area of work and is never synced between areas:
 
     1. a slot or clone marked as using its root queue: the area root, whichever
-       of its directories the caller is in. The `.queue` its workspace clones
+       of its directories the caller is in. The `.plan` its workspace clones
        inherited from their repos is not looked at there.
-    2. a workspace whose `.notes` worktree already holds a queue: `.notes`.
-    3. a workspace that still has its own `.queue` or `.plan`: the workspace.
-       An existing queue is never left behind because a worktree appeared;
+    2. a workspace whose `.notes` worktree already holds a plan: `.notes`.
+    3. a workspace that still has its own `.plan` or `.queue`: the workspace.
+       An existing plan is never left behind because a worktree appeared;
        it moves to `.notes` only when it is migrated on purpose.
-    4. a workspace with a `.notes` worktree and no queue anywhere yet: `.notes`.
+    4. a workspace with a `.notes` worktree and no plan anywhere yet: `.notes`.
     5. otherwise the workspace.
     """
     workspace = _workspace_of(Path(workspace))
@@ -185,9 +189,9 @@ def queue_dir(workspace: Path) -> Path:
     if area is not None:
         return area
     notes = workspace / ".notes"
-    if (notes / ".queue").is_file() and _has_notes_store(workspace):
+    if ((notes / ".plan").is_file() or (notes / ".queue").is_file()) and _has_notes_store(workspace):
         return notes
-    if (workspace / ".queue").exists() or (workspace / ".plan").exists():
+    if (workspace / ".plan").exists() or (workspace / ".queue").exists():
         return workspace
     if notes.is_dir() and _has_notes_store(workspace):
         return notes
@@ -199,9 +203,9 @@ def _workspace_of(path: Path) -> Path:
     return path.parent if path.name == ".notes" else path
 
 
-def _plan_dir(workspace: Path, qdir: Path) -> Path:
-    """Where an older `.plan` is looked for: beside the queue, except that a
-    workspace using `.notes` keeps any old `.plan` in the workspace itself."""
+def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
+    """Where an older `.queue` is looked for as fallback: beside the plan, except
+    that a workspace using `.notes` keeps any old `.queue` in the workspace itself."""
     return workspace if qdir.name == ".notes" else qdir
 
 
@@ -210,17 +214,13 @@ def read_queue(workspace: Path, exact: bool = False) -> Optional[Queue]:
     directory, whatever area it belongs to (for listing every queue in a slot)."""
     workspace = Path(workspace) if exact else _workspace_of(Path(workspace))
     qdir = workspace if exact else queue_dir(workspace)
-    queue_path = qdir / ".queue"
-    plan_path = _plan_dir(workspace, qdir) / ".plan"
+    plan_path = qdir / ".plan"
+    queue_path = _queue_fallback_dir(workspace, qdir) / ".queue"
 
-    # Reading never changes a file. A workspace still on the older `.plan` name
-    # is read in place: the parser below understands both. It is renamed to
-    # `.queue` only when something writes the queue (write_queue, or
-    # ensure_queue_file before a writer that needs the path).
-    if queue_path.exists():
-        path = queue_path
-    elif plan_path.exists():
+    if plan_path.exists():
         path = plan_path
+    elif queue_path.exists():
+        path = queue_path
     else:
         return None
 
@@ -321,46 +321,43 @@ def write_queue(workspace: Path, queue: Queue) -> None:
     qdir = queue_dir(workspace)
     if qdir.name == ".notes" and qdir.parent == workspace:
         from notes_store import NotesStore
-        NotesStore(workspace).write(".queue", content, "update queue")
+        NotesStore(workspace).write(".plan", content, "update plan")
     else:
-        converting = not (qdir / ".queue").exists()
-        tmp = qdir / ".queue.tmp"
+        converting = not (qdir / ".plan").exists()
+        tmp = qdir / ".plan.tmp"
         tmp.write_text(content)
-        tmp.replace(qdir / ".queue")
+        tmp.replace(qdir / ".plan")
         if converting:
-            # Only the write that creates .queue retires the older file. Where both
-            # already exist, .plan is some earlier leftover (it may be tracked in
-            # git) and renaming it on every write would leave a deletion behind.
-            _retire_plan_file(qdir)
+            _retire_queue_file(qdir)
 
 
-def _retire_plan_file(workspace: Path) -> None:
-    """Once `.queue` holds the queue, the older `.plan` is kept aside as `.plan.bak`.
+def _retire_queue_file(workspace: Path) -> None:
+    """Once `.plan` holds the queue, the older `.queue` is kept aside as `.queue.bak`.
 
     Said out loud on stderr: a file being renamed is never done silently.
     """
-    plan_path = workspace / ".plan"
-    if plan_path.exists() and (workspace / ".queue").exists():
-        plan_path.rename(workspace / ".plan.bak")
+    queue_path = workspace / ".queue"
+    if queue_path.exists() and (workspace / ".plan").exists():
+        queue_path.rename(workspace / ".queue.bak")
         import sys
-        print(f"MIGRATED_PLAN={workspace} (.plan kept as .plan.bak; the queue is now .queue)",
+        print(f"MIGRATED_QUEUE={workspace} (.queue kept as .queue.bak; the plan is now .plan)",
               file=sys.stderr)
 
 
 def ensure_queue_file(workspace: Path) -> bool:
-    """Make sure `.queue` exists before a writer that needs its path.
+    """Make sure `.plan` exists before a writer that needs its path.
 
-    Returns True when an older `.plan` was converted just now. Called only by
-    code that is about to write the queue, never on a read.
+    Returns True when an older `.queue` was converted just now. Called only by
+    code that is about to write the plan, never on a read.
     """
     workspace = queue_dir(Path(workspace))
     if workspace.name == ".notes":
-        return False            # a notes store never holds an older .plan
-    if (workspace / ".queue").exists() or not (workspace / ".plan").exists():
         return False
-    migrate_plan_to_queue(workspace)
+    if (workspace / ".plan").exists() or not (workspace / ".queue").exists():
+        return False
+    migrate_queue_to_plan(workspace)
     import sys
-    print(f"MIGRATED_PLAN={workspace} (.plan kept as .plan.bak; the queue is now .queue)",
+    print(f"MIGRATED_QUEUE={workspace} (.queue kept as .queue.bak; the plan is now .plan)",
           file=sys.stderr)
     return True
 
@@ -379,13 +376,14 @@ def _migrate_lifecycle_state(state_val: str) -> str:
     return mapping.get(state_val, "active")
 
 
-def migrate_plan_to_queue(workspace: Path) -> None:
-    plan_path = workspace / ".plan"
+def migrate_queue_to_plan(workspace: Path) -> None:
+    """Rename a `.queue` file to `.plan`, migrating state: → status: if needed."""
     queue_path = workspace / ".queue"
-    if not plan_path.exists() or queue_path.exists():
+    plan_path = workspace / ".plan"
+    if not queue_path.exists() or plan_path.exists():
         return
 
-    content = plan_path.read_text()
+    content = queue_path.read_text()
     lines = content.splitlines()
     out: list[str] = []
     in_state = False
@@ -423,10 +421,15 @@ def migrate_plan_to_queue(workspace: Path) -> None:
         if state_idx is not None:
             out.insert(state_idx + 1, "status: active")
 
-    tmp = queue_path.with_suffix(".queue.tmp")
+    tmp = plan_path.with_suffix(".plan.tmp")
     tmp.write_text("\n".join(out) + "\n")
-    tmp.replace(queue_path)
-    plan_path.rename(plan_path.parent / ".plan.bak")
+    tmp.replace(plan_path)
+    queue_path.rename(queue_path.parent / ".queue.bak")
+
+
+def migrate_plan_to_queue(workspace: Path) -> None:
+    """Legacy compat — redirects to migrate_queue_to_plan."""
+    migrate_queue_to_plan(workspace)
 
 
 # --- covers parsing (migrated from plan_io.py) ---
@@ -478,12 +481,15 @@ def validate_queue(workspace: Path, queue: Queue,
                                     actions=["update_plan_branch", "switch_to_plan_branch", "ignore"],
                                     auto_recoverable=True,
                                     auto_action="update_plan_branch"))
-    queue_path = queue_dir(Path(workspace)) / ".queue"
-    if queue_path.exists():
-        content = queue_path.read_text()
+    qdir = queue_dir(Path(workspace))
+    plan_path = qdir / ".plan"
+    if not plan_path.exists():
+        plan_path = qdir / ".queue"
+    if plan_path.exists():
+        content = plan_path.read_text()
         if "<<<<<<" in content or "======" in content or ">>>>>>" in content:
             findings.append(Finding("S13_MERGE_CONFLICT", "critical",
-                                    "merge conflict markers in .queue",
+                                    f"merge conflict markers in {plan_path.name}",
                                     actions=["remove_plan"],
                                     auto_recoverable=True,
                                     auto_action="remove_plan"))

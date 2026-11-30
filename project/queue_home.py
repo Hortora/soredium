@@ -4,8 +4,8 @@
 A queue is local to one area of work: a numbered slot, a permanent clone, or
 a canonical workspace. It is never synced between areas.
 
-A slot or clone that carries the marker file `.queue-root` uses the queue at
-its root and nothing else; the `.queue` its workspace clones inherited from
+A slot or clone that carries the marker file `.plan-root` uses the queue at
+its root and nothing else; the `.plan` its workspace clones inherited from
 their repos is ignored there and never removed. A slot without the marker
 behaves as it always has: `home()` returns None and the caller's own search
 applies. Existing slots are switched one at a time with `adopt`.
@@ -57,7 +57,7 @@ def mark(area: Path | str, adopted_from: str = "") -> None:
 @dataclass
 class Candidate:
     directory: Path
-    name: str            # ".queue" or ".plan"
+    name: str            # ".plan" or ".queue" (fallback)
     items: int = 0
     open_items: int = 0
     active: str = ""
@@ -71,7 +71,7 @@ class Candidate:
 
 
 def _candidate(directory: Path) -> Optional[Candidate]:
-    name = next((n for n in (".queue", ".plan") if (directory / n).is_file()), None)
+    name = next((n for n in (".plan", ".queue") if (directory / n).is_file()), None)
     if name is None:
         return None
     found = Candidate(directory=directory, name=name)
@@ -110,7 +110,7 @@ def _write_atomically(target: Path, content: str) -> None:
 
 
 def _backup_name(area: Path) -> Path:
-    stem = f".queue.before-adopt-{date.today().isoformat()}"
+    stem = f".plan.before-adopt-{date.today().isoformat()}"
     target, n = area / stem, 1
     while target.exists():
         n += 1
@@ -119,7 +119,7 @@ def _backup_name(area: Path) -> Path:
 
 
 def _queue_text(candidate: Candidate) -> str:
-    """The candidate as sanitized .queue text for a new area.
+    """The candidate as sanitized .plan text for a new area.
 
     State is reset: branch cleared, status set to idle, all items deactivated.
     The new area has no branches yet, so inherited state would be misleading.
@@ -132,13 +132,13 @@ def _queue_text(candidate: Candidate) -> str:
     import tempfile
     with tempfile.TemporaryDirectory() as scratch:
         write_queue(Path(scratch), queue)
-        return (Path(scratch) / ".queue").read_text()
+        return (Path(scratch) / ".plan").read_text()
 
 
 def validate_queue(directory: Path | str) -> bool:
     """True if the queue file in directory is structurally valid (no conflict markers)."""
     directory = Path(directory)
-    for name in (".queue", ".plan"):
+    for name in (".plan", ".queue"):
         path = directory / name
         if path.is_file():
             content = path.read_text()
@@ -184,20 +184,20 @@ def adopt(area: Path | str, source: Optional[Path | str] = None, apply: bool = F
         "backup": "",
         "applied": False,
     }
-    root_queue = area / ".queue"
+    root_plan = area / ".plan"
     replaces_root = chosen is not None and chosen.directory != area
-    if replaces_root and root_queue.exists():
+    if replaces_root and root_plan.exists():
         plan["backup"] = str(_backup_name(area))
     if not apply:
         return plan
 
-    if replaces_root or (chosen is not None and chosen.name == ".plan"):
+    if replaces_root or (chosen is not None and chosen.name == ".queue"):
         text = _queue_text(chosen)
         if plan["backup"]:
-            _write_atomically(Path(plan["backup"]), root_queue.read_text())
-        _write_atomically(root_queue, text)
+            _write_atomically(Path(plan["backup"]), root_plan.read_text())
+        _write_atomically(root_plan, text)
         if read_queue(area, exact=True) is None:
-            raise AdoptError("unreadable", f"{root_queue} did not read back as a queue; "
+            raise AdoptError("unreadable", f"{root_plan} did not read back as a queue; "
                                            f"the marker was not written")
     mark(area, adopted_from=str(chosen.path) if chosen else "")
     plan["applied"] = True

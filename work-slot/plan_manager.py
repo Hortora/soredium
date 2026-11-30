@@ -1347,12 +1347,14 @@ def detect(workspace_path: Path) -> dict | None:
     from queue_io import queue_dir
     decided = queue_dir(workspace_path)
     queue_path = decided / ".queue"
-    if queue_path.exists():
+    if queue_path.exists() and not (decided / ".plan").exists():
         return _detect_from_queue(queue_path, workspace_path)
     if decided != Path(workspace_path) and not (decided / ".plan").exists():
-        return None      # the area's queue is elsewhere and empty: an inherited .plan is not it
+        return None
 
     plan_path = workspace_path / ".plan"
+    if not plan_path.exists():
+        plan_path = workspace_path / ".queue"
     if not plan_path.exists():
         plan_path = workspace_path / "design" / ".plan"
     if not plan_path.exists():
