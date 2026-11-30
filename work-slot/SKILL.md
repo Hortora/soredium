@@ -132,14 +132,14 @@ For non-ISX slots:
 
 > "Open an iTerm2 tab in the slot? (y/n)"
 
-If yes, open iTerm2 tab with `cd <slot-dir>/<primary-repo>`.
+If yes, open iTerm2 tab with `cd <slot-dir>`.
 
 For ISX slots (`.slot` has `type: isx`), offer both:
 
 > "Open iTerm tab for host ops? (y/n)"
 > "Open ISX shell for container work? (y/n)"
 
-Host tab: `cd <slot-dir>/<primary-repo>` (for sync, work-end).
+Host tab: `cd <slot-dir>` (for sync, work-end).
 Container shell: `isx shell <instance>` (for implementation, testing).
 
 Warn and continue if iTerm2 is unavailable.
@@ -156,7 +156,7 @@ Slot <N> created: <branch-name>
   .slot: slots/<N>/.slot
   iTerm2: tab opened / skipped
 
-Open a CLI in <slot-dir>/<primary-repo> and run `work`.
+Open a CLI in <slot-dir> and run `work`.
 work-start will detect the existing scaffold and run the resume path.
 ```
 
@@ -353,7 +353,7 @@ should write to any cloned repo — that is the point of slots.
 
 ### What happens in the slot
 
-1. Human opens a CLI session in `slots/<N>/<primary-repo>`
+1. Human opens a CLI session in `slots/<N>/` (the slot root)
 2. Runs work-start — detects existing scaffold, runs resume path,
    surfaces all repos and workspace paths from `.slot`
 3. Does the work (implementation, tests, etc.) across any repo in the slot
