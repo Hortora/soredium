@@ -49,10 +49,11 @@ decision for you to present.
 | `work end` | `python3 ~/.claude/skills/project/work.py end` |
 | `work sync` | → **work-end** (close.py) |
 
-Run from the project directory — the repo the session is working in.
-Never cd to a different repo first. No other arguments: the script
-resolves its own context via `ctx.py` internally. Do not run `ctx.py`
-first.
+Run from the session's primary working directory — in a slot that's
+the slot root, in a canonical repo or clone that's the project
+directory. Never cd to a different repo first. No other arguments:
+the script resolves its own context via `ctx.py` internally. Do not
+run `ctx.py` first.
 
 **Two intents.** `work` and `work continue` mean "carry on" — keep
 working on the current item. `work start` (no issue) and `work next`
