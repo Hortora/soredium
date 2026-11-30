@@ -28,4 +28,4 @@ The fix was to pick one name and enforce it. Everything internal already says "p
 
 The stale "workspace directory" instruction in the work skill got the same treatment. Workspaces are `.notes/` worktrees on orphan branches now — there is no directory to cd into. The instruction now says what it means: stay where the session started, because the topology resolver works from `cwd` and has no way to detect a mistake.
 
-An incomplete migration is worse than no migration. With no migration, everyone knows the name. With a complete migration, everyone knows the new name. With half a migration, nobody knows which name is current, the code handles both just well enough to mask the confusion, and the failures surface far from the cause.
+An incomplete migration is worse than no migration. With no migration, everyone knows the name. With a complete migration, everyone knows the new name. With half a migration, nobody knows which name is current, the code handles both just well enough to mask the confusion, and the failures surface far from the cause. 
