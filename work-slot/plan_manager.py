@@ -876,6 +876,42 @@ def mark_completed(plan_path: Path, ref: IssueRef) -> bool:
     return changed
 
 
+def annotate_done(plan_path: Path, ref: IssueRef, branch: str) -> dict:
+    """Retroactively mark a non-active item as done on a branch.
+
+    If the item is [x] (wrongly landed), unchecks it first. Refuses to
+    annotate active items or epics.
+    """
+    tree = parse_plan(plan_path)
+
+    def _find(items: list[QueueItem]) -> QueueItem | None:
+        for item in items:
+            if item.ref == ref and not item.is_epic:
+                return item
+            if item.is_epic:
+                if item.ref == ref:
+                    raise ValueError(f"{ref} is an epic — annotate its children instead")
+                found = _find(item.children)
+                if found:
+                    return found
+        return None
+
+    target = _find(tree.queue)
+    if target is None:
+        raise ValueError(f"{ref} not found in queue")
+    if target.active:
+        raise ValueError(f"{ref} is active — use mark-done instead")
+    if target.done_branch:
+        raise ValueError(f"{ref} already done on {target.done_branch}")
+
+    unchecked = target.completed
+    if unchecked:
+        target.completed = False
+    target.done_branch = branch
+    rewrite_plan(plan_path, tree)
+    return {"ref": ref, "branch": branch, "unchecked": unchecked}
+
+
 def _uncheck_item(items: list[QueueItem], ref: IssueRef) -> bool:
     for item in items:
         if item.ref == ref and item.completed:
@@ -1888,6 +1924,26 @@ def main() -> int:
                 print(f"UNCHECKED={ref}")
             else:
                 print(f"SKIP={ref} (not found or already unchecked)")
+        return 0
+
+    elif command == "annotate-done":
+        ref_str = opts.get("ref", "")
+        branch = opts.get("branch", "")
+        if not ref_str:
+            print("ERROR=ref is required (format: owner/repo#N)", file=_sys.stderr)
+            return 1
+        if not branch:
+            print("ERROR=branch is required", file=_sys.stderr)
+            return 1
+        try:
+            ref = IssueRef.parse(ref_str)
+            result = annotate_done(plan_path, ref, branch)
+        except ValueError as e:
+            print(f"ERROR={e}", file=_sys.stderr)
+            return 1
+        print(f"ANNOTATED={result['ref']}")
+        print(f"BRANCH={result['branch']}")
+        print(f"UNCHECKED={'yes' if result['unchecked'] else 'no'}")
         return 0
 
     elif command == "build-next":

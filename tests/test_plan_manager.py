@@ -2118,3 +2118,131 @@ class TestAppendClearsLanded:
             slot_path=slot_dir,
         )
         assert len(result) == 1
+
+
+PLAN_WITH_WRONGLY_CHECKED = """\
+# Work Plan — issue-42-test
+
+## State
+branch: issue-43-next
+state: active
+
+## Queue
+- [x] test/repo#42 — Done task
+- [ ] test/repo#43 — Active task ← active
+"""
+
+PLAN_WITH_DONE_BRANCH = """\
+# Work Plan — issue-42-test
+
+## State
+branch: issue-43-next
+state: active
+
+## Queue
+- [ ] test/repo#42 — Done task ← done on issue-42-fix
+- [ ] test/repo#43 — Active task ← active
+"""
+
+
+class TestAnnotateDone:
+    """Refs #642: annotate-done retroactively marks items with their branch."""
+
+    def test_annotate_checked_item(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        result = plan_manager.annotate_done(
+            plan, IssueRef("test/repo", 42), "issue-42-fix")
+        assert result["unchecked"] is True
+        assert result["ref"] == IssueRef("test/repo", 42)
+        assert result["branch"] == "issue-42-fix"
+        content = plan.read_text()
+        assert "- [ ] test/repo#42 — Done task ← done on issue-42-fix" in content
+        assert "[x]" not in content
+
+    def test_annotate_unchecked_item(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED.replace("[x]", "[ ]"))
+        result = plan_manager.annotate_done(
+            plan, IssueRef("test/repo", 42), "issue-42-fix")
+        assert result["unchecked"] is False
+        content = plan.read_text()
+        assert "- [ ] test/repo#42 — Done task ← done on issue-42-fix" in content
+
+    def test_annotate_nonexistent_ref_raises(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        with pytest.raises(ValueError, match="not found"):
+            plan_manager.annotate_done(
+                plan, IssueRef("test/repo", 999), "some-branch")
+
+    def test_annotate_already_done_on_branch_raises(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_DONE_BRANCH)
+        with pytest.raises(ValueError, match="already done on"):
+            plan_manager.annotate_done(
+                plan, IssueRef("test/repo", 42), "issue-42-other")
+
+    def test_annotate_active_item_raises(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        with pytest.raises(ValueError, match="active"):
+            plan_manager.annotate_done(
+                plan, IssueRef("test/repo", 43), "some-branch")
+
+    def test_annotate_epic_item_raises(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text("""\
+# Work Plan — test
+
+## State
+state: active
+
+## Queue
+- [ ] test/repo#50 — Profiles (epic)
+  - [ ] test/repo#51 — Sub task ← active
+""")
+        with pytest.raises(ValueError, match="epic"):
+            plan_manager.annotate_done(
+                plan, IssueRef("test/repo", 50), "some-branch")
+
+    def test_annotate_done_cli(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "annotate-done", str(plan),
+             "ref=test/repo#42", "branch=issue-42-fix"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        assert "ANNOTATED=test/repo#42" in result.stdout
+        assert "BRANCH=issue-42-fix" in result.stdout
+        assert "UNCHECKED=yes" in result.stdout
+        content = plan.read_text()
+        assert "← done on issue-42-fix" in content
+
+    def test_annotate_done_cli_missing_ref(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "annotate-done", str(plan),
+             "branch=issue-42-fix"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1
+
+    def test_annotate_done_cli_missing_branch(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_WRONGLY_CHECKED)
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "annotate-done", str(plan),
+             "ref=test/repo#42"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1
