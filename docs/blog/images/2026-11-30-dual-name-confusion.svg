@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#666"/>
+    </marker>
+  </defs>
+
+  <!-- Before -->
+  <text x="180" y="24" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Before: two names, partial migration</text>
+
+  <!-- Slot box -->
+  <rect x="20" y="40" width="320" height="170" rx="8" fill="#fff3f3" stroke="#d44" stroke-width="1.5"/>
+  <text x="30" y="60" font-weight="600" fill="#a33">slot-232/</text>
+
+  <rect x="35" y="72" width="130" height="28" rx="4" fill="#fdd" stroke="#d66"/>
+  <text x="100" y="91" text-anchor="middle" fill="#933">.queue-root</text>
+
+  <rect x="175" y="72" width="150" height="28" rx="4" fill="#fdd" stroke="#d66"/>
+  <text x="250" y="91" text-anchor="middle" fill="#933">wksp/.plan ← stale</text>
+
+  <rect x="35" y="112" width="130" height="28" rx="4" fill="#fdd" stroke="#d66"/>
+  <text x="100" y="131" text-anchor="middle" fill="#933">no .queue here</text>
+
+  <rect x="175" y="112" width="150" height="28" rx="4" fill="#efe" stroke="#6a6"/>
+  <text x="250" y="131" text-anchor="middle" fill="#363">platform/ (code)</text>
+
+  <text x="100" y="165" text-anchor="middle" font-size="11" fill="#933">ctx.py: HAS_PLAN=no</text>
+  <text x="100" y="180" text-anchor="middle" font-size="11" fill="#933">IN_SLOT=no</text>
+  <text x="250" y="175" text-anchor="middle" font-size="11" fill="#933">LLM: "which file?"</text>
+
+  <!-- Code box -->
+  <rect x="20" y="220" width="320" height="80" rx="8" fill="#fff8f0" stroke="#c84" stroke-width="1.5"/>
+  <text x="30" y="242" font-weight="600" fill="#964">queue_io.py</text>
+  <text x="35" y="262" font-size="11" fill="#753">if .queue exists → read .queue</text>
+  <text x="35" y="278" font-size="11" fill="#753">elif .plan exists → read .plan</text>
+  <text x="35" y="294" font-size="11" fill="#753">write → always .queue</text>
+
+  <!-- After -->
+  <text x="540" y="24" font-size="15" font-weight="600" text-anchor="middle" fill="#333">After: one name, no fallback</text>
+
+  <rect x="380" y="40" width="320" height="130" rx="8" fill="#f0f8f0" stroke="#4a4" stroke-width="1.5"/>
+  <text x="390" y="60" font-weight="600" fill="#363">slot-232/</text>
+
+  <rect x="395" y="72" width="130" height="28" rx="4" fill="#dfd" stroke="#6a6"/>
+  <text x="460" y="91" text-anchor="middle" fill="#363">.plan-root</text>
+
+  <rect x="535" y="72" width="150" height="28" rx="4" fill="#dfd" stroke="#6a6"/>
+  <text x="610" y="91" text-anchor="middle" fill="#363">.plan ← active</text>
+
+  <rect x="395" y="112" width="130" height="28" rx="4" fill="#efe" stroke="#6a6"/>
+  <text x="460" y="131" text-anchor="middle" fill="#363">platform/ (code)</text>
+
+  <text x="610" y="145" text-anchor="middle" font-size="11" fill="#363">one name, one location</text>
+
+  <!-- Code box after -->
+  <rect x="380" y="220" width="320" height="80" rx="8" fill="#f0f8f0" stroke="#4a4" stroke-width="1.5"/>
+  <text x="390" y="242" font-weight="600" fill="#363">queue_io.py</text>
+  <text x="395" y="262" font-size="11" fill="#363">read → .plan (fallback .queue for migration)</text>
+  <text x="395" y="278" font-size="11" fill="#363">write → always .plan</text>
+  <text x="395" y="294" font-size="11" fill="#363">notes store → .plan on orphan branch</text>
+
+  <!-- Stats -->
+  <rect x="20" y="320" width="680" height="60" rx="6" fill="#f8f8ff" stroke="#99b" stroke-width="1"/>
+  <text x="360" y="342" text-anchor="middle" font-size="12" fill="#446">Migration: 107 .queue → .plan | 35 .queue-root → .plan-root | 54 .plan.bak deleted</text>
+  <text x="360" y="362" text-anchor="middle" font-size="12" fill="#446">27 notes worktrees committed via git rename on orphan branch</text>
+</svg>
