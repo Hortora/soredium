@@ -49,8 +49,10 @@ decision for you to present.
 | `work end` | `python3 ~/.claude/skills/project/work.py end` |
 | `work sync` | → **work-end** (close.py) |
 
-Run from the workspace directory. No other arguments: the script resolves
-its own context via `ctx.py` internally. Do not run `ctx.py` first.
+Run from the project directory — the repo the session is working in.
+Never cd to a different repo first. No other arguments: the script
+resolves its own context via `ctx.py` internally. Do not run `ctx.py`
+first.
 
 **Two intents.** `work` and `work continue` mean "carry on" — keep
 working on the current item. `work start` (no issue) and `work next`
@@ -165,9 +167,9 @@ from `HANDLER=` first; fall back to this table for steps without one.
 
 **Cross-repo re-invocation:** When a handler produces `SWITCH_REPO=<name>`,
 the active project has changed. Make the follow-up call from that
-project's workspace directory, with no context arguments: the script
-resolves the new project and workspace itself. Do not carry paths over
-from the earlier call.
+project's directory, with no context arguments: the script resolves
+the new project context itself. Do not carry paths over from the
+earlier call.
 
 ---
 
