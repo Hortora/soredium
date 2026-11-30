@@ -72,14 +72,25 @@ def migrate_queue_files(roots):
     renamed_dirs = set()
 
     for qf in queue_files:
+        if not qf.exists():
+            continue
         plan_path = qf.parent / ".plan"
         in_notes = _is_notes_worktree(qf)
         if plan_path.exists():
             action = "ARCHIVE .queue → .queue.bak (keeping existing .plan)"
             if not DRY_RUN:
-                qf.rename(qf.parent / ".queue.bak")
+                if in_notes:
+                    subprocess.run(
+                        ["git", "-C", str(qf.parent), "rm", "--force", ".queue"],
+                        capture_output=True, text=True, timeout=10)
+                    subprocess.run(
+                        ["git", "-C", str(qf.parent), "commit", "-m",
+                         "chore: remove .queue (superseded by .plan)"],
+                        capture_output=True, text=True, timeout=10)
+                else:
+                    qf.rename(qf.parent / ".queue.bak")
         else:
-            suffix = " (git mv + commit)" if in_notes else ""
+            suffix = " (git rename + commit)" if in_notes else ""
             action = f"RENAME .queue → .plan{suffix}"
             renamed_dirs.add(qf.parent)
             if not DRY_RUN:
@@ -120,6 +131,8 @@ def cleanup_plan_bak(roots, renamed_dirs):
     actions = []
 
     for bak in bak_files:
+        if not bak.exists():
+            continue
         plan_path = bak.parent / ".plan"
         if plan_path.exists() or bak.parent in renamed_dirs:
             action = "DELETE .plan.bak (stale — .plan has current content)"
