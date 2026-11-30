@@ -152,7 +152,7 @@ PROJECT=$(readlink -f proj 2>/dev/null)
 ```
 
 **Do not use CLAUDE.md parsing** (`grep "**Workspace:**"`, `grep "add-dir"`) for path
-detection. The `proj/` -> project and `wksp/` -> workspace symlinks (created by `workspace-init`)
+detection. The `proj/` -> project and `.notes/` -> workspace symlinks (created by `workspace-init`)
 are the single source of truth. CLAUDE.md fields are human documentation only.
 
 If you edit any of these skills, keep this block identical. Verify with:
@@ -486,7 +486,7 @@ python3 -m pytest tests/test_worktrace.py -v
 # Permanent clone tests
 python3 -m pytest tests/test_clone_manager.py tests/test_clone_work_end.py tests/test_work_clone_guard.py -v
 
-# Fix absolute wksp/proj/CLAUDE.md symlinks (one-time migration)
+# Fix absolute .notes/proj/CLAUDE.md symlinks (one-time migration)
 python3 scripts/fix_absolute_symlinks.py              # dry-run: shows what needs changing
 python3 scripts/fix_absolute_symlinks.py --apply       # apply fixes
 
@@ -864,7 +864,7 @@ Artifacts (blog entries, specs, ADRs) are written directly to the project repo's
 
 - **Permanent clones:** orphan `notes` branch in the project clone, checked out as `.notes/` worktree. Queue lives at `.notes/.queue`. No `wksp` symlink — workspace == project (`clone_manager.create_clone` activates this; `migrate_to_notes.py` migrates existing clones)
 - **Canonical repos:** `wksp` symlink points to a companion workspace git repo (e.g. `~/claude/public/soredium/`). Migration to `.notes/` pending
-- **Slots:** one `wksp/` directory at the slot root (git-inited, no remotes); project clones have `wksp -> ../wksp` symlinks. Migration to slot-root coordination repo pending
+- **Slots:** one `.notes/` directory at the slot root (git-inited, no remotes); project clones have `wksp -> ../wksp` symlinks. Migration to slot-root coordination repo pending
 
 ---
 
