@@ -335,7 +335,11 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
         return args, [], False  # nothing to register against; the pipeline scaffolds it
     pm = _plan_manager()
     wanted = pm.IssueRef.parse(f"{repo}#{number}")
-    same = lambda item: pm.IssueRef.parse(item.ref) == wanted  # noqa: E731
+    def same(item):  # noqa: E731
+        try:
+            return pm.IssueRef.parse(item.ref) == wanted
+        except ValueError:
+            return False
     item = next((i for i in queue.items if same(i)), None)
     active = queue.active_item()
     lines = ["ROUTE_REASON=named_start", f"ISSUE={wanted}"]
