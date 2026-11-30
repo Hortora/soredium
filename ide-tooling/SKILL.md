@@ -168,6 +168,13 @@ ide_open_workspace({"modules": ["/path/to/project-a", "/path/to/project-b"]})
 Same module combination reuses the cached workspace. Pass its
 `project_path` to every subsequent tool call.
 
+**Never open repos from different slots in the same workspace.** Each
+slot has its own branches and queue state. Mixing repos from slot-232
+and slot-234 in one IntelliJ workspace causes cross-contamination —
+wrong branches, wrong dependencies, wrong test results. Only open repos
+that belong to the current slot (listed in its `.slot` file) or the
+current clone/canonical project.
+
 **Cross-project refactoring (rename, change signature, find references)
 only works when all projects are in the same workspace.** Missed
 projects = missed callers. If a rename touches an interface in `api`
