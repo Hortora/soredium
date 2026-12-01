@@ -84,8 +84,8 @@ def clone_world(tmp_path):
     proj_link = canonical_w / "proj"
     proj_link.symlink_to(os.path.relpath(canonical_p, canonical_w))
     write_queue(canonical_w, Queue(
-        items=[QueueItem(ref="R#1", title="Task", completed=False, active=True)],
-        state=QueueState(branch="", issue_repo="R", status="active"),
+        items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=True)],
+        state=QueueState(branch="", issue_repo="test/repo", status="active"),
     ))
     _git(canonical_w, "add", ".")
     _git(canonical_w, "commit", "-m", "workspace init with queue")
@@ -132,8 +132,8 @@ def clone_world(tmp_path):
 
     # Queue lives at clone root (.queue-root), not in the workspace
     write_queue(clone_target, Queue(
-        items=[QueueItem(ref="R#1", title="Task", completed=False, active=True)],
-        state=QueueState(branch=branch, issue_repo="R", status="active"),
+        items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=True)],
+        state=QueueState(branch=branch, issue_repo="test/repo", status="active"),
     ))
 
     return family, canonical_p, canonical_w, clone_target, project_clone, ws_clone, branch
@@ -218,7 +218,7 @@ class TestCloneWorkspaceIsSettled:
         from queue_io import read_queue
         queue = read_queue(ws_clone)
         states = {i.ref: i.completed for i in queue.items}
-        assert states.get("R#1") is True
+        assert states.get("test/repo#1") is True
 
     def test_workspace_is_local_and_untouched_by_ceremony(self, clone_world):
         """New model: workspace is local, ceremony doesn't settle or land it."""
@@ -286,9 +286,9 @@ class TestCloneWorkspaceIsSettled:
             _git(repo, "commit", "-m", f"feat: {name} Refs #2")
             squash_marker.mark(repo, second)
         write_queue(ws_clone, Queue(
-            items=[QueueItem(ref="R#1", title="Task", completed=True, active=False),
-                   QueueItem(ref="R#2", title="Next", completed=False, active=True)],
-            state=QueueState(branch=second, issue_repo="R", status="active"),
+            items=[QueueItem(ref="test/repo#1", title="Task", completed=True, active=False),
+                   QueueItem(ref="test/repo#2", title="Next", completed=False, active=True)],
+            state=QueueState(branch=second, issue_repo="test/repo", status="active"),
         ))
         from queue_io import queue_dir
         qd = queue_dir(ws_clone)
@@ -304,7 +304,7 @@ class TestCloneWorkspaceIsSettled:
         from queue_io import read_queue
         queue = read_queue(ws_clone)
         states = {i.ref: i.completed for i in queue.items}
-        assert states.get("R#2") is True
+        assert states.get("test/repo#2") is True
         assert _merge_count(canonical_p) == 0
 
 
@@ -322,10 +322,10 @@ class TestCloneWorkEndAtIntervals:
         _git(project_clone, "add", ".")
         _git(project_clone, "commit", "-m", "feat: second.txt Refs #2")
         write_queue(clone_target, Queue(
-            items=[QueueItem(ref="R#1", title="Task", completed=False, active=False,
+            items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=False,
                              done_branch=branch),
-                   QueueItem(ref="R#2", title="Next", completed=False, active=True)],
-            state=QueueState(branch=second, issue_repo="R", status="active"),
+                   QueueItem(ref="test/repo#2", title="Next", completed=False, active=True)],
+            state=QueueState(branch=second, issue_repo="test/repo", status="active"),
         ))
         return second
 
@@ -336,7 +336,7 @@ class TestCloneWorkEndAtIntervals:
         result = close(ws_clone, land_active=False)
 
         assert result.success, f"close failed: {result.errors}"
-        assert result.closed_items == ["R#1"]
+        assert result.closed_items == ["test/repo#1"]
         assert subprocess.run(["git", "-C", str(canonical_p), "show", "main:feature.txt"],
                               capture_output=True).returncode == 0
         assert _git(project_clone, "branch", "--show-current").stdout.strip() == second
@@ -350,10 +350,12 @@ class TestCloneWorkEndAtIntervals:
         close(ws_clone, land_active=False)
 
         from queue_io import read_queue
-        queue = read_queue(ws_clone)
-        states = {i.ref: (i.completed, i.active) for i in queue.items}
-        assert states == {"R#1": (True, False), "R#2": (False, True)}
-        assert queue.state.branch == "issue-2-y"
+        import plan_manager
+        tree = read_queue(ws_clone)
+        leaves = plan_manager.flatten_leaves(tree)
+        states = {str(i.ref): (i.completed, i.active) for i in leaves}
+        assert states == {"test/repo#1": (True, False), "test/repo#2": (False, True)}
+        assert tree.state.get("branch", "") == "issue-2-y"
 
     def test_the_active_item_reaches_canonical(self, clone_world):
         """In the new model (project-only branches, stacked), the active item's
@@ -416,7 +418,7 @@ class TestClosureRefs:
         assert meta is not None, "no closure ref written for the branch"
         assert meta["landed_on"] == "main"
         assert meta["landed_sha"]
-        assert meta["issue"] == "R#1"
+        assert meta["issue"] == "test/repo#1"
 
     def test_closure_ref_lists_the_branch(self, clone_world):
         family, canonical_p, canonical_w, clone_target, project_clone, ws_clone, branch = clone_world

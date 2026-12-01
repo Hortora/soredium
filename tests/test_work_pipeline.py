@@ -526,8 +526,12 @@ class TestRoutedEntry:
 
     def _active(self, tmp_path):
         from queue_io import read_queue
-        item = read_queue(tmp_path).active_item()
-        return item.ref if item else None
+        import plan_manager
+        tree = read_queue(tmp_path)
+        if tree is None:
+            return None
+        item = next((l for l in plan_manager.flatten_leaves(tree) if l.active), None)
+        return str(item.ref) if item else None
 
     def test_continue_on_a_hand_made_branch_activates_its_item(self, tmp_path):
         """The observed failure: nothing active, on the branch of an open item."""
@@ -670,7 +674,8 @@ class TestStartIsTheSameCommand:
         args, lines, stop = apply_route(self._args(tmp_path, issue_n="290"))
         assert not stop
         assert args["command"] == "start" and args["issue_n"] == "290"
-        assert read_queue(tmp_path).active_item().ref == "o/r#290"
+        import plan_manager as _pm
+        assert str(next(l for l in _pm.flatten_leaves(read_queue(tmp_path)) if l.active).ref) == "o/r#290"
         assert "ACTIVATED=o/r#290" in lines and "ACTIVATED=o/r#289" not in lines
 
     def test_start_on_the_branch_of_an_open_item_continues_it(self, tmp_path):
@@ -704,37 +709,52 @@ class TestNamedStartRegistersTheIssue:
         from queue_io import read_queue
         return read_queue(tmp_path)
 
+    def _active_item(self, tmp_path):
+        import plan_manager
+        tree = self._queue(tmp_path)
+        if tree is None:
+            return None
+        return next((l for l in plan_manager.flatten_leaves(tree) if l.active), None)
+
+    def _leaves(self, tmp_path):
+        import plan_manager
+        tree = self._queue(tmp_path)
+        return plan_manager.flatten_leaves(tree) if tree else []
+
     def test_the_observed_failure_issue_absent_and_covers_stale(self, tmp_path):
         from work import apply_route
+        import plan_manager
         args, lines, stop = apply_route(self._args(tmp_path, self.DRAINED, issue_n="551"))
 
         assert not stop
-        queue = self._queue(tmp_path)
-        assert queue.active_item().ref == "o/r#551"
-        assert queue.state.covers == "o/r#551"
-        assert queue.state.status == "active"
+        tree = self._queue(tmp_path)
+        leaves = plan_manager.flatten_leaves(tree)
+        active = next((l for l in leaves if l.active), None)
+        assert active is not None and str(active.ref) == "o/r#551"
+        assert tree.state.get("covers", "") == "o/r#551"
+        assert tree.state.get("status", "") == "active"
         assert args["command"] == "start"
         assert args["covers"] == "o/r#551"
         assert args["issue_n"] == "551" and args["issue_repo"] == "O/r"
         assert "QUEUED=o/r#551" in lines and "ACTIVATED=o/r#551" in lines
         assert lines[-1] == "COMMAND=start"
-        assert [i.ref for i in queue.items if i.completed] == ["o/r#553"]
+        assert [str(i.ref) for i in self._leaves(tmp_path) if i.completed] == ["o/r#553"]
 
     def test_title_given_by_the_caller_is_kept(self, tmp_path):
         from work import apply_route
         apply_route(self._args(tmp_path, self.DRAINED, issue_n="551", issue_title="Fix hooks"))
-        assert self._queue(tmp_path).active_item().title == "Fix hooks"
+        assert self._active_item(tmp_path).title == "Fix hooks"
 
     def test_hash_prefix_on_the_number_is_accepted(self, tmp_path):
         from work import apply_route
         args, lines, stop = apply_route(self._args(tmp_path, self.DRAINED, issue_n="#551"))
-        assert not stop and self._queue(tmp_path).active_item().ref == "o/r#551"
+        assert not stop and str(self._active_item(tmp_path).ref) == "o/r#551"
 
     def test_an_item_added_without_a_title_reads_back_as_itself(self, tmp_path):
         from work import apply_route
         apply_route(self._args(tmp_path, self.DRAINED, issue_n="551"))
-        item = self._queue(tmp_path).active_item()
-        assert (item.ref, item.title) == ("o/r#551", "issue 551")
+        item = self._active_item(tmp_path)
+        assert (str(item.ref), item.title) == ("o/r#551", "issue 551")
 
     def test_no_network_is_used(self, tmp_path, monkeypatch):
         import subprocess as sp
@@ -751,10 +771,10 @@ class TestNamedStartRegistersTheIssue:
         from work import apply_route
         text = "- [ ] o/r#551 — Queued earlier\n" + self.DRAINED
         args, lines, stop = apply_route(self._args(tmp_path, text, issue_n="551"))
-        queue = self._queue(tmp_path)
         assert not stop
-        assert [i.ref for i in queue.items].count("o/r#551") == 1
-        assert queue.active_item().ref == "o/r#551"
+        leaves = self._leaves(tmp_path)
+        assert [str(i.ref) for i in leaves].count("o/r#551") == 1
+        assert str(self._active_item(tmp_path).ref) == "o/r#551"
         assert "QUEUED=o/r#551" not in lines
         assert args.get("issue_title") == "Queued earlier"
 
