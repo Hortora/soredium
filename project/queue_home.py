@@ -82,12 +82,14 @@ def _candidate(directory: Path) -> Optional[Candidate]:
     if queue is None:
         found.readable = False
         return found
-    active = queue.active_item()
-    found.items = len(queue.items)
-    found.open_items = sum(1 for item in queue.items if not item.completed)
-    found.active = active.ref if active else ""
-    found.branch = queue.state.branch or ""
-    found.status = queue.state.status or ""
+    from plan_manager import flatten_leaves
+    leaves = flatten_leaves(queue)
+    active = next((l for l in leaves if l.active), None)
+    found.items = len(leaves)
+    found.open_items = sum(1 for l in leaves if not l.completed)
+    found.active = str(active.ref) if active else ""
+    found.branch = queue.state.get("branch", "")
+    found.status = queue.state.get("status", "")
     return found
 
 
