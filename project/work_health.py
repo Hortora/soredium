@@ -249,7 +249,7 @@ def check_stale_scaffold_on_main(project, workspace, base_branch="main"):
     ws = Path(workspace)
     queue = read_queue(ws)
     if queue:
-        status = queue.state.status
+        status = queue.state.get("status", "")
         if status in ("drained", "active"):
             stale = []
             for name in (".meta", ".epic", "JOURNAL.md", ".execute-progress"):

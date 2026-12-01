@@ -13,29 +13,29 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
 
-from queue_io import Queue, QueueItem, QueueState  # noqa: E402
+from plan_manager import PlanTree, QueueItem, IssueRef  # noqa: E402
 from work_route import route  # noqa: E402
 import plan_manager  # noqa: E402
 
 
 def item(n, **kw):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=False, active=False, **kw)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", **kw)
 
 
 def queue(*items):
-    return Queue(items=list(items), state=QueueState())
+    return PlanTree(heading="", queue=list(items), current_issue=None, started="")
 
 
 def closed(n):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=True, active=False)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", completed=True)
 
 
 def active(n):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=False, active=True)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", active=True)
 
 
 def write_queue(tmp_path, content):
-    (tmp_path / ".queue").write_text(textwrap.dedent(content))
+    (tmp_path / ".plan").write_text(textwrap.dedent(content))
 
 
 class TestGateTable:
@@ -83,7 +83,7 @@ class TestGateOptions:
             - [ ] o/r#1 — first item ← active
             - [ ] o/r#2 — second item
         """)
-        result = plan_manager.mark_done(tmp_path / ".queue", branch="issue-1-x")
+        result = plan_manager.mark_done(tmp_path / ".plan", branch="issue-1-x")
         assert str(result["done"]) == "o/r#1"
         assert str(result["next"]) == "o/r#2"
         from queue_io import read_queue
@@ -102,14 +102,14 @@ class TestGateOptions:
             - [ ] o/r#1 — first item ← active
             - [ ] o/r#2 — second item
         """)
-        result = plan_manager.defer_active(tmp_path / ".queue", reason="not ready")
+        result = plan_manager.defer_active(tmp_path / ".plan", reason="not ready")
         assert result["deferred"] == "o/r#1"
         assert result["next"] == "o/r#2"
         from queue_io import read_queue
         q = read_queue(tmp_path)
-        active_item = q.active_item()
+        active_item = next((i for i in q.queue if i.active), None)
         assert active_item is not None
-        assert active_item.ref == "o/r#2"
+        assert str(active_item.ref) == "o/r#2"
 
     def test_move_down_repositions_then_next_starts(self, tmp_path):
         write_queue(tmp_path, """\
@@ -123,13 +123,13 @@ class TestGateOptions:
             - [ ] o/r#2 — second item
             - [ ] o/r#3 — third item
         """)
-        result = plan_manager.move_down(tmp_path / ".queue", position="end")
+        result = plan_manager.move_down(tmp_path / ".plan", position="end")
         assert result["moved"] == "o/r#1"
         assert result["next"] == "o/r#2"
         from queue_io import read_queue
         q = read_queue(tmp_path)
-        assert q.active_item().ref == "o/r#2"
-        refs = [i.ref for i in q.items if not i.completed]
+        assert str(next(i for i in q.queue if i.active).ref) == "o/r#2"
+        refs = [str(i.ref) for i in q.queue if not i.completed]
         assert refs[-1] == "o/r#1"
 
     def test_continue_option_carries_on(self):

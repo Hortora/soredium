@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
+
+from plan_manager import parse_plan  # noqa: E402
 
 
 def _make_plan(tmp_path, content):
@@ -56,7 +59,6 @@ covers: 99
 ## Queue
 - [ ] Hortora/soredium#99 — Valid item
 - This line doesn't match the regex
-- [ ] #100 — Bare issue ref without repo
 """
 
 NO_SECTIONS_PLAN = """\
@@ -68,87 +70,76 @@ state: active
 
 class TestReadPlan:
     def test_basic_plan(self, tmp_path):
-        from plan_io import read_plan
         plan = _make_plan(tmp_path, BASIC_PLAN)
-        state = read_plan(plan)
+        state = parse_plan(plan)
         assert state is not None
-        assert state.fields["branch"] == "issue-42-foo"
-        assert state.fields["state"] == "active"
-        assert state.fields["covers"] == "42"
-        assert len(state.queue_items) == 1
-        assert state.queue_items[0].repo == "Hortora/soredium"
-        assert state.queue_items[0].number == 42
-        assert state.queue_items[0].completed is False
-        assert state.queue_items[0].active is True
-        assert state.unparsed_lines == []
+        assert state.state["branch"] == "issue-42-foo"
+        assert state.state["state"] == "active"
+        assert state.state["covers"] == "42"
+        assert len(state.queue) == 1
+        assert state.queue[0].ref.repo == "hortora/soredium"
+        assert state.queue[0].ref.number == 42
+        assert state.queue[0].completed is False
+        assert state.queue[0].active is True
 
     def test_cross_repo_plan(self, tmp_path):
-        from plan_io import read_plan
         plan = _make_plan(tmp_path, CROSS_REPO_PLAN)
-        state = read_plan(plan)
-        assert len(state.queue_items) == 3
-        assert state.queue_items[0].completed is True
-        assert state.queue_items[1].repo == "casehubio/blocks"
-        assert state.queue_items[1].number == 231
-        assert state.queue_items[1].completed is False
-        assert state.queue_items[1].active is True
-        assert state.queue_items[2].number == 233
+        state = parse_plan(plan)
+        assert len(state.queue) == 3
+        assert state.queue[0].completed is True
+        assert state.queue[1].ref.repo == "casehubio/blocks"
+        assert state.queue[1].ref.number == 231
+        assert state.queue[1].completed is False
+        assert state.queue[1].active is True
+        assert state.queue[2].ref.number == 233
 
-    def test_unparsed_lines_tracked(self, tmp_path):
-        from plan_io import read_plan
+    def test_unparsed_lines_ignored(self, tmp_path):
         plan = _make_plan(tmp_path, PLAN_WITH_UNPARSED)
-        state = read_plan(plan)
-        assert len(state.queue_items) == 2
-        assert state.queue_items[0].number == 99
-        assert state.queue_items[1].number == 100
-        assert state.queue_items[1].repo == ""
-        assert len(state.unparsed_lines) == 1
-        assert "This line doesn't match" in state.unparsed_lines[0]
+        state = parse_plan(plan)
+        assert len(state.queue) == 1
+        assert state.queue[0].ref.number == 99
 
-    def test_nonexistent_file_returns_none(self, tmp_path):
-        from plan_io import read_plan
-        assert read_plan(tmp_path / "nonexistent") is None
+    def test_nonexistent_file_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            parse_plan(tmp_path / "nonexistent")
 
     def test_plan_without_queue_section(self, tmp_path):
-        from plan_io import read_plan
         plan = _make_plan(tmp_path, "# Plan\n\n## State\nbranch: foo\nstate: active\n")
-        state = read_plan(plan)
+        state = parse_plan(plan)
         assert state is not None
-        assert state.fields["branch"] == "foo"
-        assert state.queue_items == []
+        assert state.state["branch"] == "foo"
+        assert state.queue == []
 
     def test_plan_without_state_section(self, tmp_path):
-        from plan_io import read_plan
         plan = _make_plan(tmp_path, NO_SECTIONS_PLAN)
-        state = read_plan(plan)
+        state = parse_plan(plan)
         assert state is not None
-        assert state.fields["branch"] == "foo"
+        assert state.state == {}
 
     def test_epic_and_active_markers(self, tmp_path):
-        from plan_io import read_plan
         content = "# Plan\n\n## State\nstate: active\n\n## Queue\n- [ ] org/repo#5 — Big feature (epic) ← active\n"
         plan = _make_plan(tmp_path, content)
-        state = read_plan(plan)
-        assert len(state.queue_items) == 1
-        assert state.queue_items[0].active is True
-        assert "epic" not in state.queue_items[0].title.lower()
+        state = parse_plan(plan)
+        assert len(state.queue) == 1
+        assert state.queue[0].active is True
+        assert "(epic)" not in state.queue[0].title
 
 
 class TestReadField:
     def test_existing_field(self, tmp_path):
-        from plan_io import read_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
-        assert read_field(plan, "branch") == "issue-42-foo"
-        assert read_field(plan, "state") == "active"
+        state = parse_plan(plan)
+        assert state.state["branch"] == "issue-42-foo"
+        assert state.state["state"] == "active"
 
     def test_missing_field(self, tmp_path):
-        from plan_io import read_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
-        assert read_field(plan, "nonexistent") is None
+        state = parse_plan(plan)
+        assert state.state.get("nonexistent") is None
 
     def test_nonexistent_file(self, tmp_path):
-        from plan_io import read_field
-        assert read_field(tmp_path / "nope", "branch") is None
+        with pytest.raises(FileNotFoundError):
+            parse_plan(tmp_path / "nope")
 
 
 class TestParseCovers:
@@ -249,47 +240,46 @@ class TestParseCoversQualified:
 
 class TestHasUncompletedItems:
     def test_has_uncompleted(self, tmp_path):
-        from plan_io import read_plan, has_uncompleted_items
         plan = _make_plan(tmp_path, CROSS_REPO_PLAN)
-        state = read_plan(plan)
-        assert has_uncompleted_items(state) is True
+        state = parse_plan(plan)
+        assert any(not i.completed for i in state.queue)
 
     def test_all_completed(self, tmp_path):
-        from plan_io import read_plan, has_uncompleted_items
         content = "# Plan\n\n## State\nstate: active\n\n## Queue\n- [x] org/repo#1 — Done\n"
         plan = _make_plan(tmp_path, content)
-        state = read_plan(plan)
-        assert has_uncompleted_items(state) is False
+        state = parse_plan(plan)
+        assert not any(not i.completed for i in state.queue)
 
     def test_empty_queue(self, tmp_path):
-        from plan_io import read_plan, has_uncompleted_items
         plan = _make_plan(tmp_path, "# Plan\n\n## State\nstate: active\n\n## Queue\n")
-        state = read_plan(plan)
-        assert has_uncompleted_items(state) is False
+        state = parse_plan(plan)
+        assert not any(not i.completed for i in state.queue)
 
 
 class TestWriteField:
     def test_update_existing_field(self, tmp_path):
-        from plan_io import write_field, read_field
+        from plan_io import write_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
         write_field(plan, "state", "closing:review")
-        assert read_field(plan, "state") == "closing:review"
-        assert read_field(plan, "branch") == "issue-42-foo"
+        state = parse_plan(plan)
+        assert state.state["state"] == "closing:review"
+        assert state.state["branch"] == "issue-42-foo"
 
     def test_add_new_field(self, tmp_path):
-        from plan_io import write_field, read_field
+        from plan_io import write_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
         write_field(plan, "new-field", "new-value")
-        assert read_field(plan, "new-field") == "new-value"
-        assert read_field(plan, "state") == "active"
+        state = parse_plan(plan)
+        assert state.state["new-field"] == "new-value"
+        assert state.state["state"] == "active"
 
     def test_preserves_queue(self, tmp_path):
-        from plan_io import write_field, read_plan
+        from plan_io import write_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
         write_field(plan, "state", "drained")
-        state = read_plan(plan)
-        assert len(state.queue_items) == 1
-        assert state.queue_items[0].number == 42
+        state = parse_plan(plan)
+        assert len(state.queue) == 1
+        assert state.queue[0].ref.number == 42
 
     def test_atomic_write(self, tmp_path):
         from plan_io import write_field
@@ -300,12 +290,12 @@ class TestWriteField:
 
 class TestWriteFields:
     def test_batch_update(self, tmp_path):
-        from plan_io import write_fields, read_plan
+        from plan_io import write_fields
         plan = _make_plan(tmp_path, BASIC_PLAN)
         write_fields(plan, {"state": "drained", "branch": "main"})
-        state = read_plan(plan)
-        assert state.fields["state"] == "drained"
-        assert state.fields["branch"] == "main"
+        state = parse_plan(plan)
+        assert state.state["state"] == "drained"
+        assert state.state["branch"] == "main"
 
 
 class TestRemovePlan:
@@ -323,7 +313,7 @@ class TestRemovePlan:
 
 class TestUpdateLifecycleFields:
     def test_updates_state_preserves_queue(self, tmp_path):
-        from plan_io import update_lifecycle_fields, read_plan
+        from plan_io import update_lifecycle_fields
         plan = _make_plan(tmp_path, (
             "## State\n"
             "state: active\n"
@@ -338,8 +328,8 @@ class TestUpdateLifecycleFields:
         content = plan.read_text()
         assert "state: closing:review" in content
         assert "branch: issue-42-feature" in content
-        state = read_plan(plan)
-        assert len(state.queue_items) == 2
+        state = parse_plan(plan)
+        assert len(state.queue) == 2
 
     def test_adds_evidence_era(self, tmp_path):
         from plan_io import update_lifecycle_fields
