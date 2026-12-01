@@ -27,7 +27,7 @@ def queue(repo: Path, closed: list[str], message: str) -> None:
     write_queue(repo, Queue(
         items=[QueueItem(ref=ref, title="t", completed=True, active=False) for ref in closed],
         state=QueueState(branch="", issue_repo="O/r", status="drained")))
-    g(repo, "add", ".queue")
+    g(repo, "add", ".plan")
     g(repo, "commit", "-q", "-m", message)
 
 
@@ -63,11 +63,11 @@ class TestFollowReportsBlocked:
 
     def test_behind_with_a_conflicting_uncommitted_change_is_blocked_not_current(self, world):
         canonical, clone = world
-        (clone / ".queue").write_text("local edit\n")
+        (clone / ".plan").write_text("local edit\n")
         before = g(clone, "rev-parse", "main")
         assert cs.follow(clone) == "blocked"
         assert g(clone, "rev-parse", "main") == before
-        assert (clone / ".queue").read_text() == "local edit\n"
+        assert (clone / ".plan").read_text() == "local edit\n"
 
     def test_level_is_current(self, world):
         canonical, clone = world
@@ -85,20 +85,20 @@ class TestNamedStartLevelsFirst:
         assert not stop
         assert lines[0] == "WORKSPACE_FOLLOWED=fast-forward"
         assert g(clone, "rev-parse", "main") == g(canonical, "rev-parse", "main")
-        refs = [i.ref for i in read_queue(clone).items]
+        refs = [str(i.ref) for i in read_queue(clone).queue]
         assert "o/r#2" in refs, "the item canonical closed must still be in the queue"
-        assert read_queue(clone).active_item().ref == "o/r#9"
+        assert str(next(i for i in read_queue(clone).queue if i.active).ref) == "o/r#9"
         assert g(clone, "merge-base", "HEAD", "local/main") == g(canonical, "rev-parse", "main")
 
     def test_a_clone_that_cannot_catch_up_stops_the_start_and_changes_nothing(self, world):
         canonical, clone = world
-        (clone / ".queue").write_text("local edit\n")
+        (clone / ".plan").write_text("local edit\n")
 
         routed, lines, stop = work.apply_route(args(clone, issue_n="9"))
 
         assert stop
         assert "ACTION=decision" in lines and "DECISION=workspace_not_level" in lines
-        assert (clone / ".queue").read_text() == "local edit\n"
+        assert (clone / ".plan").read_text() == "local edit\n"
 
     def test_a_diverged_clone_stops_the_start(self, world):
         canonical, clone = world

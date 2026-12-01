@@ -76,7 +76,7 @@ def queue(workspace: Path, branch: str, active: bool) -> None:
     write_queue(workspace, Queue(
         items=[QueueItem(ref="o/r#7", title="T", completed=False, active=active)],
         state=QueueState(branch=branch, issue_repo="o/r", status="active")))
-    g(workspace, "add", ".queue")
+    g(workspace, "add", ".plan")
     g(workspace, "commit", "-q", "-m", "queue")
 
 

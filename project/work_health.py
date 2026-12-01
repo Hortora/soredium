@@ -150,7 +150,7 @@ def check_meta_consistency(project, workspace, base_branch="main"):
     queue = read_queue(Path(workspace))
     if not queue:
         return "CHECK=meta_consistency STATUS=ok"
-    meta_branch = queue.state.branch
+    meta_branch = queue.state.get("branch", "")
     if not meta_branch:
         return "CHECK=meta_consistency STATUS=ok"
     current, _ = _git(workspace, "branch", "--show-current")
@@ -326,8 +326,8 @@ def check_branch_closure(project, workspace):
         if "branch" in e:
             branches_to_check.add(e["branch"])
     queue = read_queue(Path(workspace))
-    if queue and queue.state.branch:
-        branches_to_check.add(queue.state.branch)
+    if queue and queue.state.get("branch", ""):
+        branches_to_check.add(queue.state["branch"])
     if not branches_to_check:
         return "CHECK=branch_closure STATUS=ok"
     findings = []

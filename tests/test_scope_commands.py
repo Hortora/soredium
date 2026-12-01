@@ -66,8 +66,8 @@ def world(tmp_path):
         items=[QueueItem(ref="o/r#1", title="First", completed=False, active=False,
                          done_branch=BRANCH)],
         state=QueueState(branch=BRANCH, issue_repo="O/r", status="active", covers="o/r#1")))
-    g(workspace, "add", ".queue")
-    g(workspace, "commit", "-q", "-m", "chore: queue Refs O/r#1")
+    g(workspace, "add", ".plan")
+    g(workspace, "commit", "-q", "-m", "chore: plan Refs O/r#1")
     squash_marker.mark(workspace, BRANCH)
     return dict(project=project, workspace=workspace)
 

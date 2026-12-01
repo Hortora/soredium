@@ -67,8 +67,8 @@ def world(tmp_path):
         items=[QueueItem(ref="o/r#1", title="First", completed=False, active=True),
                QueueItem(ref="o/r#2", title="Second", completed=False, active=False)],
         state=QueueState(branch=BRANCH, issue_repo="O/r", status="active", covers="o/r#1")))
-    g(workspace, "add", ".queue")
-    g(workspace, "commit", "-q", "-m", "chore: queue Refs O/r#1")
+    g(workspace, "add", ".plan")
+    g(workspace, "commit", "-q", "-m", "chore: plan Refs O/r#1")
     squash_marker.mark(workspace, BRANCH)
     return dict(project=project, workspace=workspace, project_remote=project_remote,
                 workspace_remote=workspace_remote)
@@ -80,7 +80,7 @@ def run(world, command: str, *extra: str) -> dict[str, str]:
     done = subprocess.run(
         ["python3", WORK, command, f"workspace={ws}", f"project={proj}", f"branch={branch}",
          "base_branch=main", f"on_main={'yes' if branch == 'main' else 'no'}",
-         "covers=o/r#1", "issue_repo=O/r", f"plan_path={ws / '.queue'}", *extra],
+         "covers=o/r#1", "issue_repo=O/r", f"plan_path={ws / '.plan'}", *extra],
         capture_output=True, text=True, cwd=str(ws))
     out: dict[str, str] = {"_code": str(done.returncode), "_raw": done.stdout + done.stderr}
     for line in done.stdout.splitlines():
@@ -247,7 +247,7 @@ class TestARetryResumesWhateverTheQueueNowSays:
         retry = subprocess.run(
             ["python3", WORK, "end", f"workspace={ws}", f"project={proj}", f"branch={BRANCH}",
              "base_branch=main", "on_main=no", "covers=o/r#2", "issue_repo=O/r",
-             f"plan_path={ws / '.queue'}"], capture_output=True, text=True, cwd=str(ws))
+             f"plan_path={ws / '.plan'}"], capture_output=True, text=True, cwd=str(ws))
         assert "ACTION=error" in retry.stdout and "STEP=squash_review" in retry.stdout, retry.stdout
         assert "ACTION=review" not in retry.stdout
         assert "RESUMING=" in retry.stdout
@@ -350,7 +350,7 @@ class TestNoLostWork:
         write_queue(workspace, Queue(
             items=[QueueItem(ref="o/r#1", title="First", completed=False, active=True)],
             state=QueueState(branch="", issue_repo="O/r", status="active", covers="o/r#1")))
-        g(workspace, "add", ".queue")
+        g(workspace, "add", ".plan")
         g(workspace, "commit", "-q", "-m", "queue")
         world = dict(project=workspace, workspace=workspace)
         drive_to_item_finished(world, "wrap")
@@ -420,7 +420,7 @@ class TestNothingIsRepairedWhenTheQueueDisagrees:
         write_queue(world["workspace"], Queue(
             items=[QueueItem(ref="o/r#1", title="First", completed=False, active=True)],
             state=QueueState(branch="issue-7-somewhere-else", issue_repo="O/r", status="active")))
-        g(world["workspace"], "add", ".queue")
+        g(world["workspace"], "add", ".plan")
         g(world["workspace"], "commit", "-q", "-m", "queue on main")
         g(world["project"], "checkout", "-q", "-b", "wip/hand-made")
         before = {k: (g(world[k], "symbolic-ref", "--short", "HEAD"), g(world[k], "rev-parse", "HEAD"),
@@ -480,7 +480,7 @@ class TestEndInANumberedSlot:
         done = subprocess.run(
             ["python3", WORK, "end", f"workspace={ws}", f"project={proj}", f"branch={branch}",
              "base_branch=main", f"on_main={'yes' if branch == 'main' else 'no'}", "in_slot=yes",
-             f"slot_path={slot['slot']}", f"plan_path={slot['slot'] / '.queue'}",
+             f"slot_path={slot['slot']}", f"plan_path={slot['slot'] / '.plan'}",
              "covers=o/r#1", "issue_repo=O/r", *extra],
             capture_output=True, text=True, cwd=str(ws))
         out = {"_raw": done.stdout + done.stderr}
@@ -541,8 +541,8 @@ class TestEndInANumberedSlot:
 
     def test_the_queue_stays_at_the_slot_root(self, slot):
         self._drive(slot)
-        assert (slot["slot"] / ".queue").exists()
-        assert not (slot["clones"]["wsp"] / ".queue").exists()
+        assert (slot["slot"] / ".plan").exists()
+        assert not (slot["clones"]["wsp"] / ".plan").exists()
 
 
 class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
@@ -587,7 +587,7 @@ class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
         done = subprocess.run(["python3", str(ROOT / "project" / "ctx.py")],
                               capture_output=True, text=True, cwd=str(slot["clones"]["wsp"]))
         found = dict(l.split("=", 1) for l in done.stdout.splitlines() if "=" in l)
-        assert Path(found["PLAN_PATH"]).resolve() == (slot["slot"] / ".queue").resolve(), \
+        assert Path(found["PLAN_PATH"]).resolve() == (slot["slot"] / ".plan").resolve(), \
             done.stdout + done.stderr
         assert "o/r#1" in done.stdout and "issue-77-elsewhere" not in done.stdout
 

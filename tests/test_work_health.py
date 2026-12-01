@@ -55,9 +55,10 @@ class TestMetaConsistency:
 
     def test_orphaned_meta_on_main(self, tmp_path):
         workspace = _init_repo(tmp_path / "wksp")
-        (workspace / ".queue").write_text(
-            "- [ ] R#42 — Task        ← active\n"
-            "\n## State\nbranch: issue-42-foo\nissue-repo: R\nstatus: active\n"
+        (workspace / ".plan").write_text(
+            "# Work Plan — test\n\n## Queue\n"
+            "- [ ] O/R#42 — Task ← active\n\n"
+            "## State\nbranch: issue-42-foo\nissue-repo: O/R\nstatus: active\n"
         )
         result = check_meta_consistency(str(tmp_path / "proj"), str(workspace))
         assert "STATUS=warn" in result
@@ -67,9 +68,10 @@ class TestMetaConsistency:
         workspace = _init_repo(tmp_path / "wksp")
         subprocess.run(["git", "checkout", "-b", "issue-42-foo"], cwd=workspace,
                         check=True, capture_output=True)
-        (workspace / ".queue").write_text(
-            "- [ ] R#42 — Task        ← active\n"
-            "\n## State\nbranch: issue-42-foo\nissue-repo: R\nstatus: active\n"
+        (workspace / ".plan").write_text(
+            "# Work Plan — test\n\n## Queue\n"
+            "- [ ] O/R#42 — Task ← active\n\n"
+            "## State\nbranch: issue-42-foo\nissue-repo: O/R\nstatus: active\n"
         )
         result = check_meta_consistency(str(tmp_path / "proj"), str(workspace))
         assert "STATUS=ok" in result
@@ -259,9 +261,10 @@ class TestBranchClosure:
                         capture_output=True)
         subprocess.run(["git", "rebase", "issue-42-foo"], cwd=project,
                         check=True, capture_output=True)
-        (workspace / ".queue").write_text(
-            "- [ ] R#42 — Task        ← active\n"
-            "\n## State\nbranch: issue-42-foo\nissue-repo: R\nstatus: active\n"
+        (workspace / ".plan").write_text(
+            "# Work Plan — test\n\n## Queue\n"
+            "- [ ] O/R#42 — Task ← active\n\n"
+            "## State\nbranch: issue-42-foo\nissue-repo: O/R\nstatus: active\n"
         )
         subprocess.run(["git", "checkout", "-b", "issue-42-foo"], cwd=workspace,
                         check=True, capture_output=True)
@@ -338,22 +341,22 @@ class TestMarkCompleted:
 
 class TestResumeDisplay:
 
-    def _write_queue(self, workspace, items_text, state_text="branch: b\nissue-repo: R\nstatus: active\n"):
+    def _write_queue(self, workspace, items_text, state_text="branch: b\nissue-repo: O/R\nstatus: active\n"):
         Path(workspace).mkdir(parents=True, exist_ok=True)
-        (Path(workspace) / ".queue").write_text(
-            f"{items_text}\n## State\n{state_text}"
+        (Path(workspace) / ".plan").write_text(
+            f"# Work Plan — test\n\n## Queue\n{items_text}\n\n## State\n{state_text}"
         )
 
     def test_with_plan(self, tmp_path):
         workspace = tmp_path / "wksp"
         self._write_queue(workspace, (
-            "- [x] R#142 — completed issue\n"
-            "- [ ] R#123 — active issue        ← active\n"
-            "- [ ] R#155 — pending issue\n"
+            "- [x] O/R#142 — completed issue\n"
+            "- [ ] O/R#123 — active issue ← active\n"
+            "- [ ] O/R#155 — pending issue\n"
         ))
         output = format_resume_display(str(workspace))
-        assert "R#142" in output
-        assert "R#123" in output
+        assert "o/r#142" in output
+        assert "o/r#123" in output
         assert "(current)" in output
         assert "3 items, 1 complete, 1 active" in output
 
@@ -366,7 +369,7 @@ class TestResumeDisplay:
     def test_with_health_annotations(self, tmp_path):
         workspace = tmp_path / "wksp"
         self._write_queue(workspace, (
-            "- [ ] R#100 — some issue        ← active\n"
+            "- [ ] O/R#100 — some issue ← active\n"
         ))
         health_output = "CHECK=plan_state STATUS=changed DETAIL=#55 now CLOSED"
         output = format_resume_display(str(workspace), health_output)

@@ -6,25 +6,26 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
 
-from queue_io import Queue, QueueItem, QueueState  # noqa: E402
+from plan_manager import PlanTree, QueueItem, IssueRef  # noqa: E402
 from work_route import route  # noqa: E402
 
 
 def item(n, **kw):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=False, active=False, **kw)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", **kw)
 
 
 def queue(*items):
-    return Queue(items=list(items), state=QueueState())
+    return PlanTree(heading="", queue=list(items), current_issue=None, started="")
 
 
 def closed(n):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=True, active=False)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", completed=True)
 
 
 def active(n):
-    return QueueItem(ref=f"o/r#{n}", title=f"title {n}", completed=False, active=True)
+    return QueueItem(ref=IssueRef("o/r", n), title=f"title {n}", active=True)
 
 
 class TestActiveItem:
@@ -53,13 +54,15 @@ class TestActiveItem:
         assert route("continue", queue(active(2)), "main", "main").run == "start"
 
     def test_active_item_whose_branch_is_not_checked_out_is_a_decision(self):
-        q = Queue(items=[active(2)], state=QueueState(branch="issue-2-x"))
+        q = PlanTree(heading="", queue=[active(2)], current_issue=None, started="",
+                     state={"branch": "issue-2-x"})
         r = route("continue", q, "main", "main")
         assert (r.stop, r.reason) == ("decision", "active_branch_not_checked_out")
         assert "issue-2-x" in r.detail
 
     def test_active_item_on_its_branch_continues_whatever_the_record_says(self):
-        q = Queue(items=[active(2)], state=QueueState(branch=""))
+        q = PlanTree(heading="", queue=[active(2)], current_issue=None, started="",
+                     state={"branch": ""})
         assert route("continue", q, "issue-2-x", "main").run == "continue"
 
 
@@ -86,8 +89,10 @@ class TestNothingActiveOnWorkingBranch:
         assert r.reason == "next_open_item"
 
     def test_same_number_in_two_repos_is_a_decision(self):
-        q = Queue(items=[QueueItem("a/b#7", "x", False, False),
-                         QueueItem("c/d#7", "y", False, False)], state=QueueState())
+        q = PlanTree(heading="", queue=[
+            QueueItem(ref=IssueRef("a/b", 7), title="x"),
+            QueueItem(ref=IssueRef("c/d", 7), title="y"),
+        ], current_issue=None, started="")
         r = route("continue", q, "issue-7-x", "main")
         assert (r.stop, r.reason) == ("decision", "branch_matches_several_items")
         assert "a/b#7" in r.detail and "c/d#7" in r.detail

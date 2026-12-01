@@ -112,20 +112,20 @@ class TestCommitPipelineFiles:
     def test_skips_inherited_queue_in_root_queue_slot(self, tmp_path):
         slot_dir = tmp_path / "slot"
         slot_dir.mkdir()
-        (slot_dir / ".queue-root").touch()
+        (slot_dir / ".plan-root").touch()
         (slot_dir / ".slot").write_text("# Slot\n")
         repo = _init_repo(slot_dir / "wsp")
 
         _git(repo, "checkout", "-b", "feat")
-        (repo / ".queue").write_text("inherited queue content")
-        _git(repo, "add", ".queue")
-        _git(repo, "commit", "-m", "add .queue")
+        (repo / ".plan").write_text("inherited queue content")
+        _git(repo, "add", ".plan")
+        _git(repo, "commit", "-m", "add .plan")
         original_content = "modified inherited"
-        (repo / ".queue").write_text(original_content)
+        (repo / ".plan").write_text(original_content)
 
         committed = commit_pipeline_files(repo, "1")
-        assert ".queue" not in committed
-        assert (repo / ".queue").read_text() == original_content
+        assert ".plan" not in committed
+        assert (repo / ".plan").read_text() == original_content
 
     def test_returns_empty_when_nothing_dirty(self, tmp_path):
         repo = _init_repo(tmp_path / "repo")
