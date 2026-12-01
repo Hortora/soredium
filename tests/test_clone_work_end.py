@@ -219,7 +219,7 @@ class TestCloneWorkspaceIsSettled:
         self._closed(clone_world)
         from queue_io import read_queue
         queue = read_queue(ws_clone)
-        states = {i.ref: i.completed for i in queue.items}
+        states = {str(i.ref): i.completed for i in queue.queue}
         assert states.get("test/repo#1") is True
 
     def test_workspace_is_local_and_untouched_by_ceremony(self, clone_world):
@@ -305,7 +305,7 @@ class TestCloneWorkspaceIsSettled:
                               capture_output=True).returncode == 0
         from queue_io import read_queue
         queue = read_queue(ws_clone)
-        states = {i.ref: i.completed for i in queue.items}
+        states = {str(i.ref): i.completed for i in queue.queue}
         assert states.get("test/repo#2") is True
         assert _merge_count(canonical_p) == 0
 
