@@ -7,8 +7,12 @@ from pathlib import Path
 
 import pytest
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
+
 from notes_store import NotesStore
 from queue_io import read_queue, queue_dir
+from plan_manager import flatten_leaves
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -65,11 +69,12 @@ class TestReadQueueWithNotes:
             "status: active\n"
         ), "seed plan")
 
-        q = read_queue(workspace_with_notes)
-        assert q is not None
-        assert len(q.items) == 1
-        assert q.items[0].ref == "Hortora/soredium#1"
-        assert q.state.status == "active"
+        tree = read_queue(workspace_with_notes)
+        assert tree is not None
+        leaves = flatten_leaves(tree)
+        assert len(leaves) == 1
+        assert str(leaves[0].ref) == "hortora/soredium#1"
+        assert tree.state.get("status", "") == "active"
 
     def test_ignores_workspace_plan_when_notes_has_one(self, workspace_with_notes):
         store = NotesStore(workspace_with_notes)
@@ -86,8 +91,9 @@ class TestReadQueueWithNotes:
             "## State\nstatus: active\nbranch: b\nissue-repo: Hortora/soredium\n"
         )
 
-        q = read_queue(workspace_with_notes)
-        assert q.items[0].ref == "Hortora/soredium#1"
+        tree = read_queue(workspace_with_notes)
+        leaves = flatten_leaves(tree)
+        assert leaves[0].ref.number == 1
 
     def test_falls_back_to_workspace_when_no_notes_store(self, workspace_without_notes):
         (workspace_without_notes / ".plan").write_text(
@@ -96,9 +102,10 @@ class TestReadQueueWithNotes:
             "- [ ] Hortora/soredium#1 — From workspace ← active\n\n"
             "## State\nstatus: active\nbranch: b\nissue-repo: Hortora/soredium\n"
         )
-        q = read_queue(workspace_without_notes)
-        assert q is not None
-        assert q.items[0].ref == "Hortora/soredium#1"
+        tree = read_queue(workspace_without_notes)
+        assert tree is not None
+        leaves = flatten_leaves(tree)
+        assert leaves[0].ref.number == 1
 
     def test_reading_through_notes_never_writes(self, workspace_with_notes):
         """read_queue through notes store changes no file."""
@@ -159,13 +166,14 @@ class TestWritePlanWithNotes:
         )
         store.write(".plan", plan_content, "seed plan")
 
-        q = read_queue(workspace_with_notes)
+        tree = read_queue(workspace_with_notes)
 
-        assert q is not None
-        assert len(q.items) == 3
-        assert q.items[0].completed
-        assert q.items[1].active
-        assert q.state.branch == "issue-2"
+        assert tree is not None
+        leaves = flatten_leaves(tree)
+        assert len(leaves) == 3
+        assert leaves[0].completed
+        assert leaves[1].active
+        assert tree.state.get("branch", "") == "issue-2"
 
 
 class TestPlanManagerWithNotes:

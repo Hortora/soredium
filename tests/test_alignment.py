@@ -88,11 +88,11 @@ class TestAligned:
         _git(workspace, "checkout", "-b", "feature-x")
         bb_record(workspace, "feature-x", _git(workspace, "rev-parse", "main").stdout.strip())
         q = Queue(
-            items=[QueueItem(ref="#1", title="t", completed=False, active=True)],
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
             state=QueueState(branch="feature-x", status="active"),
         )
         write_queue(workspace, q)
-        _git(workspace, "add", ".queue")
+        _git(workspace, "add", ".plan")
         _git(workspace, "commit", "-m", "queue")
         result = detect(project, workspace)
         assert result.state == "aligned"
@@ -107,11 +107,11 @@ class TestAligned:
         _git(workspace, "checkout", "-b", "feature-x")
         bb_record(workspace, "feature-x", _git(workspace, "rev-parse", "main").stdout.strip())
         q = Queue(
-            items=[QueueItem(ref="#1", title="t", completed=False, active=True)],
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
             state=QueueState(branch="", status="active"),
         )
         write_queue(workspace, q)
-        _git(workspace, "add", ".queue")
+        _git(workspace, "add", ".plan")
         _git(workspace, "commit", "-m", "queue")
         result = detect(project, workspace)
         assert result.state == "aligned"
@@ -241,11 +241,11 @@ class TestQueueMismatch:
         _git(workspace, "checkout", "-b", "feature-x")
         bb_record(workspace, "feature-x", _git(workspace, "rev-parse", "main").stdout.strip())
         q = Queue(
-            items=[QueueItem(ref="#1", title="t", completed=False, active=True)],
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
             state=QueueState(branch="feature-y", status="active"),
         )
         write_queue(workspace, q)
-        _git(workspace, "add", ".queue")
+        _git(workspace, "add", ".plan")
         _git(workspace, "commit", "-m", "queue")
         result = detect(project, workspace)
         assert result.state == "queue_mismatch"
@@ -300,11 +300,11 @@ class TestReadOnly:
             _git(workspace, "checkout", "-b", "feature-x")
             bb_record(workspace, "feature-x", _git(workspace, "rev-parse", "main").stdout.strip())
             q = Queue(
-                items=[QueueItem(ref="#1", title="t", completed=False, active=True)],
+                items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
                 state=QueueState(branch="feature-y", status="active"),
             )
             write_queue(workspace, q)
-            _git(workspace, "add", ".queue")
+            _git(workspace, "add", ".plan")
             _git(workspace, "commit", "-m", "queue")
 
         return name, project, workspace

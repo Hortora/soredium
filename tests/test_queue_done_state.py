@@ -126,20 +126,23 @@ class TestDoneSurvivesRewrites:
         run("set-state", str(ws / ".queue"), "key=branch", "value=issue-2-second")
         assert "- [ ] o/r#1 — first ← done on issue-1-first" in (ws / ".queue").read_text()
 
-    def test_queue_io_reads_and_rewrites_the_marker(self, ws):
+    def test_read_queue_reads_the_marker(self, ws):
         run("mark-done", str(ws / ".queue"))
-        q = queue_io.read_queue(ws)
-        first = q.items[0]
+        tree = queue_io.read_queue(ws)
+        flat = plan_manager.flatten_leaves(tree)
+        first = flat[0]
         assert (first.completed, first.active, first.done_branch) == (False, False, "issue-1-first")
         assert first.title == "first"
-        write_queue(ws, q)
+        plan_manager.rewrite_plan(ws / ".queue", tree)
         assert leaves(ws)["o/r#1"].done_branch == "issue-1-first"
         assert leaves(ws)["o/r#1"].title == "first"
 
     def test_ascii_arrow_is_accepted(self, ws):
         (ws / ".queue").write_text(THREE.replace("first ← active", "first <- done on b1"))
         assert leaves(ws)["o/r#1"].done_branch == "b1"
-        assert queue_io.read_queue(ws).items[0].done_branch == "b1"
+        tree = queue_io.read_queue(ws)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].done_branch == "b1"
 
 
 class TestNothingSkipsADoneItemIntoClosed:
@@ -150,34 +153,33 @@ class TestNothingSkipsADoneItemIntoClosed:
         assert got["o/r#3"].active is True
         assert got["o/r#1"].done_branch == "issue-1-first" and not got["o/r#1"].completed
 
-    def test_queue_io_activate_next_skips_done_items(self, ws):
+    def test_activate_next_skips_done_items(self, ws):
         run("mark-done", str(ws / ".queue"))
-        q = queue_io.read_queue(ws)
-        q.complete_active()
-        assert q.has_next() is True
-        q.activate_next()
-        assert q.active_item().ref == "o/r#3"
+        run("advance", str(ws / ".queue"))
+        got = leaves(ws)
+        assert got["o/r#3"].active is True
+        assert got["o/r#2"].completed is True
 
-    def test_queue_io_has_next_is_false_when_only_done_items_remain(self, ws):
-        q = queue_io.read_queue(ws)
-        q.items[0].active = False
-        for item in q.items:
-            item.done_branch = "b"
-        assert q.has_next() is False
+    def test_has_next_is_false_when_only_done_items_remain(self, ws):
+        for _ in range(3):
+            run("mark-done", str(ws / ".queue"))
+            run("set-state", str(ws / ".queue"), "key=branch", "value=next-b")
+        flat = plan_manager.flatten_leaves(plan_manager.parse_plan(ws / ".queue"))
+        assert all(l.done_branch for l in flat)
+        assert not any(not l.completed and not l.done_branch for l in flat)
 
-    def test_queue_io_lists_done_items_in_queue_order(self, ws):
+    def test_done_items_listed_in_queue_order(self, ws):
         run("mark-done", str(ws / ".queue"))
         run("set-state", str(ws / ".queue"), "key=branch", "value=issue-2-second")
         run("mark-done", str(ws / ".queue"))
-        q = queue_io.read_queue(ws)
-        assert [(i.ref, i.done_branch) for i in q.done_items()] == [
-            ("o/r#1", "issue-1-first"), ("o/r#2", "issue-2-second")]
+        tree = queue_io.read_queue(ws)
+        flat = plan_manager.flatten_leaves(tree)
+        done = [(str(l.ref), l.done_branch) for l in flat if l.done_branch]
+        assert done == [("o/r#1", "issue-1-first"), ("o/r#2", "issue-2-second")]
 
-    def test_queue_io_complete_closes_one_named_item(self, ws):
+    def test_mark_completed_closes_one_named_item(self, ws):
         run("mark-done", str(ws / ".queue"))
-        q = queue_io.read_queue(ws)
-        q.complete("o/r#1")
-        write_queue(ws, q)
+        plan_manager.mark_completed(ws / ".queue", plan_manager.IssueRef.parse("o/r#1"))
         got = leaves(ws)
         assert got["o/r#1"].completed is True and got["o/r#1"].done_branch == ""
         assert got["o/r#2"].active is True

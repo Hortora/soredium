@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
 from queue_io import read_queue, Queue, QueueItem, QueueState
 from queue_test_helpers import write_queue
+from plan_manager import flatten_leaves
 
 
 # --- helpers ---
@@ -494,14 +495,15 @@ class TestAdvance:
 
         next_item = advance(ws, "test/repo#1")
         assert next_item is not None
-        assert next_item.ref == "test/repo#2"
+        assert str(next_item.ref) == "test/repo#2"
         assert next_item.active is True
 
         q = read_queue(ws)
-        assert q.items[0].completed is True
-        assert q.items[0].active is False
-        assert q.items[1].active is True
-        assert q.state.status == "active"
+        leaves = flatten_leaves(q)
+        assert leaves[0].completed is True
+        assert leaves[0].active is False
+        assert leaves[1].active is True
+        assert q.state.get("status", "") == "active"
 
     def test_advance_last_item_drains(self, tmp_path: Path) -> None:
         from close import advance
@@ -519,8 +521,9 @@ class TestAdvance:
         assert next_item is None
 
         q = read_queue(ws)
-        assert q.items[0].completed is True
-        assert q.state.status == "drained"
+        leaves = flatten_leaves(q)
+        assert leaves[0].completed is True
+        assert q.state.get("status", "") == "drained"
 
     def test_advance_idempotent_wrong_issue(self, tmp_path: Path) -> None:
         from close import advance
@@ -538,11 +541,12 @@ class TestAdvance:
         advance(ws, "test/repo#1")
         next_item = advance(ws, "test/repo#1")
         assert next_item is not None
-        assert next_item.ref == "test/repo#2"
+        assert str(next_item.ref) == "test/repo#2"
 
         q = read_queue(ws)
-        assert q.items[1].active is True
-        assert not q.items[1].completed
+        leaves = flatten_leaves(q)
+        assert leaves[1].active is True
+        assert not leaves[1].completed
 
 
 # --- elevate_queue tests ---
@@ -627,7 +631,7 @@ class TestCloseIntegration:
 
         assert result.success is True
         assert result.next_item is not None
-        assert result.next_item.ref == "test/repo#2"
+        assert str(result.next_item.ref) == "test/repo#2"
 
         assert _file_exists_on_branch(proj, "main", "issue-1-feat-file.txt")
         assert _file_exists_on_branch(ws, "main", "issue-1-feat-file.txt")

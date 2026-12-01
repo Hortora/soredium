@@ -9,12 +9,30 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "project"))
+sys.path.insert(0, str(ROOT / "work-slot"))
 
 import queue_home  # noqa: E402
 from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
+from plan_manager import flatten_leaves  # noqa: E402
 
 SCRIPT = str(ROOT / "project" / "queue_home.py")
+
+
+def _active_ref(workspace):
+    tree = read_queue(workspace)
+    if tree is None:
+        return None
+    leaves = flatten_leaves(tree)
+    active = next((l for l in leaves if l.active), None)
+    return str(active.ref) if active else None
+
+
+def _item_refs(workspace, exact=False):
+    tree = read_queue(workspace, exact=exact)
+    if tree is None:
+        return []
+    return [str(l.ref) for l in flatten_leaves(tree)]
 
 
 def queue(*refs: str, branch: str = "", active: str = "") -> Queue:
@@ -111,10 +129,10 @@ class TestAdopt:
 
         assert plan["applied"] is True
         adopted = read_queue(slot)
-        assert len(adopted.items) == 3, "items must be preserved"
-        assert adopted.state.branch == "", "branch must be cleared on adopt"
-        assert adopted.state.status == "idle", "status must be idle on adopt"
-        assert adopted.active_item() is None, "no item should be active after adopt"
+        assert len(flatten_leaves(adopted)) == 3, "items must be preserved"
+        assert adopted.state.get("branch", "") == "", "branch must be cleared on adopt"
+        assert adopted.state.get("status", "") == "idle", "status must be idle on adopt"
+        assert not any(l.active for l in flatten_leaves(adopted)), "no item should be active after adopt"
         assert Path(plan["backup"]).read_bytes() == old_root
         assert (slot / "wsp-a" / ".plan").exists(), "the source is kept"
         assert (slot / "wsp-b" / ".plan").read_bytes() == other, "the others are kept"
@@ -164,8 +182,8 @@ class TestAdopt:
         assert (slot / "wsp-b" / ".queue").read_text() == queue_text
         assert not (slot / "wsp-b" / ".plan").exists()
         adopted = read_queue(slot)
-        assert adopted.state.branch == "", "branch must be cleared on adopt"
-        assert adopted.state.status == "idle", "status must be idle on adopt"
+        assert adopted.state.get("branch", "") == "", "branch must be cleared on adopt"
+        assert adopted.state.get("status", "") == "idle", "status must be idle on adopt"
 
     def test_a_slot_with_one_queue_needs_no_choice(self, tmp_path):
         area = tmp_path / "clone" / "repo"
@@ -176,10 +194,11 @@ class TestAdopt:
         plan = queue_home.adopt(area, apply=True)
         adopted = read_queue(area)
         assert plan["applied"]
-        assert len(adopted.items) == 1
-        assert adopted.items[0].ref == "o/r#1"
-        assert adopted.active_item() is None, "items deactivated on adopt"
-        assert adopted.state.branch == ""
+        leaves = flatten_leaves(adopted)
+        assert len(leaves) == 1
+        assert str(leaves[0].ref) == "o/r#1"
+        assert not any(l.active for l in leaves), "items deactivated on adopt"
+        assert adopted.state.get("branch", "") == ""
 
     def test_a_slot_with_no_queue_at_all_is_marked_and_starts_empty(self, tmp_path):
         area = tmp_path / "slots" / "8"
@@ -198,14 +217,14 @@ class TestAdopt:
         """Refs #582: adopted queue must have branch cleared and status set to idle."""
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
         adopted = read_queue(slot)
-        assert adopted.state.branch == "", "branch must be cleared on adopt"
-        assert adopted.state.status == "idle", "status must be idle on adopt"
+        assert adopted.state.get("branch", "") == "", "branch must be cleared on adopt"
+        assert adopted.state.get("status", "") == "idle", "status must be idle on adopt"
 
     def test_adopt_deactivates_items(self, slot):
         """Refs #582: items must not be active after adopt (branch doesn't exist in area)."""
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
         adopted = read_queue(slot)
-        assert adopted.active_item() is None, "no item should be active after adopt"
+        assert not any(l.active for l in flatten_leaves(adopted)), "no item should be active after adopt"
 
 
 class TestQueueValidation:
@@ -256,25 +275,27 @@ class TestTheToolsFollowTheMarker:
     """read_queue and write_queue are what every tool calls (#577)."""
 
     def test_an_unmarked_slot_reads_each_workspace_clones_own_queue(self, slot):
-        assert read_queue(slot / "wsp-a").active_item().ref == "o/r#3"
-        assert read_queue(slot / "wsp-b").active_item().ref == "o/x#9"
+        assert _active_ref(slot / "wsp-a") == "o/r#3"
+        assert _active_ref(slot / "wsp-b") == "o/x#9"
 
     def test_a_marked_slot_reads_the_root_queue_from_anywhere_in_it(self, slot):
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
         for where in (slot, slot / "wsp-a", slot / "wsp-b"):
             q = read_queue(where)
             assert q is not None, f"queue must be readable from {where}"
-            assert len(q.items) == 3, f"all items must be present from {where}"
+            assert len(flatten_leaves(q)) == 3, f"all items must be present from {where}"
 
     def test_a_write_from_a_workspace_clone_changes_only_the_root_queue(self, slot):
         queue_home.adopt(slot, source=slot / "wsp-a", apply=True)
         inherited = {n: (slot / n / ".plan").read_bytes() for n in ("wsp-a", "wsp-b")}
-        current = read_queue(slot / "wsp-b")
-        current.items.append(QueueItem(ref="o/r#50", title="New", completed=False, active=False))
+        import plan_manager
+        tree = read_queue(slot / "wsp-b")
+        tree.queue.append(plan_manager.QueueItem(
+            ref=plan_manager.IssueRef("o/r", 50), title="New", completed=False, active=False))
+        from plan_io import write_plan
+        plan_manager.rewrite_plan(queue_home.home(slot / "wsp-b") / ".plan", tree)
 
-        write_queue(slot / "wsp-b", current)
-
-        assert [i.ref for i in read_queue(slot, exact=True).items][-1] == "o/r#50"
+        assert _item_refs(slot, exact=True)[-1] == "o/r#50"
         assert {n: (slot / n / ".plan").read_bytes() for n in ("wsp-a", "wsp-b")} == inherited
         assert not list((slot / "wsp-b").glob(".plan.tmp"))
 
@@ -330,13 +351,16 @@ class TestAWorkspaceKeepsItsQueueUntilItIsMovedOnPurpose:
         _git(workspace, "commit", "-q", "-m", "plan")
         NotesStore(workspace).ensure()
 
-        assert read_queue(workspace).active_item().ref == "o/r#1"
-        current = read_queue(workspace)
-        current.items.append(QueueItem(ref="o/r#2", title="Two", completed=False, active=False))
-        write_queue(workspace, current)
+        assert _active_ref(workspace) == "o/r#1"
+        import plan_manager
+        from queue_path import queue_dir as _qd
+        tree = read_queue(workspace)
+        tree.queue.append(plan_manager.QueueItem(
+            ref=plan_manager.IssueRef("o/r", 2), title="Two", completed=False, active=False))
+        plan_manager.rewrite_plan(_qd(workspace) / ".plan", tree)
 
         assert not (workspace / ".notes" / ".plan").exists()
-        assert len(read_queue(workspace, exact=True).items) == 2
+        assert len(_item_refs(workspace, exact=True)) == 2
 
     def test_an_older_plan_file_is_not_hidden_either(self, workspace):
         from notes_store import NotesStore
@@ -350,14 +374,14 @@ class TestAWorkspaceKeepsItsQueueUntilItIsMovedOnPurpose:
         write_queue(workspace, queue("o/r#1", active="o/r#1"))
         assert (workspace / ".notes" / ".plan").is_file()
         assert not (workspace / ".plan").exists()
-        assert read_queue(workspace).active_item().ref == "o/r#1"
+        assert _active_ref(workspace) == "o/r#1"
 
     def test_once_notes_holds_the_queue_a_stray_file_in_the_workspace_is_ignored(self, workspace):
         from notes_store import NotesStore
         NotesStore(workspace).ensure()
         write_queue(workspace, queue("o/r#1", active="o/r#1"))
         (workspace / ".queue").write_text("- [ ] O/z#99: Stray\n\n## State\nstatus: active\n")
-        assert read_queue(workspace).active_item().ref == "o/r#1"
+        assert _active_ref(workspace) == "o/r#1"
 
 
 class TestInheritedFilesAreNotThisAreasWork:

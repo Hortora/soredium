@@ -174,20 +174,25 @@ class TestSingleParser:
             "- [ ] Hortora/soredium#2 — Second ← active\n"
         )
 
-        q = read_queue(tmp_path)
+        tree = read_queue(tmp_path)
+        leaves = pm.flatten_leaves(tree)
 
-        assert refs(q.items) == [f"{REPO}#1".lower(), f"{REPO}#2".lower()]
-        assert str(q.active_item().ref).lower() == f"{REPO}#2".lower()
-        assert any("later thing" in l for l in q.deferred_lines)
+        assert refs(leaves) == [f"{REPO}#1".lower(), f"{REPO}#2".lower()]
+        active = next((l for l in leaves if l.active), None)
+        assert active is not None
+        assert str(active.ref).lower() == f"{REPO}#2".lower()
+        assert tree.deferred
 
     def test_close_advances_a_plan(self, tmp_path):
         from close import advance
 
         path = new_plan(tmp_path)
-        active = read_queue(tmp_path).active_item()
+        tree = read_queue(tmp_path)
+        leaves = pm.flatten_leaves(tree)
+        active = next((l for l in leaves if l.active), None)
         assert active is not None, "close.py must see the active item"
 
-        next_item = advance(tmp_path, active.ref)
+        next_item = advance(tmp_path, str(active.ref))
 
         assert next_item is not None
         assert str(next_item.ref).lower() == f"{REPO}#2".lower()
@@ -211,9 +216,10 @@ class TestNestedTasks:
     def test_nested_batches_and_tasks_are_not_read_as_items(self, tmp_path):
         (tmp_path / ".plan").write_text(self.LAYOUT)
 
-        q = read_queue(tmp_path)
+        tree = read_queue(tmp_path)
+        leaves = pm.flatten_leaves(tree)
 
-        assert refs(q.items) == [f"{REPO}#1".lower(), f"{REPO}#2".lower()]
+        assert refs(leaves) == [f"{REPO}#1".lower(), f"{REPO}#2".lower()]
 
     def test_nested_tasks_survive_plan_manager_round_trip(self, tmp_path):
         path = tmp_path / ".plan"
@@ -231,8 +237,10 @@ class TestNestedTasks:
         from close import advance
 
         (tmp_path / ".plan").write_text(self.LAYOUT)
-        active = read_queue(tmp_path).active_item()
+        tree = read_queue(tmp_path)
+        leaves = pm.flatten_leaves(tree)
+        active = next((l for l in leaves if l.active), None)
 
-        next_item = advance(tmp_path, active.ref)
+        next_item = advance(tmp_path, str(active.ref))
 
         assert str(next_item.ref).lower() == f"{REPO}#2".lower()

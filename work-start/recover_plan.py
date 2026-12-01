@@ -108,23 +108,27 @@ def main() -> int:
         return 0
 
     import tempfile
-    from plan_io import read_plan, has_uncompleted_items
+    _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
+    if _slot_dir not in sys.path:
+        sys.path.insert(0, _slot_dir)
+    from plan_manager import parse_plan, flatten_leaves
     try:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".plan", delete=False) as f:
             f.write(plan_content)
             tmp = Path(f.name)
-        state = read_plan(tmp)
+        tree = parse_plan(tmp)
         tmp.unlink(missing_ok=True)
     except Exception:
-        state = None
+        tree = None
 
-    if state is None or not has_uncompleted_items(state):
+    if tree is None or not any(not l.completed for l in flatten_leaves(tree)):
         print("ORPHANED_PLAN=no")
         return 0
 
+    leaves = flatten_leaves(tree)
     remaining = 0
     next_title = ""
-    for item in state.queue_items:
+    for item in leaves:
         if not item.completed:
             remaining += 1
             if not item.active and not next_title:

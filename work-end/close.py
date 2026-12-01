@@ -74,7 +74,7 @@ class CloseResult:
     errors: list[str] = field(default_factory=list)
     landed: dict = field(default_factory=dict)
     workspace_landed: dict = field(default_factory=dict)
-    next_item = None
+    next_item: object = None
     rescued: dict = field(default_factory=dict)
     squash_review: list[str] = field(default_factory=list)
     slot_ready: str = ""

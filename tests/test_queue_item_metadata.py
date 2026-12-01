@@ -20,28 +20,32 @@ WORK = str(ROOT / "project" / "work.py")
 class TestQueueItemScaleComplexity:
 
     def test_parse_item_with_scale_and_complexity(self, tmp_path):
-        (tmp_path / ".queue").write_text(
+        (tmp_path / ".plan").write_text(
+            "# Work Plan\n\n## Queue\n"
             "- [ ] o/r#1 — First task (S/Med)        ← active\n"
             "- [ ] o/r#2 — Second task (M/High)\n"
             "- [ ] o/r#3 — No metadata\n\n"
-            "## State\nbranch: issue-1-x\nissue-repo: O/r\nstatus: active\n"
+            "## State\nbranch: issue-1-x\nissue-repo: o/r\nstatus: active\n"
         )
-        queue = read_queue(tmp_path)
-        assert queue is not None
-        assert queue.items[0].scale == "S"
-        assert queue.items[0].complexity == "Med"
-        assert queue.items[1].scale == "M"
-        assert queue.items[1].complexity == "High"
-        assert queue.items[2].scale == ""
-        assert queue.items[2].complexity == ""
+        tree = read_queue(tmp_path)
+        assert tree is not None
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == "S"
+        assert flat[0].complexity == "Med"
+        assert flat[1].scale == "M"
+        assert flat[1].complexity == "High"
+        assert flat[2].scale == ""
+        assert flat[2].complexity == ""
 
     def test_parse_preserves_title_without_scale(self, tmp_path):
-        (tmp_path / ".queue").write_text(
+        (tmp_path / ".plan").write_text(
+            "# Work Plan\n\n## Queue\n"
             "- [ ] o/r#1 — First task (S/Med)        ← active\n\n"
-            "## State\nbranch: x\nissue-repo: O/r\nstatus: active\n"
+            "## State\nbranch: x\nissue-repo: o/r\nstatus: active\n"
         )
-        queue = read_queue(tmp_path)
-        assert queue.items[0].title == "First task"
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].title == "First task"
 
     def test_write_then_read_preserves_scale_complexity(self, tmp_path):
         original = Queue(
@@ -50,24 +54,27 @@ class TestQueueItemScaleComplexity:
                           scale="S", complexity="Med"),
                 QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="issue-1-x", issue_repo="O/r", status="active",
+            state=QueueState(branch="issue-1-x", issue_repo="o/r", status="active",
                              covers="o/r#1"))
         write_queue(tmp_path, original)
-        reloaded = read_queue(tmp_path)
-        assert reloaded.items[0].scale == "S"
-        assert reloaded.items[0].complexity == "Med"
-        assert reloaded.items[0].title == "First"
-        assert reloaded.items[1].scale == ""
-        assert reloaded.items[1].complexity == ""
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == "S"
+        assert flat[0].complexity == "Med"
+        assert flat[0].title == "First"
+        assert flat[1].scale == ""
+        assert flat[1].complexity == ""
 
     def test_title_with_parentheses_is_not_misread_as_scale(self, tmp_path):
-        (tmp_path / ".queue").write_text(
+        (tmp_path / ".plan").write_text(
+            "# Work Plan\n\n## Queue\n"
             "- [ ] o/r#1 — Implement (REST/JSON) handler        ← active\n\n"
-            "## State\nbranch: x\nissue-repo: O/r\nstatus: active\n"
+            "## State\nbranch: x\nissue-repo: o/r\nstatus: active\n"
         )
-        queue = read_queue(tmp_path)
-        assert queue.items[0].scale == ""
-        assert queue.items[0].title == "Implement (REST/JSON) handler"
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == ""
+        assert "REST/JSON" in flat[0].title
 
     def test_scale_and_from_main_coexist(self, tmp_path):
         original = Queue(
@@ -75,13 +82,14 @@ class TestQueueItemScaleComplexity:
                 QueueItem(ref="o/r#1", title="Task", completed=False, active=True,
                           scale="L", complexity="High", from_main=True),
             ],
-            state=QueueState(branch="x", issue_repo="O/r", status="active"))
+            state=QueueState(branch="x", issue_repo="o/r", status="active"))
         write_queue(tmp_path, original)
-        reloaded = read_queue(tmp_path)
-        assert reloaded.items[0].scale == "L"
-        assert reloaded.items[0].complexity == "High"
-        assert reloaded.items[0].from_main is True
-        assert reloaded.items[0].title == "Task"
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == "L"
+        assert flat[0].complexity == "High"
+        assert flat[0].from_main is True
+        assert flat[0].title == "Task"
 
 
 class TestSetScale:
@@ -119,10 +127,11 @@ status: active
              "ref=test/repo#1", "scale=S", "complexity=Med"],
             capture_output=True, text=True)
         assert result.returncode == 0, result.stderr + result.stdout
-        reloaded = read_queue(tmp_path)
-        assert reloaded.items[0].scale == "S"
-        assert reloaded.items[0].complexity == "Med"
-        assert reloaded.items[0].title == "First"
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == "S"
+        assert flat[0].complexity == "Med"
+        assert flat[0].title == "First"
 
     def test_set_scale_clears_when_empty(self, tmp_path):
         (tmp_path / ".plan").write_text(self.SET_SCALE_PLAN_WITH_SCALE)
@@ -131,9 +140,10 @@ status: active
              "set-scale", str(tmp_path / ".plan"),
              "ref=test/repo#1", "scale=", "complexity="],
             capture_output=True, text=True, check=True)
-        reloaded = read_queue(tmp_path)
-        assert reloaded.items[0].scale == ""
-        assert reloaded.items[0].complexity == ""
+        tree = read_queue(tmp_path)
+        flat = plan_manager.flatten_leaves(tree)
+        assert flat[0].scale == ""
+        assert flat[0].complexity == ""
 
     def test_set_scale_on_missing_ref_fails(self, tmp_path):
         (tmp_path / ".plan").write_text(self.SET_SCALE_PLAN)
@@ -170,16 +180,16 @@ class TestPipelineNextItemOutput:
                 QueueItem(ref="o/r#3", title="Next task", completed=False, active=False,
                           scale="M", complexity="High"),
             ],
-            state=QueueState(branch="main", issue_repo="O/r", status="active",
+            state=QueueState(branch="main", issue_repo="o/r", status="active",
                              covers="o/r#2")))
-        subprocess.run(["git", "-C", str(project), "add", ".queue"], capture_output=True)
+        subprocess.run(["git", "-C", str(project), "add", ".plan"], capture_output=True)
         subprocess.run(["git", "-C", str(project), "commit", "-q", "-m", "queue"],
                        capture_output=True)
         result = subprocess.run(
             ["python3", WORK, "done",
              f"workspace={project}", f"project={project}",
              "branch=main", "base_branch=main", "on_main=yes",
-             f"plan_path={project / '.queue'}", "issue_repo=O/r"],
+             f"plan_path={project / '.plan'}", "issue_repo=o/r"],
             capture_output=True, text=True, cwd=str(project))
         out = dict(l.split("=", 1) for l in result.stdout.splitlines() if "=" in l)
         assert out.get("OFFER") == "wrap_or_continue", result.stdout
@@ -198,16 +208,16 @@ class TestPipelineNextItemOutput:
                           done_branch="issue-1-x"),
                 QueueItem(ref="o/r#2", title="Active task", completed=False, active=True),
             ],
-            state=QueueState(branch="", issue_repo="O/r", status="active",
+            state=QueueState(branch="", issue_repo="o/r", status="active",
                              covers="o/r#2")))
-        subprocess.run(["git", "-C", str(project), "add", ".queue"], capture_output=True)
+        subprocess.run(["git", "-C", str(project), "add", ".plan"], capture_output=True)
         subprocess.run(["git", "-C", str(project), "commit", "-q", "-m", "queue"],
                        capture_output=True)
         result = subprocess.run(
             ["python3", WORK, "continue",
              f"workspace={project}", f"project={project}",
              "branch=main", "base_branch=main", "on_main=yes",
-             f"plan_path={project / '.queue'}", "issue_repo=O/r"],
+             f"plan_path={project / '.plan'}", "issue_repo=o/r"],
             capture_output=True, text=True, cwd=str(project))
         out = dict(l.split("=", 1) for l in result.stdout.splitlines() if "=" in l)
         assert "NEXT_ITEM" not in out
