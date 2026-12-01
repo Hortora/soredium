@@ -1834,30 +1834,38 @@ def main() -> int:
         return 0
 
     elif command == "set-scale":
-        ref = opts.get("ref", "")
+        ref_str = opts.get("ref", "")
         scale = opts.get("scale", "")
         complexity = opts.get("complexity", "")
-        if not ref:
+        if not ref_str:
             print("ERROR=ref is required", file=_sys.stderr)
             return 1
-        _proj_dir = str(Path(__file__).resolve().parent.parent / "project")
-        if _proj_dir not in _sys.path:
-            _sys.path.insert(0, _proj_dir)
-        from queue_io import read_queue as _read_q, write_queue as _write_q
-        queue = _read_q(plan_path.parent, exact=True)
-        if queue is None:
-            print("ERROR=no_queue")
-            print(f"ERROR_DETAIL=no queue at {plan_path.parent}")
-            return 1
-        found = next((item for item in queue.items if item.ref == ref), None)
-        if found is None:
+        target = IssueRef.parse(ref_str) if "/" in ref_str else None
+        target_num = int(ref_str) if target is None and ref_str.isdigit() else None
+
+        tree = parse_plan(plan_path)
+
+        def _set_on_items(items: list[QueueItem]) -> bool:
+            for item in items:
+                match = (item.ref == target) if target else (item.ref.number == target_num)
+                if match:
+                    if scale:
+                        item.scale = scale
+                    if complexity:
+                        item.complexity = complexity
+                    return True
+                if item.children:
+                    if _set_on_items(item.children):
+                        return True
+            return False
+
+        if not _set_on_items(tree.queue):
             print("ERROR=not_found")
-            print(f"ERROR_DETAIL={ref} not in queue")
+            print(f"ERROR_DETAIL={ref_str} not in queue")
             return 1
-        found.scale = scale
-        found.complexity = complexity
-        _write_q(plan_path.parent, queue)
-        print(f"UPDATED={found.ref}")
+
+        rewrite_plan(plan_path, tree)
+        print(f"UPDATED={ref_str}")
         print(f"SCALE={scale}")
         print(f"COMPLEXITY={complexity}")
         return 0

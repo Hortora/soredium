@@ -2293,3 +2293,94 @@ state: active
             capture_output=True, text=True,
         )
         assert result.returncode == 1
+
+
+class TestSetScale:
+    def test_set_scale_preserves_epic_structure(self, tmp_path):
+        """set-scale must not lose epic structure."""
+        plan = tmp_path / ".plan"
+        plan.write_text("""\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#10 — Epic item (epic)
+  - [ ] test/repo#11 — Child one (S/Low) ← active
+  - [ ] test/repo#12 — Child two
+
+## State
+branch: test
+issue-repo: test/repo
+status: active
+covers: 10
+""")
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "set-scale", str(plan),
+             "ref=test/repo#11", "scale=M", "complexity=High"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        assert "SCALE=M" in result.stdout
+        assert "COMPLEXITY=High" in result.stdout
+
+        tree = plan_manager.parse_plan(plan)
+        leaves = plan_manager.flatten_leaves(tree)
+        child = next(l for l in leaves if l.ref.number == 11)
+        assert child.scale == "M"
+        assert child.complexity == "High"
+
+        # Epic structure preserved
+        assert len(tree.queue) == 1
+        assert tree.queue[0].is_epic
+        assert len(tree.queue[0].children) == 2
+
+    def test_set_scale_flat_item(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text("""\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#42 — Some task (S/Low) ← active
+
+## State
+branch: test
+issue-repo: test/repo
+status: active
+covers: 42
+""")
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "set-scale", str(plan),
+             "ref=test/repo#42", "scale=XL", "complexity=Med"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        tree = plan_manager.parse_plan(plan)
+        assert tree.queue[0].scale == "XL"
+        assert tree.queue[0].complexity == "Med"
+
+    def test_set_scale_not_found(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text("""\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#42 — Some task ← active
+
+## State
+branch: test
+issue-repo: test/repo
+status: active
+covers: 42
+""")
+        result = subprocess.run(
+            [sys.executable,
+             str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "set-scale", str(plan),
+             "ref=test/repo#999", "scale=M"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1
+        assert "not_found" in result.stdout
