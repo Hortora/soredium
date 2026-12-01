@@ -249,15 +249,19 @@ def apply_alignment(args: dict[str, str]) -> tuple[dict[str, str], list[str], bo
 
     if found.state == "queue_mismatch":
         from queue_io import read_queue
-        queue = read_queue(_queue_dir(args))
-        if queue is None or queue.active_item() is None:
+        tree = read_queue(_queue_dir(args))
+        if tree is None:
+            return args, [], False
+        from plan_manager import flatten_leaves
+        _active = next((l for l in flatten_leaves(tree) if l.active), None)
+        if _active is None:
             return args, [], False  # a branch name left by finished work; routing decides
         return decision("queue_mismatch", found.detail)
 
     if found.state == "project_behind":
         from queue_io import read_queue
-        queue = read_queue(_queue_dir(args))
-        if queue and queue.state.branch == found.workspace_branch:
+        tree = read_queue(_queue_dir(args))
+        if tree and tree.state.get("branch", "") == found.workspace_branch:
             return decision("project_behind", found.detail)
 
     if found.state not in REPAIRABLE:
@@ -327,21 +331,20 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
     """
     from queue_io import read_queue
     queue_dir = _queue_dir(args)
-    queue = read_queue(queue_dir)
+    tree = read_queue(queue_dir)
     number = args["issue_n"].lstrip("#")
-    repo = args.get("issue_repo") or (queue.state.issue_repo if queue else "") \
+    repo = args.get("issue_repo") or (tree.state.get("issue-repo", "") if tree else "") \
         or args.get("owner_repo", "")
-    if queue is None or not repo or not number.isdigit():
+    if tree is None or not repo or not number.isdigit():
         return args, [], False  # nothing to register against; the pipeline scaffolds it
     pm = _plan_manager()
+    from plan_manager import flatten_leaves
+    leaves = flatten_leaves(tree)
     wanted = pm.IssueRef.parse(f"{repo}#{number}")
     def same(item):  # noqa: E731
-        try:
-            return pm.IssueRef.parse(item.ref) == wanted
-        except ValueError:
-            return False
-    item = next((i for i in queue.items if same(i)), None)
-    active = queue.active_item()
+        return item.ref == wanted
+    item = next((i for i in leaves if same(i)), None)
+    active = next((l for l in leaves if l.active), None)
     lines = ["ROUTE_REASON=named_start", f"ISSUE={wanted}"]
 
     def decision(reason: str, detail: str, options: str):
@@ -362,7 +365,7 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
                         "pause_current_then_start,continue_current")
 
     routed = dict(args)
-    if item is not None and item.active and queue.state.branch:
+    if item is not None and item.active and tree.state.get("branch", ""):
         routed["command"] = "continue"
         routed.pop("issue_n", None)
         return routed, ["ROUTE_REASON=named_issue_already_started", f"ISSUE={wanted}",
@@ -501,8 +504,10 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
         lines.append(f"ISSUE={r.issue}")
     if r.offer:
         lines.append("OFFER=wrap_or_continue")
+        from plan_manager import flatten_leaves as _fl
+        _done = [l for l in _fl(queue) if l.done_branch]
         lines.append("DONE_ITEMS=" + ",".join(
-            f"{i.ref}@{i.done_branch}" for i in queue.done_items()))
+            f"{i.ref}@{i.done_branch}" for i in _done))
         if r.next_item:
             lines.append(f"NEXT_ITEM={r.next_item}")
             lines.append(f"NEXT_TITLE={r.next_title}")
@@ -1019,7 +1024,7 @@ def _mark_done_on_branch(ctx) -> list[str] | None:
         return None
     from queue_io import read_queue
     q = read_queue(Path(ctx.workspace))
-    if q and q.active_item() is None:
+    if q and next((l for l in _plan_manager().flatten_leaves(q) if l.active), None) is None:
         return None
     return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
             f"branch={ctx.branch}"]
@@ -1141,8 +1146,11 @@ def sequence_preflight(args: dict[str, str]) -> tuple[list[str], bool]:
     queue = read_queue(_queue_dir(args))
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
-    active = queue.active_item() if queue else None
-    if active is not None and queue.state.branch:
+    _pm = _plan_manager()
+    _leaves_here = _pm.flatten_leaves(queue) if queue else []
+    active = next((l for l in _leaves_here if l.active), None)
+    _state_branch = queue.state.get("branch", "") if queue else ""
+    if active is not None and _state_branch:
         # Judged from both repos, and before any alignment repair: when neither
         # is on the branch the queue names, nothing is switched to make them agree.
         from git_util import git
@@ -1153,14 +1161,15 @@ def sequence_preflight(args: dict[str, str]) -> tuple[list[str], bool]:
                 if head.returncode == 0:
                     here.add(head.stdout.strip())
         here.discard("")
-        if queue.state.branch not in here:
+        if _state_branch not in here:
             return ["ACTION=decision", "DECISION=active_branch_not_checked_out",
-                    f"DETAIL={active.ref} is being worked on {queue.state.branch}, but the "
+                    f"DETAIL={active.ref} is being worked on {_state_branch}, but the "
                     f"checkouts here are on {', '.join(sorted(here)) or 'no branch'}",
                     "OPTIONS=checkout_the_active_branch_then_retry,"
                     "correct_the_queue_then_retry"], True
 
-    if command == "end" and (queue is None or (active is None and not queue.done_items())):
+    _done_here = [l for l in _leaves_here if l.done_branch]
+    if command == "end" and (queue is None or (active is None and not _done_here)):
         # Nothing here to land. The queue lives on the working branch, so a
         # checkout left on the base branch sees none of the work in progress:
         # name the branches that hold unlanded work instead of running on.
@@ -1275,15 +1284,17 @@ def sequence_report(command: str, workspace: Path) -> list[str]:
     from queue_io import read_queue as _rq
     _q = _rq(workspace)
     if _q:
-        _active = _q.active_item()
-        _next = _active or next((i for i in _q.items
-                                 if not i.completed and not i.done_branch), None)
+        _pm = _plan_manager()
+        _lv = _pm.flatten_leaves(_q)
+        _active = next((l for l in _lv if l.active), None)
+        _next = _active or next((l for l in _lv
+                                 if not l.completed and not l.done_branch), None)
         if _next:
             lines.append(f"NEXT_ITEM={_next.ref}")
             lines.append(f"NEXT_TITLE={_next.title}")
-            lines.append(f"NEXT_SCALE={getattr(_next, 'scale', '') or 'unknown'}")
-            lines.append(f"NEXT_COMPLEXITY={getattr(_next, 'complexity', '') or 'unknown'}")
-        lines.append(f"DONE_WAITING={len(_q.done_items())}")
+            lines.append(f"NEXT_SCALE={_next.scale or 'unknown'}")
+            lines.append(f"NEXT_COMPLEXITY={_next.complexity or 'unknown'}")
+        lines.append(f"DONE_WAITING={len([l for l in _lv if l.done_branch])}")
     return lines
 
 

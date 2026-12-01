@@ -152,16 +152,18 @@ def _build_wrap_summary(workspace: Path, branch: str) -> str:
     """Build wrap summary including queue-next info."""
     parts = ["Wrap complete."]
     try:
-        queue = read_queue(workspace)
-        if queue is None:
+        tree = read_queue(workspace)
+        if tree is None:
             return parts[0]
-        active = queue.active_item()
-        remaining = [i for i in queue.items if not i.completed and not i.active]
-        done_pending = queue.done_items()
+        from plan_manager import flatten_leaves
+        leaves = flatten_leaves(tree)
+        active = next((l for l in leaves if l.active), None)
+        remaining = [l for l in leaves if not l.completed and not l.active]
+        done_pending = [l for l in leaves if l.done_branch]
         if active:
             parts.append(f"Active: {active.ref} — {active.title}")
         if done_pending:
-            refs = ", ".join(i.ref for i in done_pending)
+            refs = ", ".join(str(i.ref) for i in done_pending)
             parts.append(f"Done (awaiting close): {refs}")
         if remaining:
             nxt = remaining[0]

@@ -683,8 +683,9 @@ def inspect_area(area: Area, family_root: Path) -> AreaReport:
                 from queue_io import read_queue
                 q = read_queue(area.workspace_repo.path)
                 if q:
+                    from plan_manager import flatten_leaves
                     done_branches = [
-                        item.done_branch for item in q.done_items()
+                        item.done_branch for item in flatten_leaves(q)
                         if item.done_branch
                     ]
             except Exception:

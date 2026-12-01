@@ -75,24 +75,28 @@ def start_point(workspace: Path | str, issue_ref: str = "") -> StartPoint:
     `issue_ref` names the item being started; without it the active item is
     used. Stacking is always on the item immediately before it in the queue.
     """
-    queue = _read_queue(Path(workspace))
-    if queue is None or not queue.items:
+    tree = _read_queue(Path(workspace))
+    if tree is None:
+        return StartPoint(False, "", "no queue: start from the base branch")
+    from plan_manager import flatten_leaves
+    items = flatten_leaves(tree)
+    if not items:
         return StartPoint(False, "", "no queue: start from the base branch")
 
     index = None
     if issue_ref:
         wanted = issue_ref.lower()
-        index = next((i for i, item in enumerate(queue.items)
-                      if item.ref.lower() == wanted), None)
+        index = next((i for i, item in enumerate(items)
+                      if str(item.ref).lower() == wanted), None)
     if index is None:
-        index = next((i for i, item in enumerate(queue.items) if item.active), None)
+        index = next((i for i, item in enumerate(items) if item.active), None)
     if index is None:
         return StartPoint(False, "", "no active queue item: start from the base branch")
 
-    item = queue.items[index]
+    item = items[index]
     if index == 0:
         return StartPoint(False, "", f"{item.ref} is the first item in the queue")
-    before = queue.items[index - 1]
+    before = items[index - 1]
     carry = before.done_branch if (before.done_branch and not before.completed) else ""
     if item.from_main:
         return StartPoint(False, "", f"{item.ref} is marked (from main)", carry)

@@ -94,10 +94,12 @@ def detect(topo: Topology, base_branch: str = "main") -> WorkState:
             if qb and ((qb / ".plan").exists() or (qb / ".queue").exists() or decided_elsewhere):
                 plan_path = str(qb / ".plan") if (qb / ".plan").exists() else str(qb / ".queue")
                 break
-        active = queue.active_item()
-        active_issue = active.ref if active else ""
-        completed = sum(1 for i in queue.items if i.completed)
-        total = len(queue.items)
+        from plan_manager import flatten_leaves as _fl
+        _leaves = _fl(queue)
+        active = next((l for l in _leaves if l.active), None)
+        active_issue = str(active.ref) if active else ""
+        completed = sum(1 for l in _leaves if l.completed)
+        total = len(_leaves)
         plan_position = f"{completed}/{total}" if total else ""
     else:
         plan_file = None if decided_elsewhere else find_design_file(".plan", topo)
@@ -134,7 +136,7 @@ def detect(topo: Topology, base_branch: str = "main") -> WorkState:
 
     # Lifecycle state — from queue status
     if queue:
-        meta_state = queue.state.status or ""
+        meta_state = queue.state.get("status", "")
     else:
         meta_state = ""
     meta_is_transient = False

@@ -30,7 +30,11 @@ from queue_io import read_queue, validate_queue, parse_covers_qualified
 
 def done_fields(queue) -> dict:
     """Queue items finished on a branch and awaiting the close ceremony."""
-    items = queue.done_items() if queue else []
+    if queue:
+        from plan_manager import flatten_leaves
+        items = [l for l in flatten_leaves(queue) if l.done_branch]
+    else:
+        items = []
     return {
         "DONE_PENDING": str(len(items)),
         "DONE_ITEMS": ",".join(f"{i.ref}@{i.done_branch}" for i in items),
@@ -203,11 +207,7 @@ def resolve(cwd=None) -> dict[str, str]:
     queue = read_queue(topo.workspace) if topo.workspace and topo.workspace.is_dir() else None
     queue_state: dict[str, str] = {}
     if queue:
-        queue_state["branch"] = queue.state.branch
-        queue_state["issue-repo"] = queue.state.issue_repo
-        queue_state["covers"] = queue.state.covers
-        for k, v in queue.state.extra_fields.items():
-            queue_state[k] = v
+        queue_state.update(queue.state)
 
     # Fallback to plan_manager.detect if no queue (pre-migration branch)
     if not queue_state:
@@ -236,7 +236,7 @@ def resolve(cwd=None) -> dict[str, str]:
     meta_section_hashes = queue_state.get("design-section-hashes", "")
 
     has_meta = "yes" if queue_state else "no"
-    queue_status = queue.state.status if queue else state.meta_state
+    queue_status = queue.state.get("status", "") if queue else state.meta_state
 
     # Branch detection
     workspace = str(topo.workspace)

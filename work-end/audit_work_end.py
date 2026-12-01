@@ -28,8 +28,8 @@ def audit_workspace(workspace: Path) -> dict:
         return {
             "RESULT": "WARN",
             "REASON": "no close targets — branch may not exist",
-            "QUEUE_STATUS": queue.state.status,
-            "QUEUE_BRANCH": queue.state.branch,
+            "QUEUE_STATUS": queue.state.get("status", ""),
+            "QUEUE_BRANCH": queue.state.get("branch", ""),
         }
 
     pre = preflight(targets)
@@ -38,8 +38,8 @@ def audit_workspace(workspace: Path) -> dict:
         "RESULT": "PASS" if not pre["errors"] else "FAIL",
         "TARGETS": len(targets),
         "TARGET_LIST": ", ".join(f"{t.repo.name}:{t.branch}" for t in targets),
-        "QUEUE_STATUS": queue.state.status,
-        "QUEUE_BRANCH": queue.state.branch,
+        "QUEUE_STATUS": queue.state.get("status", ""),
+        "QUEUE_BRANCH": queue.state.get("branch", ""),
         "PREFLIGHT_ERRORS": "; ".join(pre["errors"]) if pre["errors"] else "none",
         "RESCUED": len(pre.get("rescued", {})),
     }

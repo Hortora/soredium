@@ -54,10 +54,10 @@ def _is_dirty(repo: Path) -> bool:
 
 
 def _queue_branch(workspace: Path) -> str:
-    queue = read_queue(workspace)
-    if queue is None:
+    tree = read_queue(workspace)
+    if tree is None:
         return ""
-    return queue.state.branch
+    return tree.state.get("branch", "")
 
 
 def detect(project: Path, workspace: Path, base_branch: str = "main") -> Alignment:

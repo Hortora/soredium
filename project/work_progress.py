@@ -90,9 +90,9 @@ STEP_TO_PHASE = {
 
 def _read_plan_state(plan_path: Path) -> str:
     """Read the queue status from a .queue file (or .plan via migration)."""
-    queue = _read_queue(plan_path.parent)
-    if queue:
-        return queue.state.status or ""
+    tree = _read_queue(plan_path.parent)
+    if tree:
+        return tree.state.get("status", "")
     return ""
 
 

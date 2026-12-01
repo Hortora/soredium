@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from queue_io import Queue, QueueItem
+from plan_manager import PlanTree, LeafItem, flatten_leaves
 
 ROUTED = ("start", "continue", "next", "done")
 
@@ -48,74 +48,77 @@ def _branch_issue(branch: str) -> str:
     return m.group(1) if m else ""
 
 
-def _open(queue: Queue) -> list[QueueItem]:
-    return [i for i in queue.items
+def _open(leaves: list[LeafItem]) -> list[LeafItem]:
+    return [i for i in leaves
             if not i.completed and not i.active and not i.done_branch]
 
 
-def _enrich_offer(r: Route, queue: Queue) -> Route:
+def _enrich_offer(r: Route, leaves: list[LeafItem]) -> Route:
     if not r.offer:
         return r
-    open_items = _open(queue)
+    open_items = _open(leaves)
     nxt = open_items[0] if open_items else None
+    done_items = [l for l in leaves if l.done_branch]
     return Route(
         run=r.run, reason=r.reason, activate=r.activate, issue=r.issue,
         title=r.title, stop=r.stop, detail=r.detail, offer=r.offer,
-        next_item=nxt.ref if nxt else "",
+        next_item=str(nxt.ref) if nxt else "",
         next_title=nxt.title if nxt else "",
-        next_scale=(getattr(nxt, "scale", "") or "unknown") if nxt else "",
-        next_complexity=(getattr(nxt, "complexity", "") or "unknown") if nxt else "",
-        done_waiting=len(queue.done_items()),
+        next_scale=(nxt.scale or "unknown") if nxt else "",
+        next_complexity=(nxt.complexity or "unknown") if nxt else "",
+        done_waiting=len(done_items),
     )
 
 
-def route(command: str, queue: Optional[Queue], branch: str, base_branch: str,
+def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str,
           stack_depth: int = 0) -> Route:
     if command not in ROUTED or queue is None:
         return Route(run=command, reason="direct" if command not in ROUTED else "no_queue")
 
-    done = queue.done_items()
+    leaves = flatten_leaves(queue)
+    done = [l for l in leaves if l.done_branch]
     n_done = len(done)
-    active = queue.active_item()
+    active = next((l for l in leaves if l.active), None)
     on_base = not branch or branch == base_branch
     if not on_base:
         number = _branch_issue(branch)
-        if number and any(_number(i.ref) == number for i in queue.items if i.completed):
+        if number and any(_number(str(i.ref)) == number for i in leaves if i.completed):
             on_base = True
     on_finished_branch = any(i.done_branch == branch for i in done)
 
     result: Route
+    state_branch = queue.state.get("branch", "")
 
     if active is not None:
         if command == "done":
-            result = Route(run="done", reason="mark_done", issue=active.ref,
+            result = Route(run="done", reason="mark_done", issue=str(active.ref),
                            title=active.title, offer=True, done_waiting=n_done)
         elif command in ("start", "next"):
             result = Route(stop="decision", reason="current_item_not_released",
-                           issue=active.ref, title=active.title, done_waiting=n_done,
+                           issue=str(active.ref), title=active.title, done_waiting=n_done,
                            detail=f"{active.ref} is active; release it before moving on")
         elif on_base or on_finished_branch:
-            if not queue.state.branch:
+            if not state_branch:
                 result = Route(run="start", reason="active_item_not_started",
-                               issue=active.ref, title=active.title, done_waiting=n_done)
+                               issue=str(active.ref), title=active.title, done_waiting=n_done)
             else:
                 result = Route(stop="decision", reason="active_branch_not_checked_out",
-                               issue=active.ref, done_waiting=n_done,
-                               detail=f"{active.ref} is active on {queue.state.branch}, "
+                               issue=str(active.ref), done_waiting=n_done,
+                               detail=f"{active.ref} is active on {state_branch}, "
                                       f"which is not the branch checked out")
         else:
-            result = Route(run="continue", reason="active_work", issue=active.ref,
+            result = Route(run="continue", reason="active_work", issue=str(active.ref),
                            title=active.title, done_waiting=n_done)
     else:
-        open_items = _open(queue)
+        open_items = _open(leaves)
 
         if not on_base and not on_finished_branch:
             number = _branch_issue(branch)
-            matches = [i for i in open_items if number and _number(i.ref) == number]
+            matches = [i for i in open_items if number and _number(str(i.ref)) == number]
             if len(matches) == 1:
                 item = matches[0]
                 result = Route(run="continue", reason="branch_item_activated",
-                               activate=item.ref, issue=item.ref, title=item.title,
+                               activate=str(item.ref), issue=str(item.ref), title=item.title,
                                done_waiting=n_done)
             elif not matches:
                 result = Route(stop="decision", reason="branch_matches_no_open_item",
@@ -124,15 +127,15 @@ def route(command: str, queue: Optional[Queue], branch: str, base_branch: str,
             else:
                 result = Route(stop="decision", reason="branch_matches_several_items",
                                detail=f"on {branch}; open items "
-                                      f"{', '.join(i.ref for i in matches)} all carry that number",
+                                      f"{', '.join(str(i.ref) for i in matches)} all carry that number",
                                done_waiting=n_done)
         elif on_base and stack_depth > 0:
             result = Route(run="resume", reason="paused_work", done_waiting=n_done,
                            detail=f"{stack_depth} paused branch(es) on the stack")
         elif open_items:
             item = open_items[0]
-            result = Route(run="start", reason="next_open_item", activate=item.ref,
-                           issue=item.ref, title=item.title, done_waiting=n_done)
+            result = Route(run="start", reason="next_open_item", activate=str(item.ref),
+                           issue=str(item.ref), title=item.title, done_waiting=n_done)
         elif done:
             result = Route(stop="nothing", reason="done_items_informational",
                            detail=f"{len(done)} finished item(s) waiting; run work end when ready",
@@ -141,4 +144,4 @@ def route(command: str, queue: Optional[Queue], branch: str, base_branch: str,
             result = Route(stop="nothing", reason="queue_empty",
                            detail="the queue has no open item; find work or name an issue")
 
-    return _enrich_offer(result, queue)
+    return _enrich_offer(result, leaves)

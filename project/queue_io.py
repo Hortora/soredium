@@ -152,9 +152,18 @@ from queue_path import (  # noqa: F401 — re-exported for backward compat
 )
 
 
-def read_queue(workspace: Path, exact: bool = False) -> Optional[Queue]:
-    """The queue for work at `workspace`. `exact=True` reads the file in that very
-    directory, whatever area it belongs to (for listing every queue in a slot)."""
+def read_queue(workspace: Path, exact: bool = False):
+    """Read .plan file via plan_manager — the single parse pipeline.
+
+    Returns a PlanTree (from plan_manager) or None if no plan exists.
+    ``exact=True`` reads from that directory directly, bypassing queue_dir().
+    """
+    import sys as _sys
+    _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
+    if _slot_dir not in _sys.path:
+        _sys.path.insert(0, _slot_dir)
+    from plan_manager import parse_plan
+
     workspace = Path(workspace) if exact else _workspace_of(Path(workspace))
     qdir = workspace if exact else queue_dir(workspace)
     plan_path = qdir / ".plan"
@@ -167,63 +176,7 @@ def read_queue(workspace: Path, exact: bool = False) -> Optional[Queue]:
     else:
         return None
 
-    content = path.read_text()
-    lines = content.splitlines()
-
-    items: list[QueueItem] = []
-    state = QueueState()
-    deferred: list[str] = []
-    sub_tasks: dict[int, list[str]] = {}
-    section = "queue"
-
-    for line in lines:
-        stripped = line.strip()
-        if stripped == "## State":
-            section = "state"
-            continue
-        elif stripped == "## Deferred":
-            section = "deferred"
-            continue
-        elif stripped == "## Queue":
-            section = "queue"
-            continue
-        elif stripped.startswith("## ") and section != "queue":
-            section = "tail"
-            deferred.append(line)
-            continue
-
-        if section == "queue":
-            if _SUB_TASK_RE.match(line):
-                if items:
-                    idx = len(items) - 1
-                    sub_tasks.setdefault(idx, []).append(line)
-                continue
-            item = _parse_item(line)
-            if item:
-                items.append(item)
-        elif section == "state":
-            if ":" in stripped and not stripped.startswith("#") and not stripped.startswith("-"):
-                key, _, val = stripped.partition(":")
-                key, val = key.strip(), val.strip()
-                if key == "branch":
-                    state.branch = val
-                elif key == "issue-repo":
-                    state.issue_repo = val
-                elif key == "status":
-                    state.status = val
-                elif key == "state":
-                    state.status = _migrate_lifecycle_state(val)
-                elif key == "covers":
-                    state.covers = val
-                elif key not in ("evidence-era",):
-                    state.extra_fields[key] = val
-        elif section == "deferred":
-            deferred.append(line)
-        elif section == "tail":
-            deferred.append(line)
-
-    return Queue(items=items, state=state, deferred_lines=deferred,
-                 sub_task_lines=sub_tasks)
+    return parse_plan(path)
 
 
 
@@ -349,19 +302,25 @@ class Finding:
     auto_action: str = ""
 
 
-def validate_queue(workspace: Path, queue: Queue,
+def validate_queue(workspace: Path, queue,
                    current_branch: str, base_branch: str) -> list[Finding]:
     findings: list[Finding] = []
-    if not queue.state.status:
+    if isinstance(queue.state, dict):
+        _status = queue.state.get("status", "")
+        _branch = queue.state.get("branch", "")
+    else:
+        _status = queue.state.status
+        _branch = queue.state.branch
+    if not _status:
         findings.append(Finding("S1_MISSING_STATUS", "high",
                                 "queue has no status",
                                 actions=["accept_default"],
                                 auto_recoverable=True,
                                 auto_action="accept_default"))
-    if queue.state.branch and current_branch != base_branch:
-        if current_branch != queue.state.branch:
+    if _branch and current_branch != base_branch:
+        if current_branch != _branch:
             findings.append(Finding("S5_BRANCH_MISMATCH", "high",
-                                    f"branch mismatch: queue={queue.state.branch} actual={current_branch}",
+                                    f"branch mismatch: queue={_branch} actual={current_branch}",
                                     actions=["update_plan_branch", "switch_to_plan_branch", "ignore"],
                                     auto_recoverable=True,
                                     auto_action="update_plan_branch"))

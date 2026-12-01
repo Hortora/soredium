@@ -430,15 +430,19 @@ def check_plan_state(project, workspace, owner_repo=None):
 
 def format_resume_display(workspace, health_output=""):
     """Render .queue as a human-readable queue summary for the resume path."""
-    queue = read_queue(Path(workspace))
-    if not queue or not queue.items:
+    tree = read_queue(Path(workspace))
+    if not tree:
+        return ""
+    from plan_manager import flatten_leaves
+    items = flatten_leaves(tree)
+    if not items:
         return ""
 
-    completed = [i for i in queue.items if i.completed]
-    active_items = [i for i in queue.items if i.active]
-    pending = [i for i in queue.items if not i.completed and not i.active]
+    completed = [i for i in items if i.completed]
+    active_items = [i for i in items if i.active]
+    pending = [i for i in items if not i.completed and not i.active]
 
-    lines = [f"## Queue ({len(queue.items)} items, {len(completed)} complete, "
+    lines = [f"## Queue ({len(items)} items, {len(completed)} complete, "
              f"{len(active_items)} active):"]
     for i in completed:
         lines.append(f"  ✅ {i.ref} — {i.title}")

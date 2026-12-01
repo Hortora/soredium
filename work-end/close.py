@@ -28,7 +28,7 @@ _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
 if _slot_dir not in sys.path:
     sys.path.insert(0, _slot_dir)
 
-from queue_io import read_queue, Queue, QueueItem
+from queue_io import read_queue
 from queue_io import queue_dir  # noqa: E402
 import plan_manager as pm
 import squash_marker
@@ -74,7 +74,7 @@ class CloseResult:
     errors: list[str] = field(default_factory=list)
     landed: dict = field(default_factory=dict)
     workspace_landed: dict = field(default_factory=dict)
-    next_item: Optional[QueueItem] = None
+    next_item = None
     rescued: dict = field(default_factory=dict)
     squash_review: list[str] = field(default_factory=list)
     slot_ready: str = ""
@@ -198,11 +198,12 @@ def _detect_fork_model(repo: Path) -> tuple[str, str]:
     return ("origin", "")
 
 
-def discover_active_branches(workspace: Path, queue: Queue) -> list[str]:
+def discover_active_branches(workspace: Path, queue) -> list[str]:
     """Return branches to close. queue.branch + slot siblings."""
     branches = []
-    if queue.state.branch:
-        branches.append(queue.state.branch)
+    state_branch = queue.state.get("branch", "")
+    if state_branch:
+        branches.append(state_branch)
 
     slot_repos = _get_slot_repos_if_slot(workspace)
     for repo_path in slot_repos:
@@ -218,14 +219,16 @@ def _current_branch(repo: Path) -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def batch_entries(workspace: Path, queue: Queue) -> list[BatchEntry]:
+def batch_entries(workspace: Path, queue) -> list[BatchEntry]:
     """Everything one ceremony closes: each done item in queue order, then the active item."""
-    entries = [BatchEntry(issue=item.ref, branches=[item.done_branch], done=True)
-               for item in queue.done_items()]
-    done_branches = {item.done_branch for item in queue.done_items()}
-    active = queue.active_item()
+    leaves = pm.flatten_leaves(queue)
+    done_items = [l for l in leaves if l.done_branch]
+    entries = [BatchEntry(issue=str(item.ref), branches=[item.done_branch], done=True)
+               for item in done_items]
+    done_branches = {item.done_branch for item in done_items}
+    active = next((l for l in leaves if l.active), None)
     entries.append(BatchEntry(
-        issue=active.ref if active else "",
+        issue=str(active.ref) if active else "",
         branches=[b for b in discover_active_branches(workspace, queue)
                   if b not in done_branches],
         done=False))
@@ -317,7 +320,8 @@ def check_branch_alignment(workspace: Path) -> list[str]:
     if queue is None:
         return []
     branches = discover_active_branches(workspace, queue)
-    branches += [i.done_branch for i in queue.done_items() if i.done_branch not in branches]
+    done_items = [l for l in pm.flatten_leaves(queue) if l.done_branch]
+    branches += [i.done_branch for i in done_items if i.done_branch not in branches]
     topology = discover_repo_topology(workspace)
     named = ", ".join(branches) if branches else "no branch"
     errors = []
@@ -878,7 +882,7 @@ def _plan_path(workspace: Path) -> Optional[Path]:
 
 
 
-def advance(workspace: Path, expected_issue: str) -> Optional[QueueItem]:
+def advance(workspace: Path, expected_issue: str):
     plan = _plan_path(workspace)
     if plan is None:
         return None
@@ -887,8 +891,10 @@ def advance(workspace: Path, expected_issue: str) -> Optional[QueueItem]:
     leaves = pm.flatten_leaves(tree)
     active = next((l for l in leaves if l.active), None)
     if active is None or str(active.ref).lower() != expected_issue.lower():
-        queue = read_queue(workspace)
-        return queue.active_item() if queue else None
+        tree = read_queue(workspace)
+        if tree is None:
+            return None
+        return next((l for l in pm.flatten_leaves(tree) if l.active), None)
     pm._mark_completed(tree.queue, active.ref)
     next_leaf = pm._next_open_leaf(leaves, next(i for i, l in enumerate(leaves) if l.active))
     if next_leaf:
@@ -897,8 +903,10 @@ def advance(workspace: Path, expected_issue: str) -> Optional[QueueItem]:
     else:
         tree.state["status"] = "drained"
     pm.rewrite_plan(plan, tree)
-    queue = read_queue(workspace)
-    return queue.active_item() if queue else None
+    tree = read_queue(workspace)
+    if tree is None:
+        return None
+    return next((l for l in pm.flatten_leaves(tree) if l.active), None)
 
 
 def complete_item(workspace: Path, issue: str) -> None:
@@ -913,7 +921,7 @@ def complete_item(workspace: Path, issue: str) -> None:
         pass
 
 
-def settle_queue(workspace: Path) -> Optional[QueueItem]:
+def settle_queue(workspace: Path):
     """After done items were closed: activate the next open item, or drain the queue."""
     plan = _plan_path(workspace)
     if plan is None:
@@ -930,8 +938,10 @@ def settle_queue(workspace: Path) -> Optional[QueueItem]:
         elif not any(l.done_branch for l in leaves):
             tree.state["status"] = "drained"
         pm.rewrite_plan(plan, tree)
-    queue = read_queue(workspace)
-    return queue.active_item() if queue else None
+    tree = read_queue(workspace)
+    if tree is None:
+        return None
+    return next((l for l in pm.flatten_leaves(tree) if l.active), None)
 
 
 def commit_and_push_queue(workspace: Path, closing_issue: str, refs_issue: str = "") -> None:
@@ -1146,9 +1156,10 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             errors=["no targets found — branch may not exist or has no commits"],
         )
 
-    active = queue.active_item() if queue else None
-    closing_issue = active.ref if active else ""
-    covers_issue = queue.state.covers.split(",")[0].strip() if queue else ""
+    _leaves = pm.flatten_leaves(queue) if queue else []
+    active = next((l for l in _leaves if l.active), None)
+    closing_issue = str(active.ref) if active else ""
+    covers_issue = queue.state.get("covers", "").split(",")[0].strip() if queue else ""
 
     pre = preflight(targets)
     if pre["errors"]:
@@ -1225,7 +1236,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             else:
                 active_landed = True
 
-        def finish_queue() -> Optional[QueueItem]:
+        def finish_queue():
             item = advance(workspace, closing_issue) if active_landed else None
             if active_landed and closing_issue:
                 closed.append(closing_issue)
@@ -1296,7 +1307,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                 unpublished.pop(str(canon.repo), None)
         if slot_dir is not None and not permanent and next_item is None and not not_landed:
             mark_slot_landed(
-                slot_dir, queue.state.branch if queue else "",
+                slot_dir, queue.state.get("branch", "") if queue else "",
                 {t.repo.name: sha for t, sha in landed.items() if not t.is_workspace})
             if (slot_dir / ".landed").exists():
                 slot_ready = str(slot_dir)
