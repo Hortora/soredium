@@ -66,7 +66,7 @@ def clone_world(tmp_path):
              ws_clone, branch).
 
     New workspace model: ws_clone is a local wksp/ directory at the clone root,
-    not a cloned workspace repo. The queue lives at the clone root (.queue-root),
+    not a cloned workspace repo. The queue lives at the clone root (.plan-root),
     not in the workspace.
     """
     family = tmp_path / "family"
@@ -79,7 +79,7 @@ def clone_world(tmp_path):
     _git(canonical_p, "add", ".")
     _git(canonical_p, "commit", "-m", "add source")
 
-    # Canonical workspace W with proj -> P, and a committed .queue
+    # Canonical workspace W with proj -> P, and a committed .plan
     canonical_w = _init_repo(family / "W")
     proj_link = canonical_w / "proj"
     proj_link.symlink_to(os.path.relpath(canonical_p, canonical_w))
