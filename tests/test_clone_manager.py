@@ -302,7 +302,7 @@ class TestLifecycleFilesPreserved:
         from notes_store import NotesStore
         store = NotesStore(project_clone)
         assert store.available
-        content = store.read(".queue")
+        content = store.read(".plan")
         assert "hortora/engine#1" in content
 
 
@@ -361,7 +361,7 @@ class TestCloneQueueInNotesStore:
         from notes_store import NotesStore
         store = NotesStore(project_clone)
         assert store.available
-        content = store.read(".queue")
+        content = store.read(".plan")
         assert "o/r#1" in content and "o/r#2" in content
 
     def test_queue_io_reads_from_notes_store(self, tmp_path):
@@ -372,7 +372,7 @@ class TestCloneQueueInNotesStore:
         project_clone = family / "clone" / "engine" / "engine"
         queue = read_queue(project_clone)
         assert queue is not None
-        assert [i.ref for i in queue.items] == ["o/r#1", "o/r#2"]
+        assert [str(i.ref) for i in queue.queue] == ["o/r#1", "o/r#2"]
 
     def test_no_inherited_queue_still_creates_notes_store(self, tmp_path):
         from clone_manager import create_clone
