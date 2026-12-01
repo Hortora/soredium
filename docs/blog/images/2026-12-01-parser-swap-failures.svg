@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <style>
+    .header { font-size: 15px; font-weight: 600; fill: #1a1a2e; }
+    .category { font-size: 13px; font-weight: 600; fill: #fff; }
+    .detail { font-size: 11px; fill: #374151; }
+    .fix { font-size: 11px; fill: #065f46; font-style: italic; }
+    .arrow { stroke: #6b7280; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#6b7280"/>
+    </marker>
+  </defs>
+
+  <text x="360" y="28" text-anchor="middle" class="header">Parser Swap Failure Categories</text>
+
+  <!-- Type mismatch -->
+  <rect x="20" y="50" width="210" height="120" rx="8" fill="#3b82f6" opacity="0.9"/>
+  <text x="125" y="72" text-anchor="middle" class="category">Type Mismatch</text>
+  <rect x="28" y="82" width="194" height="80" rx="4" fill="#fff" opacity="0.95"/>
+  <text x="36" y="100" class="detail">Queue → PlanTree</text>
+  <text x="36" y="116" class="detail">QueueItem → IssueRef</text>
+  <text x="36" y="132" class="detail">QueueState → dict</text>
+  <text x="36" y="152" class="fix">Fix: rewrite test helpers</text>
+
+  <!-- Attribute access -->
+  <rect x="255" y="50" width="210" height="120" rx="8" fill="#f59e0b" opacity="0.9"/>
+  <text x="360" y="72" text-anchor="middle" class="category">Attribute on Dict</text>
+  <rect x="263" y="82" width="194" height="80" rx="4" fill="#fff" opacity="0.95"/>
+  <text x="271" y="100" class="detail">.state.branch → .get()</text>
+  <text x="271" y="116" class="detail">.state.status → .get()</text>
+  <text x="271" y="132" class="detail">3 sites in work_health.py</text>
+  <text x="271" y="152" class="fix">Fix: dict access in prod code</text>
+
+  <!-- File/marker rename -->
+  <rect x="490" y="50" width="210" height="120" rx="8" fill="#ef4444" opacity="0.9"/>
+  <text x="595" y="72" text-anchor="middle" class="category">Stale Names</text>
+  <rect x="498" y="82" width="194" height="80" rx="4" fill="#fff" opacity="0.95"/>
+  <text x="506" y="100" class="detail">.queue → .plan (16 files)</text>
+  <text x="506" y="116" class="detail">.queue-root → .plan-root</text>
+  <text x="506" y="132" class="detail">R#N → owner/repo#N</text>
+  <text x="506" y="152" class="fix">Fix: filenames + ref format</text>
+
+  <!-- Arrows to result -->
+  <line x1="125" y1="170" x2="125" y2="220" class="arrow"/>
+  <line x1="360" y1="170" x2="360" y2="220" class="arrow"/>
+  <line x1="595" y1="170" x2="595" y2="220" class="arrow"/>
+
+  <!-- Symptom boxes -->
+  <rect x="20" y="224" width="210" height="44" rx="6" fill="#f3f4f6" stroke="#d1d5db"/>
+  <text x="125" y="244" text-anchor="middle" class="detail">AttributeError:</text>
+  <text x="125" y="260" text-anchor="middle" class="detail">'Queue' has no 'queue'</text>
+
+  <rect x="255" y="224" width="210" height="44" rx="6" fill="#f3f4f6" stroke="#d1d5db"/>
+  <text x="360" y="244" text-anchor="middle" class="detail">AttributeError:</text>
+  <text x="360" y="260" text-anchor="middle" class="detail">'dict' has no 'branch'</text>
+
+  <rect x="490" y="224" width="210" height="44" rx="6" fill="#f3f4f6" stroke="#d1d5db"/>
+  <text x="595" y="244" text-anchor="middle" class="detail">git add .queue:</text>
+  <text x="595" y="260" text-anchor="middle" class="detail">pathspec did not match</text>
+
+  <!-- Bottom summary -->
+  <rect x="160" y="290" width="400" height="36" rx="6" fill="#1a1a2e"/>
+  <text x="360" y="313" text-anchor="middle" fill="#fff" font-size="12">18 files changed · 3 production fixes · 629 tests green</text>
+</svg>
