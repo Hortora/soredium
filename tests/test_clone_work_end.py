@@ -130,7 +130,9 @@ def clone_world(tmp_path):
         _git(ws_clone, "add", ".")
         _git(ws_clone, "commit", "-m", "docs: work notes Refs #1")
 
-    # Queue lives at clone root (.queue-root), not in the workspace
+    # Queue lives at clone root (.plan-root), not in the workspace
+    import queue_home
+    queue_home.mark(clone_target)
     write_queue(clone_target, Queue(
         items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=True)],
         state=QueueState(branch=branch, issue_repo="test/repo", status="active"),

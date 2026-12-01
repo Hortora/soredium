@@ -782,7 +782,7 @@ class TestNamedStartRegistersTheIssue:
         from work import apply_route
         text = "- [ ] o/r#551 — Queued earlier\n" + self.DRAINED
         apply_route(self._args(tmp_path, text, issue_n="551", issue_repo="O/R"))
-        assert [i.ref for i in self._queue(tmp_path).items].count("o/r#551") == 1
+        assert [str(i.ref) for i in self._leaves(tmp_path)].count("o/r#551") == 1
 
     @pytest.mark.parametrize("text, reason", [
         ("- [ ] o/r#7 — Other ← active\n\n## State\nbranch: issue-7-x\nissue-repo: O/r\n"

@@ -198,8 +198,7 @@ def parse_plan(plan_path: Path) -> PlanTree:
     in_queue = False
     in_deferred = False
     in_session = False
-    is_queue_format = plan_path.name == ".queue"
-    pre_section = is_queue_format
+    pre_section = True
     in_extra = False
     extra_lines: list[str] = []
 
