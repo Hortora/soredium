@@ -25,7 +25,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from queue_io import (ROOT_QUEUE_MARKER, area_root, read_queue,  # noqa: E402,F401
-                      root_queue_area, write_queue)
+                      root_queue_area)
 
 MARKER = ROOT_QUEUE_MARKER
 
@@ -124,15 +124,29 @@ def _queue_text(candidate: Candidate) -> str:
     State is reset: branch cleared, status set to idle, all items deactivated.
     The new area has no branches yet, so inherited state would be misleading.
     """
-    queue = read_queue(candidate.directory, exact=True)
-    queue.state.branch = ""
-    queue.state.status = "idle"
-    for item in queue.items:
+    _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
+    if _slot_dir not in sys.path:
+        sys.path.insert(0, _slot_dir)
+    from plan_manager import parse_plan, rewrite_plan
+
+    plan_file = candidate.directory / ".plan"
+    if not plan_file.exists():
+        plan_file = candidate.directory / ".queue"
+    tree = parse_plan(plan_file)
+
+    tree.state["branch"] = ""
+    tree.state["status"] = "idle"
+    for item in tree.queue:
         item.active = False
+        if item.children:
+            for child in item.children:
+                child.active = False
+
     import tempfile
     with tempfile.TemporaryDirectory() as scratch:
-        write_queue(Path(scratch), queue)
-        return (Path(scratch) / ".plan").read_text()
+        tmp_plan = Path(scratch) / ".plan"
+        rewrite_plan(tmp_plan, tree)
+        return tmp_plan.read_text()
 
 
 def validate_queue(directory: Path | str) -> bool:
