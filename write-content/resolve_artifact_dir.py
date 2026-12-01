@@ -2,10 +2,11 @@
 """
 resolve_artifact_dir.py — Unified artifact directory resolution with slot-escape detection.
 
-Resolves the authoring directory for any artifact type (blog, adr, specs, plans)
-from CLAUDE.md content. When a project path is provided, durable artifacts
-(blog, specs, adr) default to the project's docs/<type>/ directory. Plans
-default to the workspace (they are transient and never land).
+Resolves the authoring directory for any artifact type (blog, adr, briefs,
+research, specs, plans) from CLAUDE.md content. When a project path is provided,
+durable artifacts (blog, briefs, research, specs, adr) default to the project's
+docs/<type>/ directory. Plans default to the workspace (they are transient and
+never land).
 
 When running inside a slot, detects absolute paths that escape the slot boundary
 and falls back to the default.
@@ -26,11 +27,13 @@ from pathlib import Path
 FIELD_NAMES = {
     "adr": "ADR",
     "blog": "Blog",
+    "briefs": "Briefs",
+    "research": "Research",
     "specs": "Specs",
     "plans": "Plans",
 }
 
-_DURABLE_TYPES = {"blog", "specs", "adr"}
+_DURABLE_TYPES = {"blog", "briefs", "research", "specs", "adr"}
 
 
 def _parse_custom_dir(artifact_type: str, claude_text: str) -> str | None:

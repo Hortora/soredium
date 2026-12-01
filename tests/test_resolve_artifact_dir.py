@@ -11,7 +11,7 @@ sys.path.insert(0, str(skill_dir))
 import resolve_artifact_dir
 
 
-ARTIFACT_TYPES = ["blog", "adr", "specs", "plans"]
+ARTIFACT_TYPES = ["blog", "adr", "briefs", "research", "specs", "plans"]
 
 
 class TestDefaultResolution:
@@ -192,7 +192,7 @@ class TestEdgeCases:
 class TestProjectRouting:
     """When a project path is provided, durable artifacts route to project/docs/<type>/."""
 
-    @pytest.mark.parametrize("artifact_type", ["blog", "specs", "adr"])
+    @pytest.mark.parametrize("artifact_type", ["blog", "briefs", "research", "specs", "adr"])
     def test_durable_types_route_to_project(self, tmp_path, artifact_type):
         workspace = tmp_path / "workspace"
         workspace.mkdir()
