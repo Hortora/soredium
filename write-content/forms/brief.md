@@ -1,5 +1,7 @@
 # Form: Brief (Informative Brief)
 
+**Artifact type:** `briefs` — durable, routes to `docs/briefs/` in the project.
+
 Maximum information density, minimum prose. Fully scannable — scanning IS the
 experience. There is no deeper layer to pull the reader into. What you see
 on scan is all there is.
