@@ -65,7 +65,7 @@ class TestQueueMarker:
     def test_round_trips_through_both_queue_modules(self, pair):
         proj, ws = pair
         queue(ws, [("o/r#1", "", False, False), ("o/r#2", "", False, True)], active="o/r#1")
-        text = (ws / ".queue").read_text()
+        text = (ws / ".plan").read_text()
         assert "o/r#2 — title o/r#2 (from main)" in text
         assert "o/r#1 — title o/r#1 (from main)" not in text
 
@@ -74,9 +74,9 @@ class TestQueueMarker:
         assert [i.from_main for i in again_leaves] == [False, True]
         assert again_leaves[1].title == "title o/r#2"
 
-        tree = plan_manager.parse_plan(ws / ".queue")
+        tree = plan_manager.parse_plan(ws / ".plan")
         assert [i.from_main for i in tree.queue] == [False, True]
-        plan_manager.rewrite_plan(ws / ".queue", tree)
+        plan_manager.rewrite_plan(ws / ".plan", tree)
         assert [i.from_main for i in plan_manager.flatten_leaves(read_queue(ws))] == [False, True]
 
     def test_marker_survives_being_done_and_active(self, pair):
@@ -92,21 +92,21 @@ class TestQueueMarker:
         run = lambda *a: subprocess.run([sys.executable, str(PLAN_MANAGER), *a],
                                         capture_output=True, text=True)
 
-        added = run("append", str(ws / ".queue"), "issues=o/r#2:Stands alone", "base=main",
+        added = run("append", str(ws / ".plan"), "issues=o/r#2:Stands alone", "base=main",
                     "skip-duplicate-check=yes")
         assert added.returncode == 0, added.stdout + added.stderr
         assert plan_manager.flatten_leaves(read_queue(ws))[1].from_main is True
 
-        flipped = run("set-base", str(ws / ".queue"), "ref=o/r#2", "base=stack")
+        flipped = run("set-base", str(ws / ".plan"), "ref=o/r#2", "base=stack")
         assert "SET_BASE=o/r#2 base=stack" in flipped.stdout
         assert plan_manager.flatten_leaves(read_queue(ws))[1].from_main is False
 
-        assert run("set-base", str(ws / ".queue"), "ref=o/r#9", "base=main").returncode == 1
+        assert run("set-base", str(ws / ".plan"), "ref=o/r#9", "base=main").returncode == 1
 
     def test_append_keeps_a_comma_inside_a_title(self, pair):
         proj, ws = pair
         queue(ws, [("o/r#1", "", False, False)], active="o/r#1")
-        subprocess.run([sys.executable, str(PLAN_MANAGER), "append", str(ws / ".queue"),
+        subprocess.run([sys.executable, str(PLAN_MANAGER), "append", str(ws / ".plan"),
                         "issues=o/r#2:Sync module, close ceremony, slot sweep,o/r#3:Next one",
                         "skip-duplicate-check=yes"], capture_output=True, text=True, check=True)
         titles = [i.title for i in plan_manager.flatten_leaves(read_queue(ws))]

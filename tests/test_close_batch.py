@@ -796,7 +796,7 @@ class TestWorkEndAtIntervals:
         assert state["test/repo#1"][0] and state["test/repo#2"][0]
         assert state["test/repo#3"] == (False, True, "")
         queue = read_queue(ws)
-        assert queue.state.status == "active" and queue.state.branch == "b3"
+        assert queue.state.get("status", "") == "active" and queue.state.get("branch", "") == "b3"
         assert _git(proj, "branch", "--show-current").stdout.strip() == "b3"
 
     def test_the_active_item_lands_later_with_only_its_own_commit(self, repos):
