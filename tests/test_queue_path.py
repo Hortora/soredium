@@ -1,0 +1,87 @@
+"""Verify queue_path extraction preserves queue_io behavior."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
+
+
+def test_root_queue_marker():
+    from queue_path import ROOT_QUEUE_MARKER
+    assert ROOT_QUEUE_MARKER == ".plan-root"
+
+
+def test_area_root_finds_slot(tmp_path):
+    from queue_path import area_root
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    repo = slot / "myrepo"
+    repo.mkdir()
+    assert area_root(repo) == slot
+
+
+def test_area_root_at_slot_level(tmp_path):
+    from queue_path import area_root
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    assert area_root(slot) == slot
+
+
+def test_area_root_returns_none_when_not_in_slot(tmp_path):
+    from queue_path import area_root
+    assert area_root(tmp_path) is None
+
+
+def test_root_queue_area_with_marker(tmp_path):
+    from queue_path import root_queue_area, ROOT_QUEUE_MARKER
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    (slot / ROOT_QUEUE_MARKER).touch()
+    repo = slot / "myrepo"
+    repo.mkdir()
+    assert root_queue_area(repo) == slot
+
+
+def test_root_queue_area_without_marker(tmp_path):
+    from queue_path import root_queue_area
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    repo = slot / "myrepo"
+    repo.mkdir()
+    assert root_queue_area(repo) is None
+
+
+def test_queue_dir_in_plan_root_slot(tmp_path):
+    from queue_path import queue_dir, ROOT_QUEUE_MARKER
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    (slot / ROOT_QUEUE_MARKER).touch()
+    repo = slot / "myrepo"
+    repo.mkdir()
+    assert queue_dir(repo) == slot
+
+
+def test_queue_dir_fallback_to_workspace(tmp_path):
+    from queue_path import queue_dir
+    assert queue_dir(tmp_path) == tmp_path
+
+
+def test_queue_dir_with_plan_in_workspace(tmp_path):
+    from queue_path import queue_dir
+    (tmp_path / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    assert queue_dir(tmp_path) == tmp_path
+
+
+def test_re_export_from_queue_io():
+    """Backward compat — importing from queue_io still works."""
+    from queue_io import queue_dir, area_root, root_queue_area, ROOT_QUEUE_MARKER
+    assert ROOT_QUEUE_MARKER == ".plan-root"
+    assert callable(queue_dir)
+    assert callable(area_root)
+    assert callable(root_queue_area)
