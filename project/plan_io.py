@@ -1,7 +1,7 @@
-"""Single source of truth for .plan file I/O.
+"""Atomic disk I/O for .plan files.
 
-Owns all CRUD operations: create, read, update, delete.
-Every consumer imports from here — no inline section walking.
+Handles writes (NotesStore-aware), field-level CRUD, covers parsing,
+and lifecycle state updates. All parsing goes through plan_manager.parse_plan().
 """
 from __future__ import annotations
 
@@ -9,88 +9,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
-
-
-@dataclass(frozen=True)
-class QueueItem:
-    repo: str
-    number: int
-    title: str
-    completed: bool
-    active: bool
-
-
-@dataclass(frozen=True)
-class PlanState:
-    fields: dict[str, str]
-    queue_items: list[QueueItem]
-    unparsed_lines: list[str]
-
-
-_ITEM_RE = re.compile(
-    r'^(\s*)- \[([ x])\] '
-    r'(?:([A-Za-z0-9._-]+/[A-Za-z0-9._-]+))?#(\d+)'
-    r'\s*—\s*(.+?)(?:\s*\(epic\))?(?:\s*←\s*active)?$'
-)
-
-_ACTIVE_RE = re.compile(r'←\s*active')
-_EPIC_RE = re.compile(r'\(epic\)')
-
-
-def read_plan(plan_path: Path) -> Optional[PlanState]:
-    if not plan_path.exists():
-        return None
-    content = plan_path.read_text()
-    lines = content.splitlines()
-
-    fields: dict[str, str] = {}
-    queue_items: list[QueueItem] = []
-    unparsed_lines: list[str] = []
-
-    section: Optional[str] = None
-    has_sections = False
-
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("## "):
-            section = stripped
-            has_sections = True
-            continue
-
-        if section == "## State" or (not has_sections and ":" in line and not line.startswith("#") and not line.startswith("-")):
-            if ":" in line and not line.startswith("#") and not line.startswith("-"):
-                k, _, v = line.partition(":")
-                k = k.strip()
-                if k:
-                    fields[k] = v.strip()
-
-        elif section == "## Queue":
-            if not stripped or stripped.startswith("###") or stripped.startswith("("):
-                continue
-            m = _ITEM_RE.match(line)
-            if m:
-                repo = m.group(3) or ""
-                title_raw = m.group(5).strip()
-                title = _EPIC_RE.sub("", title_raw).strip()
-                title = _ACTIVE_RE.sub("", title).strip()
-                queue_items.append(QueueItem(
-                    repo=repo,
-                    number=int(m.group(4)),
-                    title=title,
-                    completed=m.group(2) == "x",
-                    active=bool(_ACTIVE_RE.search(line)),
-                ))
-            elif stripped.startswith("- "):
-                unparsed_lines.append(stripped)
-
-    return PlanState(fields=fields, queue_items=queue_items, unparsed_lines=unparsed_lines)
-
-
-def read_field(plan_path: Path, field_name: str) -> Optional[str]:
-    state = read_plan(plan_path)
-    if state is None:
-        return None
-    return state.fields.get(field_name)
 
 
 def parse_covers(covers_str: str) -> list[int]:
@@ -133,10 +51,6 @@ def parse_covers_qualified(covers_str: str) -> list[CoverRef]:
         if part.isdigit():
             result.append(CoverRef(number=int(part)))
     return result
-
-
-def has_uncompleted_items(plan_state: PlanState) -> bool:
-    return any(not item.completed for item in plan_state.queue_items)
 
 
 VALID_STATES = frozenset({

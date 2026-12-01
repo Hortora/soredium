@@ -585,8 +585,7 @@ class TestAdvanceClearsBranch:
             "- [ ] org/repo#101 — Next issue\n"
         )
         plan_manager.advance(plan)
-        from plan_io import read_field
-        assert read_field(plan, "branch") == ""
+        assert plan_manager.parse_plan(plan).state.get("branch", "") == ""
 
     def test_advance_does_not_clear_branch_on_epic_complete(self, tmp_path):
         """When the queue is exhausted, branch field doesn't matter."""
@@ -597,8 +596,7 @@ class TestAdvanceClearsBranch:
             "- [ ] org/repo#100 — Last issue ← active\n"
         )
         plan_manager.advance(plan)
-        from plan_io import read_field
-        assert read_field(plan, "branch") == "issue-100-old"
+        assert plan_manager.parse_plan(plan).state.get("branch", "") == "issue-100-old"
 
 
 class TestDetectEpic:
