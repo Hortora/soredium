@@ -284,7 +284,7 @@ def read_queue(workspace: Path, exact: bool = False) -> Optional[Queue]:
 
 
 def write_queue(workspace: Path, queue: Queue) -> None:
-    lines: list[str] = []
+    lines: list[str] = ["# Work Plan", "", "## Queue"]
     for i, item in enumerate(queue.items):
         check = "x" if item.completed else " "
         marker = "        ← active" if item.active else ""
