@@ -400,9 +400,11 @@ When working on this repository, use these commands:
 python3 scripts/claude-skill sync-local --all -y
 # Or use the slash command: /sync-local
 
-# Run all tests (~4500 tests; the slot and close suites use real git repos
-# and take 10-15 minutes on their own -- run them in the background)
-python3 -m pytest tests/ -v
+# Run tests through the canonical runner (uses -n auto for parallel execution)
+python3 scripts/run_tests.py              # fast tests only (~30s)
+python3 scripts/run_tests.py --all        # fast then integration
+python3 scripts/run_tests.py --integration  # integration only (real git repos, ~10 min)
+python3 scripts/run_tests.py --file tests/test_close.py  # one file
 
 # Run commit-tier validators
 python3 scripts/validate_all.py --tier commit
@@ -660,6 +662,7 @@ Before changing anything in start, wrap, end, landing, publishing, queues, slots
 | [the-script-that-acts-records-it.md](docs/protocols/the-script-that-acts-records-it.md) | Lifecycle actions are recorded through `worktrace` by the script that performs them |
 | [issue-references-are-always-qualified.md](docs/protocols/issue-references-are-always-qualified.md) | Issue references are `owner/repo#N` everywhere |
 | [a-test-must-fail-with-the-rule-removed.md](docs/protocols/a-test-must-fail-with-the-rule-removed.md) | Break the rule on purpose and see the test fail |
+| [plan-fixtures-write-text-directly.md](docs/protocols/plan-fixtures-write-text-directly.md) | Test fixtures write .plan content as text, never through Queue types |
 
 ---
 
