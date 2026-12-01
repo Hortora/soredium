@@ -54,7 +54,7 @@ _soredium_root = str(Path(__file__).resolve().parent.parent)
 if _soredium_root not in sys.path:
     sys.path.insert(0, _soredium_root)
 from plan_io import parse_covers, write_field, write_plan
-from queue_io import read_queue, write_queue
+from queue_io import read_queue
 
 
 REQUIRED = {"branch", "project-sha"}
@@ -92,13 +92,17 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
         if plan_content:
             write_plan(queue_path, plan_content)
         else:
-            from queue_io import Queue, QueueItem, QueueState
+            from plan_manager import build_plan_content as _build, QueueItem as _QI, IssueRef as _IR
             first = covers or (f"{issue_repo}#{issue}" if issue and issue_repo else "")
-            write_queue(workspace, Queue(
-                items=([QueueItem(ref=first.split(",")[0].strip().lower(), title=f"Issue #{issue}",
-                                  completed=False, active=True)] if first else []),
-                state=QueueState(branch=branch, issue_repo=issue_repo, status="active",
-                                 covers=covers or first)))
+            if first and issue:
+                items = [_QI(ref=_IR(repo=issue_repo, number=int(issue)),
+                             title=f"Issue #{issue}", active=True)]
+            else:
+                items = []
+            state = {"branch": branch, "issue-repo": issue_repo,
+                     "status": "active", "covers": covers or first,
+                     "state": "scaffolded"}
+            write_plan(qdir / ".plan", _build(branch, items, None, state=state))
         if not journal_path.exists():
             journal_path.write_text(f"# Design Journal — {branch}\n")
         return ScaffoldResult(plan_path=str(queue_path), journal_path=str(journal_path),
@@ -107,12 +111,11 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
     if not force and queue_path.exists():
         queue = read_queue(workspace)
         if queue:
+            plan_file = qdir / ".plan" if (qdir / ".plan").exists() else queue_path
             if queue.state.branch != branch:
-                queue.state.branch = branch
-                write_queue(workspace, queue)
+                write_field(plan_file, "branch", branch)
             if covers and queue.state.covers and covers != queue.state.covers:
-                queue.state.covers = covers
-                write_queue(workspace, queue)
+                write_field(plan_file, "covers", covers)
             return ScaffoldResult(
                 plan_path=str(queue_path),
                 journal_path=str(journal_path) if journal_path.exists() else "",
