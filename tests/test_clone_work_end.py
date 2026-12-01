@@ -241,7 +241,7 @@ class TestCloneWorkspaceIsSettled:
     def test_root_queue_at_the_clone_root(self, clone_world):
         clone_target = clone_world[3]
         self._closed(clone_world)
-        assert (clone_target / ".queue").exists()
+        assert (clone_target / ".plan").exists()
 
     def test_canonical_project_is_offered_for_publishing(self, clone_world, tmp_path):
         """Publishing offer comes from the project canonical, not workspace."""
@@ -293,7 +293,7 @@ class TestCloneWorkspaceIsSettled:
         from queue_io import queue_dir
         qd = queue_dir(ws_clone)
         if qd == ws_clone:
-            _git(ws_clone, "add", ".queue")
+            _git(ws_clone, "add", ".plan")
             _git(ws_clone, "commit", "-m", "chore: queue second item")
 
         result = close(ws_clone)

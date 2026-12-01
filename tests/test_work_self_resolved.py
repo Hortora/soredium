@@ -130,7 +130,7 @@ def plain(tmp_path):
     setup_working_branch(
         [(project, "code.txt"), (workspace, "notes.md")],
         queue_target=workspace)
-    g(workspace, "add", ".queue")
+    g(workspace, "add", ".plan")
     g(workspace, "commit", "-q", "-m", "chore: queue Refs O/r#1")
     squash_marker.mark(workspace, BRANCH)
     return dict(project=project, workspace=workspace,
@@ -269,7 +269,7 @@ class TestPermanentClone:
         assert Path(found["PROJECT"]).resolve() == clone["project_clone"].resolve()
         assert found["CURRENT_BRANCH"] == BRANCH
         assert found["COVERS"] == "O/R#1"
-        assert found.get("PLAN_PATH", "").endswith(".queue")
+        assert found.get("PLAN_PATH", "").endswith(".plan")
 
     def test_end_lands_through_canonical(self, clone):
         ws = clone["ws_clone"]

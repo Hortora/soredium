@@ -107,9 +107,9 @@ def clone_world(tmp_path):
         items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=True)],
         state=QueueState(branch=branch, issue_repo="test/repo", status="active"),
     ))
-    qfile = qdir / ".queue"
+    qfile = qdir / ".plan"
     if qfile.exists() and (qdir / ".git").exists():
-        r = subprocess.run(["git", "-C", str(qdir), "add", ".queue"],
+        r = subprocess.run(["git", "-C", str(qdir), "add", ".plan"],
                            capture_output=True, check=False)
         if r.returncode == 0:
             r2 = subprocess.run(["git", "-C", str(qdir), "diff", "--cached", "--quiet"],

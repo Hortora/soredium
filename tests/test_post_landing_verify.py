@@ -177,8 +177,8 @@ class TestEndToEndVerification:
         proj_link = canonical_w / "proj"
         proj_link.symlink_to(os.path.relpath(canonical_p, canonical_w))
         write_queue(canonical_w, Queue(
-            items=[QueueItem(ref="R#1", title="Task", completed=False, active=True)],
-            state=QueueState(branch="", issue_repo="R", status="active"),
+            items=[QueueItem(ref="o/r#1", title="Task", completed=False, active=True)],
+            state=QueueState(branch="", issue_repo="o/r", status="active"),
         ))
         _git(canonical_w, "add", ".")
         _git(canonical_w, "commit", "-m", "workspace init with queue")
@@ -223,12 +223,12 @@ class TestEndToEndVerification:
         from queue_io import queue_dir
         qdir = queue_dir(ws_clone)
         write_queue(ws_clone, Queue(
-            items=[QueueItem(ref="R#1", title="Task", completed=False, active=True)],
-            state=QueueState(branch=branch, issue_repo="R", status="active"),
+            items=[QueueItem(ref="o/r#1", title="Task", completed=False, active=True)],
+            state=QueueState(branch=branch, issue_repo="o/r", status="active"),
         ))
-        qfile = qdir / ".queue"
+        qfile = qdir / ".plan"
         if qfile.exists() and (qdir / ".git").exists():
-            r = subprocess.run(["git", "-C", str(qdir), "add", ".queue"],
+            r = subprocess.run(["git", "-C", str(qdir), "add", ".plan"],
                                capture_output=True, check=False)
             if r.returncode == 0:
                 r2 = subprocess.run(["git", "-C", str(qdir), "diff", "--cached", "--quiet"],
