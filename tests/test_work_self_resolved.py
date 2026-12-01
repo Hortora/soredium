@@ -26,6 +26,7 @@ import branch_base  # noqa: E402
 import squash_marker  # noqa: E402
 from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
+import plan_manager  # noqa: E402
 
 WORK = str(ROOT / "project" / "work.py")
 CTX = str(ROOT / "project" / "ctx.py")
@@ -152,7 +153,7 @@ class TestPlainWorkspace:
         assert result["ACTION"] == "handoff", result["_raw"]
         result = answer_self(ws, "wrap", "handoff")
         assert result["ACTION"] == "complete", result["_raw"]
-        first = next(i for i in read_queue(ws).items if i.ref == "o/r#1")
+        first = next(i for i in plan_manager.flatten_leaves(read_queue(ws)) if str(i.ref) == "o/r#1")
         assert first.done_branch == BRANCH and not first.completed
 
     def test_end_lands_and_publishes(self, plain):
@@ -165,7 +166,7 @@ class TestPlainWorkspace:
         assert g(plain["project"], "show", "main:code.txt") == "x"
         assert g(plain["project_remote"], "rev-parse", "refs/heads/main") == \
             g(plain["project"], "rev-parse", "main")
-        first = next(i for i in read_queue(ws).items if i.ref == "o/r#1")
+        first = next(i for i in plan_manager.flatten_leaves(read_queue(ws)) if str(i.ref) == "o/r#1")
         assert first.completed
         assert "o/r#1" in result["STEP_LAND"]
 
@@ -355,7 +356,7 @@ class TestNumberedSlot:
         assert result["ACTION"] == "complete", result["_raw"]
         for name in ("agency",):
             assert g(slot["canonical"][name], "show", f"main:{name}-work.txt") == "x"
-        assert read_queue(slot["slot"], exact=True).items[0].completed
+        assert plan_manager.flatten_leaves(read_queue(slot["slot"], exact=True))[0].completed
 
     def test_retry_after_failed_landing_resumes(self, slot):
         ws = slot["clones"]["wsp"]

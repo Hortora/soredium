@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "work-slot"))
 import branch_base  # noqa: E402
 from queue_io import read_queue, Queue, QueueItem, QueueState  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
+import plan_manager  # noqa: E402
 
 BRANCH_CREATE = ROOT / "work-start" / "branch_create.py"
 PLAN_MANAGER = ROOT / "work-slot" / "plan_manager.py"
@@ -69,21 +70,21 @@ class TestQueueMarker:
         assert "o/r#1 — title o/r#1 (from main)" not in text
 
         again = read_queue(ws)
-        assert [i.from_main for i in again.items] == [False, True]
-        assert again.items[1].title == "title o/r#2"
+        again_leaves = plan_manager.flatten_leaves(again)
+        assert [i.from_main for i in again_leaves] == [False, True]
+        assert again_leaves[1].title == "title o/r#2"
 
-        import plan_manager
         tree = plan_manager.parse_plan(ws / ".queue")
         assert [i.from_main for i in tree.queue] == [False, True]
         plan_manager.rewrite_plan(ws / ".queue", tree)
-        assert [i.from_main for i in read_queue(ws).items] == [False, True]
+        assert [i.from_main for i in plan_manager.flatten_leaves(read_queue(ws))] == [False, True]
 
     def test_marker_survives_being_done_and_active(self, pair):
         proj, ws = pair
         queue(ws, [("o/r#1", "b1", False, True), ("o/r#2", "", False, True)], active="o/r#2")
-        again = read_queue(ws)
-        assert (again.items[0].from_main, again.items[0].done_branch) == (True, "b1")
-        assert (again.items[1].from_main, again.items[1].active) == (True, True)
+        again_leaves = plan_manager.flatten_leaves(read_queue(ws))
+        assert (again_leaves[0].from_main, again_leaves[0].done_branch) == (True, "b1")
+        assert (again_leaves[1].from_main, again_leaves[1].active) == (True, True)
 
     def test_append_with_base_main_and_set_base(self, pair):
         proj, ws = pair
@@ -94,11 +95,11 @@ class TestQueueMarker:
         added = run("append", str(ws / ".queue"), "issues=o/r#2:Stands alone", "base=main",
                     "skip-duplicate-check=yes")
         assert added.returncode == 0, added.stdout + added.stderr
-        assert read_queue(ws).items[1].from_main is True
+        assert plan_manager.flatten_leaves(read_queue(ws))[1].from_main is True
 
         flipped = run("set-base", str(ws / ".queue"), "ref=o/r#2", "base=stack")
         assert "SET_BASE=o/r#2 base=stack" in flipped.stdout
-        assert read_queue(ws).items[1].from_main is False
+        assert plan_manager.flatten_leaves(read_queue(ws))[1].from_main is False
 
         assert run("set-base", str(ws / ".queue"), "ref=o/r#9", "base=main").returncode == 1
 
@@ -108,7 +109,7 @@ class TestQueueMarker:
         subprocess.run([sys.executable, str(PLAN_MANAGER), "append", str(ws / ".queue"),
                         "issues=o/r#2:Sync module, close ceremony, slot sweep,o/r#3:Next one",
                         "skip-duplicate-check=yes"], capture_output=True, text=True, check=True)
-        titles = [i.title for i in read_queue(ws).items]
+        titles = [i.title for i in plan_manager.flatten_leaves(read_queue(ws))]
         assert titles == ["title o/r#1", "Sync module, close ceremony, slot sweep", "Next one"]
 
 
@@ -319,8 +320,8 @@ class TestCreateBranches:
         assert branch_base.parent_of(proj, "issue-2") == ""
         assert g(ws, "rev-parse", "issue-2") == tip_ws
         assert branch_base.parent_of(ws, "issue-2") == "issue-1"
-        after = read_queue(ws)
-        assert (after.items[0].done_branch, after.items[1].active) == ("issue-1", True)
+        after_leaves = plan_manager.flatten_leaves(read_queue(ws))
+        assert (after_leaves[0].done_branch, after_leaves[1].active) == ("issue-1", True)
 
     def test_first_item_records_main_as_its_base(self, pair):
         proj, ws = pair

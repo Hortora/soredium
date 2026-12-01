@@ -50,7 +50,7 @@ def _add_commits(repo: Path, branch: str, n: int = 2, reviewed: bool = True) -> 
         squash_marker.mark(repo, branch)
 
 
-def _make_queue(ws: Path, branch: str, issue_repo: str = "R",
+def _make_queue(ws: Path, branch: str, issue_repo: str = "test/repo",
                 items: list[tuple[str, str]] | None = None) -> None:
     if items is None:
         items = [(f"{issue_repo}#1", "Task")]
@@ -134,7 +134,7 @@ class TestSingleRepo:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 2)
         _make_queue(repo, "issue-1-feat",
-                    items=[("R#1", "First"), ("R#2", "Second")])
+                    items=[("test/repo#1", "First"), ("test/repo#2", "Second")])
 
         with patch("close.discover_repo_topology") as m:
             m.return_value = [(repo, "main", "direct", None, "origin", "")]
@@ -142,7 +142,7 @@ class TestSingleRepo:
 
         assert result.success
         assert result.next_item is not None
-        assert result.next_item.ref == "R#2"
+        assert str(result.next_item.ref) == "test/repo#2"
 
 
 # --- Topology 2: two-repo (project + workspace, symlinked) ---
@@ -211,8 +211,8 @@ class TestQueueEdgeCases:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 2)
         write_queue(repo, Queue(
-            items=[QueueItem(ref="R#1", title="Task", completed=False, active=True)],
-            state=QueueState(branch="", issue_repo="R", status="active"),
+            items=[QueueItem(ref="test/repo#1", title="Task", completed=False, active=True)],
+            state=QueueState(branch="", issue_repo="test/repo", status="active"),
         ))
 
         targets = resolve(repo)
@@ -261,7 +261,7 @@ class TestQueueEdgeCases:
         repo = _init_repo(tmp_path / "repo")
         _add_commits(repo, "issue-1-feat", 2)
         _make_queue(repo, "issue-1-feat",
-                    items=[("R#1", "Done"), ("R#2", "Next"), ("R#3", "Later")])
+                    items=[("test/repo#1", "Done"), ("test/repo#2", "Next"), ("test/repo#3", "Later")])
 
         with patch("close.discover_repo_topology") as m, \
              patch("close._detect_slot_root", return_value=None):
@@ -269,10 +269,12 @@ class TestQueueEdgeCases:
             result = close(repo)
 
         assert result.success
-        assert result.next_item.ref == "R#2"
-        queue = read_queue(repo)
-        assert queue.items[0].completed
-        assert queue.items[1].active
+        assert str(result.next_item.ref) == "test/repo#2"
+        import plan_manager
+        tree = read_queue(repo)
+        leaves = plan_manager.flatten_leaves(tree)
+        assert leaves[0].completed
+        assert leaves[1].active
 
 
 # --- Topology 4: slot with repos ---
@@ -362,7 +364,7 @@ class TestSlotSingleRepo:
 
         q = read_queue(slot_dir)
         assert q is not None
-        assert q.state.branch == "issue-1-feat"
+        assert q.state.get("branch", "") == "issue-1-feat"
 
 
 class TestSlotCarriesEverything:
@@ -460,7 +462,7 @@ class TestPostCeremonyState:
         _add_commits(proj, "issue-1-feat", 4)
         _add_commits(ws, "issue-1-feat", 1)
         _make_queue(ws, "issue-1-feat",
-                    items=[("R#1", "Active"), ("R#2", "Pending")])
+                    items=[("test/repo#1", "Active"), ("test/repo#2", "Pending")])
 
         proj_pre = _main_head(proj)
 
@@ -505,7 +507,7 @@ class TestPostCeremonyState:
 
         # 8. Queue advanced
         assert result.next_item is not None
-        assert result.next_item.ref == "R#2"
+        assert str(result.next_item.ref) == "test/repo#2"
 
         # 9. No .close-state left behind
         assert not (ws / ".close-state").exists()
@@ -1040,7 +1042,7 @@ class TestSlotMarkedLanded:
         slot_dir, [repo] = _setup_slot(tmp_path, ["engine"], "issue-1-feat")
         _add_commits(repo, "issue-1-feat", 2)
         _make_queue(slot_dir, "issue-1-feat",
-                    items=[("R#1", "First"), ("R#2", "Second")])
+                    items=[("test/repo#1", "First"), ("test/repo#2", "Second")])
 
         result = close(slot_dir)
 

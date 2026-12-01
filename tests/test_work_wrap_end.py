@@ -16,6 +16,7 @@ import squash_marker  # noqa: E402
 import work  # noqa: E402
 from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
+import plan_manager  # noqa: E402
 
 WORK = str(ROOT / "project" / "work.py")
 BRANCH = "issue-1-x"
@@ -137,8 +138,8 @@ class TestWrap:
         result = answer(world, "wrap", "handoff")
 
         assert result["ACTION"] == "complete", result["_raw"]
-        queue = read_queue(world["workspace"])
-        first = next(i for i in queue.items if i.ref == "o/r#1")
+        tree = read_queue(world["workspace"])
+        first = next(i for i in plan_manager.flatten_leaves(tree) if str(i.ref) == "o/r#1")
         assert first.done_branch == BRANCH and not first.completed
         assert g(world["project"], "rev-parse", "main") == before
         assert g(world["project_remote"], "rev-parse", "refs/heads/main") == before
@@ -154,7 +155,7 @@ class TestWrap:
         result = answer(world, "wrap", "handoff")
 
         assert result["ACTION"] == "complete"
-        first = next(i for i in read_queue(world["workspace"]).items if i.ref == "o/r#1")
+        first = next(i for i in plan_manager.flatten_leaves(read_queue(world["workspace"])) if str(i.ref) == "o/r#1")
         assert first.active and not first.done_branch
         assert result["ITEM_FINISHED"] == "no"
         assert "continues the current item" in result["THEN"]
@@ -187,7 +188,7 @@ class TestEnd:
             g(project, "rev-parse", "main")
         assert g(world["workspace_remote"], "rev-parse", "refs/heads/main") == \
             g(world["workspace"], "rev-parse", "main")
-        first = next(i for i in read_queue(world["workspace"]).items if i.ref == "o/r#1")
+        first = next(i for i in plan_manager.flatten_leaves(read_queue(world["workspace"])) if str(i.ref) == "o/r#1")
         assert first.completed
         assert "o/r#1" in result["STEP_LAND"]
         assert result["STEP_PUBLISH"].startswith("PUBLISHED_COUNT=")
@@ -201,7 +202,7 @@ class TestEnd:
 
         assert g(world["project"], "rev-parse", "main") == before
         assert g(world["project"], "symbolic-ref", "--short", "HEAD") == BRANCH
-        first = next(i for i in read_queue(world["workspace"]).items if i.ref == "o/r#1")
+        first = next(i for i in plan_manager.flatten_leaves(read_queue(world["workspace"])) if str(i.ref) == "o/r#1")
         assert first.active and not first.completed
 
     def test_a_failed_squash_review_stops_before_anything_is_published(self, world):
@@ -340,7 +341,7 @@ class TestNoLostWork:
         assert result["ACTION"] == "decision", result["_raw"]
         assert result["DECISION"] in ("active_branch_not_checked_out", "alignment_queue_mismatch")
         assert g(world["project"], "rev-parse", "HEAD") == before
-        assert next(i for i in read_queue(ws).items if i.ref == "o/r#1").active
+        assert next(i for i in plan_manager.flatten_leaves(read_queue(ws)) if str(i.ref) == "o/r#1").active
 
     def test_finished_on_the_base_branch_never_closes_the_item_outright(self, tmp_path):
         """An item with no working branch cannot be marked done by the sequence."""
@@ -357,7 +358,7 @@ class TestNoLostWork:
         result = answer(world, "wrap", "item_finished", "finished=yes")
 
         assert result["ACTION"] == "handoff", result["_raw"]
-        first = read_queue(workspace).items[0]
+        first = plan_manager.flatten_leaves(read_queue(workspace))[0]
         assert first.active and not first.completed and not first.done_branch
 
     def test_an_interrupted_run_says_it_is_resuming(self, world):
@@ -520,7 +521,7 @@ class TestEndInANumberedSlot:
                 g(canonical, "rev-parse", "main")
             assert g(slot["clones"][name], "symbolic-ref", "--short", "HEAD") == "main"
             assert g(canonical, "rev-list", "--merges", "--count", "main") == "0"
-        assert read_queue(slot["slot"]).items[0].completed
+        assert plan_manager.flatten_leaves(read_queue(slot["slot"]))[0].completed
 
     def test_a_canonical_repo_outside_the_slot_is_never_published(self, slot):
         before = g(slot["remotes"]["unrelated"], "rev-parse", "refs/heads/main")
@@ -535,7 +536,7 @@ class TestEndInANumberedSlot:
         assert {n: g(slot["canonical"][n], "rev-parse", "main")
                 for n in ("agency", "connectors")} == before
         assert g(slot["clones"]["agency"], "symbolic-ref", "--short", "HEAD") == BRANCH
-        assert read_queue(slot["slot"]).items[0].active
+        assert plan_manager.flatten_leaves(read_queue(slot["slot"]))[0].active
         assert not (slot["slot"] / ".landed").exists()
 
     def test_the_queue_stays_at_the_slot_root(self, slot):
@@ -592,7 +593,7 @@ class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
 
     def test_the_queue_stays_at_the_slot_root(self, slot):
         self._drive(slot)
-        assert read_queue(slot["slot"], exact=True).items[0].ref == "o/r#1"
+        assert str(plan_manager.flatten_leaves(read_queue(slot["slot"], exact=True))[0].ref) == "o/r#1"
 
     def test_the_inherited_queue_is_never_read_or_changed(self, slot):
         _, result = self._drive(slot)
@@ -602,7 +603,7 @@ class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
         assert g(wsp, "show", "HEAD:.queue") + "\n" == self.INHERITED
         assert (wsp / ".queue").read_text() == self.INHERITED
         assert g(wsp, "status", "--porcelain", "--", ".queue") == ""
-        assert read_queue(slot["slot"], exact=True).items[0].completed
+        assert plan_manager.flatten_leaves(read_queue(slot["slot"], exact=True))[0].completed
 
     def test_the_scope_and_item_come_from_the_root_queue(self, slot):
         first = self._run(slot)

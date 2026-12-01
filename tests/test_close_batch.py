@@ -20,6 +20,7 @@ from queue_io import read_queue, Queue, QueueItem, QueueState  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
 from close import close, render  # noqa: E402
 import squash_marker  # noqa: E402
+import plan_manager  # noqa: E402
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -62,7 +63,7 @@ def _queue(ws: Path, items: list[tuple[str, str]], active: str = "", branch: str
         items=[QueueItem(ref=ref, title=f"title {ref}", completed=False,
                          active=(ref == active), done_branch=done)
                for ref, done in items],
-        state=QueueState(branch=branch, issue_repo="R", status="active"),
+        state=QueueState(branch=branch, issue_repo="test/repo", status="active"),
     ))
 
 
@@ -89,7 +90,8 @@ def _merge_commits(repo: Path, since: str) -> int:
 
 
 def _state(ws: Path) -> dict[str, tuple[bool, bool, str]]:
-    return {i.ref: (i.completed, i.active, i.done_branch) for i in read_queue(ws).items}
+    tree = read_queue(ws)
+    return {str(i.ref): (i.completed, i.active, i.done_branch) for i in plan_manager.flatten_leaves(tree)}
 
 
 def _tip_message(repo: Path, branch: str) -> str:
@@ -105,7 +107,7 @@ class TestBatchLandsInQueueOrder:
         _branch(proj, "b2", {"two.txt": "2"})
         _branch(proj, "b3", {"three.txt": "3"})
         _git(proj, "checkout", "b3")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2"), ("R#3", "")], active="R#3", branch="b3")
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2"), ("test/repo#3", "")], active="test/repo#3", branch="b3")
 
         result = _close(proj, ws)
 
@@ -114,20 +116,20 @@ class TestBatchLandsInQueueOrder:
                                         "feat: b2 adds two.txt Refs #1",
                                         "feat: b3 adds three.txt Refs #1"]
         assert _merge_commits(proj, pre) == 0
-        assert result.closed_items == ["R#1", "R#2", "R#3"]
+        assert result.closed_items == ["test/repo#1", "test/repo#2", "test/repo#3"]
         assert all(completed for completed, _, _ in _state(ws).values())
-        assert read_queue(ws).state.status == "drained"
+        assert read_queue(ws).state.get("status", "") == "drained"
         assert _git(proj, "branch", "--show-current").stdout.strip() == "main"
 
     def test_every_branch_is_stamped_with_its_own_issue(self, repos):
         proj, ws = repos
         _branch(proj, "b1", {"one.txt": "1"})
         _branch(proj, "b2", {"two.txt": "2"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         assert _close(proj, ws).success
 
-        for branch, issue in (("b1", "R#1"), ("b2", "R#2")):
+        for branch, issue in (("b1", "test/repo#1"), ("b2", "test/repo#2")):
             message = _tip_message(proj, branch)
             assert message.startswith("chore: branch closed"), message
             assert f"Refs {issue}" in message
@@ -135,35 +137,35 @@ class TestBatchLandsInQueueOrder:
     def test_only_done_items_and_nothing_active_drains_the_queue(self, repos):
         proj, ws = repos
         _branch(proj, "b1", {"one.txt": "1"})
-        _queue(ws, [("R#1", "b1")])
+        _queue(ws, [("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
         assert result.next_item is None
-        assert read_queue(ws).state.status == "drained"
+        assert read_queue(ws).state.get("status", "") == "drained"
 
     def test_an_active_item_that_was_never_started_stays_active(self, repos):
         proj, ws = repos
         pre = _main(proj)
         _branch(proj, "b1", {"one.txt": "1"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "")], active="R#2", branch="")
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "")], active="test/repo#2", branch="")
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
-        assert result.closed_items == ["R#1"]
+        assert result.closed_items == ["test/repo#1"]
         assert len(_subjects(proj, pre)) == 1
-        assert _state(ws)["R#2"] == (False, True, "")
-        assert result.next_item is not None and result.next_item.ref == "R#2"
-        assert read_queue(ws).state.status == "active"
+        assert _state(ws)["test/repo#2"] == (False, True, "")
+        assert result.next_item is not None and str(result.next_item.ref) == "test/repo#2"
+        assert read_queue(ws).state.get("status", "") == "active"
 
     def test_a_branch_stacked_on_an_earlier_done_branch_lands_without_duplicates(self, repos):
         proj, ws = repos
         pre = _main(proj)
         _branch(proj, "b1", {"one.txt": "1"})
         _branch(proj, "b2", {"two.txt": "2"}, start="b1")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -182,7 +184,7 @@ class TestBatchLandsInQueueOrder:
         _git(proj, "add", ".")
         _git(proj, "commit", "-m", "feat: landed by someone else Refs #9")
         pre = _main(proj)
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -200,7 +202,7 @@ class TestBatchLandsInQueueOrder:
         _git(proj, "add", ".")
         _git(proj, "commit", "-m", "feat: landed by someone else Refs #9")
         pre = _main(proj)
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -215,14 +217,14 @@ class TestNothingLandsWhenTheBatchIsNotReady:
         proj, ws = repos
         pre = _main(proj)
         _branch(proj, "b1", {"one.txt": "1"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "gone")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "gone")])
 
         result = _close(proj, ws)
 
         assert not result.success
-        assert any("R#2" in e and "gone" in e for e in result.errors), result.errors
+        assert any("test/repo#2" in e and "gone" in e for e in result.errors), result.errors
         assert _main(proj) == pre
-        assert _state(ws)["R#1"] == (False, False, "b1")
+        assert _state(ws)["test/repo#1"] == (False, False, "b1")
 
 
 class TestFailurePartWay:
@@ -232,7 +234,7 @@ class TestFailurePartWay:
         _branch(proj, "b1", {"same.txt": "from b1"})
         _branch(proj, "b2", {"same.txt": "from b2"})
         _branch(proj, "b3", {"three.txt": "3"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2"), ("R#3", "b3")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2"), ("test/repo#3", "b3")])
         return proj, ws
 
     def test_items_before_the_failure_are_closed_and_the_rest_stay_done(self, repos):
@@ -244,9 +246,9 @@ class TestFailurePartWay:
 
         assert _subjects(proj, pre) == ["feat: b1 adds same.txt Refs #1"]
         state = _state(ws)
-        assert state["R#1"][0] is True
-        assert state["R#2"] == (False, False, "b2")
-        assert state["R#3"] == (False, False, "b3")
+        assert state["test/repo#1"][0] is True
+        assert state["test/repo#2"] == (False, False, "b2")
+        assert state["test/repo#3"] == (False, False, "b3")
 
     def test_repos_are_left_on_the_base_branch_with_no_rebase_in_progress(self, repos):
         proj, ws = self._conflicting(repos)
@@ -264,23 +266,23 @@ class TestFailurePartWay:
         with pytest.raises(RuntimeError):
             _close(proj, ws)
 
-        committed = _git(ws, "show", "HEAD:.queue").stdout
-        assert "- [x] R#1" in committed
+        committed = _git(ws, "show", "HEAD:.plan").stdout
+        assert "- [x] test/repo#1" in committed
         assert "done on b2" in committed
 
     def test_a_rerun_closes_an_item_whose_branch_was_already_stamped(self, repos):
         proj, ws = repos
         _branch(proj, "b1", {"one.txt": "1"})
-        _queue(ws, [("R#1", "b1")])
+        _queue(ws, [("test/repo#1", "b1")])
         assert _close(proj, ws).success
-        _queue(ws, [("R#1", "b1")])          # the queue write was lost; the stamp was not
+        _queue(ws, [("test/repo#1", "b1")])          # the queue write was lost; the stamp was not
         pre = _main(proj)
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
         assert _main(proj) == pre
-        assert _state(ws)["R#1"][0] is True
+        assert _state(ws)["test/repo#1"][0] is True
 
 
 class TestRendering:
@@ -289,13 +291,13 @@ class TestRendering:
         proj, ws = repos
         _branch(proj, "b1", {"one.txt": "1"})
         _branch(proj, "b2", {"two.txt": "2"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         lines = render(_close(proj, ws))
 
-        assert "CLOSED_ITEM=R#1 branch=b1" in lines
-        assert "CLOSED_ITEM=R#2 branch=b2" in lines
-        assert lines.index("CLOSED_ITEM=R#1 branch=b1") < lines.index("CLOSED_ITEM=R#2 branch=b2")
+        assert "CLOSED_ITEM=test/repo#1 branch=b1" in lines
+        assert "CLOSED_ITEM=test/repo#2 branch=b2" in lines
+        assert lines.index("CLOSED_ITEM=test/repo#1 branch=b1") < lines.index("CLOSED_ITEM=test/repo#2 branch=b2")
 
 
 # --- #526: a real remote, with local main ahead of it ---
@@ -318,7 +320,7 @@ class TestLocalBaseAheadOfRemote:
         pre = _main(proj)
         _branch(proj, "b1", {"one.txt": "1"})
         _branch(proj, "b2", {"two.txt": "2"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -335,7 +337,7 @@ class TestLocalBaseAheadOfRemote:
         _git(proj, "add", ".")
         _git(proj, "commit", "-m", "feat: landed locally, not pushed Refs #9")
         pre = _main(proj)
-        _queue(ws, [("R#1", "b1")])
+        _queue(ws, [("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
@@ -353,7 +355,7 @@ class TestLocalBaseAheadOfRemote:
         _git(other, "add", ".")
         _git(other, "commit", "-m", "feat: pushed by someone else Refs #9")
         _git(other, "push", "-q", "origin", "main")
-        _queue(ws, [("R#1", "b1")])
+        _queue(ws, [("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
@@ -377,7 +379,7 @@ class TestLocalBaseAheadOfRemote:
         _git(proj, "add", ".")
         _git(proj, "commit", "-m", "feat: landed locally, not pushed Refs #9")
         pre = _main(proj)
-        _queue(ws, [("R#1", "b1")])
+        _queue(ws, [("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
@@ -416,7 +418,7 @@ class TestLandsOnDiskOnly:
         proj, ws, remote = published
         before = self._remote_main(remote)
         _branch(proj, "issue-1-a", {"a.txt": "a", "b.txt": "b"})
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
 
         result = _close(proj, ws)
 
@@ -431,7 +433,7 @@ class TestLandsOnDiskOnly:
         import canonical_sync
         proj, ws, remote = published
         _branch(proj, "issue-1-a", {"a.txt": "a"})
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
         _close(proj, ws)
 
         assert canonical_sync.main(["publish", str(proj)]) == 0
@@ -441,7 +443,7 @@ class TestLandsOnDiskOnly:
     def test_no_offer_when_the_repo_has_no_remote(self, repos):
         proj, ws = repos
         _branch(proj, "issue-1-a", {"a.txt": "a"})
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
 
         result = _close(proj, ws)
 
@@ -457,7 +459,7 @@ class TestLandsOnDiskOnly:
         _git(proj, "add", "-A", "-f")
         _git(proj, "commit", "-m", "feat: a with a leaked lifecycle file Refs #1")
         _git(proj, "checkout", "main")
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
 
         result = _close(proj, ws)
 
@@ -471,7 +473,7 @@ class TestLandsOnDiskOnly:
         proj, ws, remote = published
         _git(proj, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
         _branch(proj, "issue-1-a", {"a.txt": "a"})
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
 
         result = _close(proj, ws)
 
@@ -486,7 +488,7 @@ class TestLandsOnDiskOnly:
         _git(proj, "add", ".")
         _git(proj, "commit", "-m", "feat: main changes a Refs #1")
         _git(proj, "checkout", "-b", "other-work")
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
         squash_marker.mark(proj, "issue-1-a")
 
         try:
@@ -510,7 +512,7 @@ class TestLandsOnDiskOnly:
         _git(clone, "remote", "remove", "origin")
         _branch(clone, "issue-1-a", {"a.txt": "a", ".close-state": "x"})
         tip = _git(clone, "rev-parse", "issue-1-a").stdout.strip()
-        _queue(ws, [("R#1", "")], active="R#1", branch="issue-1-a")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="issue-1-a")
 
         with patch("close.discover_repo_topology") as m, \
              patch("close._detect_slot_root", return_value=None):
@@ -558,7 +560,7 @@ class TestStackedBranches:
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "b1", {"two.txt": "2"})
         _stack(proj, "b3", "b2", {"three.txt": "3"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2"), ("R#3", "b3")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2"), ("test/repo#3", "b3")])
 
         result = _close(proj, ws)
 
@@ -567,7 +569,7 @@ class TestStackedBranches:
                                         "feat: b2 adds two.txt Refs #1",
                                         "feat: b3 adds three.txt Refs #1"]
         assert _merge_commits(proj, pre) == 0
-        assert result.closed_items == ["R#1", "R#2", "R#3"]
+        assert result.closed_items == ["test/repo#1", "test/repo#2", "test/repo#3"]
 
     def test_order_comes_from_the_records_when_the_queue_is_in_another_order(self, repos):
         proj, ws = repos
@@ -575,12 +577,12 @@ class TestStackedBranches:
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "b1", {"two.txt": "2"})
         _stack(proj, "b3", "b2", {"three.txt": "3"})
-        _queue(ws, [("R#3", "b3"), ("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#3", "b3"), ("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
-        assert result.closed_items == ["R#1", "R#2", "R#3"]
+        assert result.closed_items == ["test/repo#1", "test/repo#2", "test/repo#3"]
         assert _subjects(proj, pre) == ["feat: b1 adds one.txt Refs #1",
                                         "feat: b2 adds two.txt Refs #1",
                                         "feat: b3 adds three.txt Refs #1"]
@@ -593,7 +595,7 @@ class TestStackedBranches:
         _stack(proj, "b1", "main", {"one.txt": "1", "shared.txt": "from b1"})
         _stack(proj, "b2", "b1", {"shared.txt": "from b1, then b2"})
         _squash_in_place(proj, "b1", "main", "feat: b1 squashed Refs #1")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -619,7 +621,7 @@ class TestStackedBranches:
         _git(proj, "checkout", "-q", "main")
         _stack(proj, "b2", "b1", {"two.txt": "2"})
         _squash_in_place(proj, "b1", "main", "feat: b1 squashed Refs #1")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -636,7 +638,7 @@ class TestStackedBranches:
         b1_tip = _git(proj, "rev-parse", "b1").stdout.strip()
         _stack(proj, "b2", "b1", {"two.txt": "2", "three.txt": "3"}, reviewed=False)
         _squash_in_place(proj, "b2", b1_tip, "feat: b2 squashed Refs #1")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -647,7 +649,7 @@ class TestStackedBranches:
         proj, ws = repos
         _stack(proj, "b1", "main", {"one.txt": "1", "uno.txt": "1"})          # 2 commits, reviewed
         _stack(proj, "b2", "b1", {"two.txt": "2"}, reviewed=False)            # 1 own commit
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -658,7 +660,7 @@ class TestStackedBranches:
         pre = _main(proj)
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "b1", {"two.txt": "2"})
-        _queue(ws, [("R#2", "b2")])                       # b1 is not in the queue at all
+        _queue(ws, [("test/repo#2", "b2")])                       # b1 is not in the queue at all
 
         result = _close(proj, ws)
 
@@ -670,11 +672,11 @@ class TestStackedBranches:
         proj, ws = repos
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "b1", {"two.txt": "2"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "")], active="R#1", branch="b1")
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "")], active="test/repo#1", branch="b1")
         _git(proj, "checkout", "-q", "b1")
         assert _close(proj, ws).success
         pre = _main(proj)
-        _queue(ws, [("R#2", "b2")])
+        _queue(ws, [("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -689,7 +691,7 @@ class TestStackedBranches:
         _git(proj, "checkout", "-q", "b2")
         _git(proj, "rebase", "-q", "--onto", "main", "b1")       # rebuilt by hand, record untouched
         _git(proj, "checkout", "-q", "main")
-        _queue(ws, [("R#2", "b2")])
+        _queue(ws, [("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -704,7 +706,7 @@ class TestStackedBranches:
         _stack(proj, "b2", "b1", {"two.txt": "2"})
         _stack(ws, "b2", "main", {"notes-two.md": "2"})
         _stack(ws, "b1", "b2", {"notes-one.md": "1"})            # the other way round
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         result = _close(proj, ws)
 
@@ -718,12 +720,12 @@ class TestStackedBranches:
         pre = _main(proj)
         _branch(proj, "b1", {"one.txt": "1"})
         _branch(proj, "b2", {"two.txt": "2"}, start="b1")
-        _queue(ws, [("R#2", "b2"), ("R#1", "b1")])
+        _queue(ws, [("test/repo#2", "b2"), ("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
-        assert result.closed_items == ["R#1", "R#2"]
+        assert result.closed_items == ["test/repo#1", "test/repo#2"]
         assert _subjects(proj, pre) == ["feat: b1 adds one.txt Refs #1",
                                         "feat: b2 adds two.txt Refs #1"]
 
@@ -731,18 +733,18 @@ class TestStackedBranches:
         proj, ws = repos
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "main", {"two.txt": "2"})
-        _queue(ws, [("R#2", "b2"), ("R#1", "b1")])
+        _queue(ws, [("test/repo#2", "b2"), ("test/repo#1", "b1")])
 
         result = _close(proj, ws)
 
         assert result.success, result.errors
-        assert result.closed_items == ["R#2", "R#1"]
+        assert result.closed_items == ["test/repo#2", "test/repo#1"]
 
     def test_the_record_is_cleared_once_the_branch_has_landed(self, repos):
         proj, ws = repos
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _stack(proj, "b2", "b1", {"two.txt": "2"})
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2")])
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2")])
 
         assert _close(proj, ws).success
 
@@ -766,7 +768,7 @@ class TestWorkEndAtIntervals:
         _stack(proj, "b2", "b1", {"two.txt": "2"})
         _stack(proj, "b3", "b2", {"three.txt": "3"})
         _git(proj, "checkout", "-q", "b3")
-        _queue(ws, [("R#1", "b1"), ("R#2", "b2"), ("R#3", "")], active="R#3", branch="b3")
+        _queue(ws, [("test/repo#1", "b1"), ("test/repo#2", "b2"), ("test/repo#3", "")], active="test/repo#3", branch="b3")
 
     def test_done_items_land_and_the_active_item_does_not(self, repos):
         proj, ws = repos
@@ -779,7 +781,7 @@ class TestWorkEndAtIntervals:
         assert result.success, result.errors
         assert _subjects(proj, pre) == ["feat: b1 adds one.txt Refs #1",
                                         "feat: b2 adds two.txt Refs #1"]
-        assert result.closed_items == ["R#1", "R#2"]
+        assert result.closed_items == ["test/repo#1", "test/repo#2"]
         assert _git(proj, "show", "main:three.txt", check=False).returncode != 0
         assert _git(proj, "rev-parse", "b3").stdout.strip() == active_tip
         assert not _tip_message(proj, "b3").startswith("chore: branch closed")
@@ -791,8 +793,8 @@ class TestWorkEndAtIntervals:
         _close_done_only(proj, ws)
 
         state = _state(ws)
-        assert state["R#1"][0] and state["R#2"][0]
-        assert state["R#3"] == (False, True, "")
+        assert state["test/repo#1"][0] and state["test/repo#2"][0]
+        assert state["test/repo#3"] == (False, True, "")
         queue = read_queue(ws)
         assert queue.state.status == "active" and queue.state.branch == "b3"
         assert _git(proj, "branch", "--show-current").stdout.strip() == "b3"
@@ -810,24 +812,24 @@ class TestWorkEndAtIntervals:
         assert _subjects(proj, after_interval) == ["feat: b3 adds three.txt Refs #1"]
         assert _subjects(proj, pre).count("feat: b1 adds one.txt Refs #1") == 1
         assert _merge_commits(proj, pre) == 0
-        assert result.closed_items == ["R#3"]
+        assert result.closed_items == ["test/repo#3"]
 
     def test_nothing_done_and_active_left_out_lands_nothing(self, repos):
         proj, ws = repos
         pre = _main(proj)
         _stack(proj, "b1", "main", {"one.txt": "1"})
         _git(proj, "checkout", "-q", "b1")
-        _queue(ws, [("R#1", "")], active="R#1", branch="b1")
+        _queue(ws, [("test/repo#1", "")], active="test/repo#1", branch="b1")
 
         result = _close_done_only(proj, ws)
 
         assert not result.success
         assert "nothing to land" in result.errors[0]
         assert _main(proj) == pre
-        assert _state(ws)["R#1"] == (False, True, "")
+        assert _state(ws)["test/repo#1"] == (False, True, "")
 
     def test_default_still_lands_the_active_item(self, repos):
         proj, ws = repos
         self._two_done_and_one_in_progress(proj, ws)
         result = _close(proj, ws)
-        assert result.success and result.closed_items == ["R#1", "R#2", "R#3"]
+        assert result.success and result.closed_items == ["test/repo#1", "test/repo#2", "test/repo#3"]
