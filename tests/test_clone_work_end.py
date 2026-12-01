@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-end"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
-from queue_io import write_queue, Queue, QueueItem, QueueState
+from queue_io import Queue, QueueItem, QueueState
+from queue_test_helpers import write_queue
 from close import close, render
 import squash_marker
 import branch_base

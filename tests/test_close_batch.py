@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-end"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
-from queue_io import read_queue, write_queue, Queue, QueueItem, QueueState  # noqa: E402
+from queue_io import read_queue, Queue, QueueItem, QueueState  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 from close import close, render  # noqa: E402
 import squash_marker  # noqa: E402
 

@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "project"))
 
 import queue_home  # noqa: E402
-from queue_io import Queue, QueueItem, QueueState, read_queue, write_queue  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 SCRIPT = str(ROOT / "project" / "queue_home.py")
 

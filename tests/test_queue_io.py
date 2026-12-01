@@ -5,10 +5,11 @@ import pytest
 from pathlib import Path
 
 from project.queue_io import (
-    read_queue, write_queue, Queue, QueueItem, QueueState,
+    read_queue, Queue, QueueItem, QueueState,
     migrate_queue_to_plan, parse_covers, parse_covers_qualified, CoverRef,
     validate_queue, Finding,
 )
+from queue_test_helpers import write_queue
 
 
 # --- read / write basics ---
@@ -311,19 +312,6 @@ class TestReadingNeverWrites:
                                          "branch: b\nissue-repo: R\nstatus: active\n")
         assert read_queue(tmp_path).active_item().ref == "R#1"
 
-    def test_writing_converts_queue_and_keeps_old_file_aside(self, tmp_path, capsys):
-        from project.queue_io import write_queue
-        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
-        queue = read_queue(tmp_path)
-
-        write_queue(tmp_path, queue)
-
-        assert (tmp_path / ".plan").exists()
-        assert not (tmp_path / ".queue").exists()
-        assert (tmp_path / ".queue.bak").read_text() == PLAN_TEXT.replace("state: active", "status: active")
-        assert "MIGRATED_QUEUE=" in capsys.readouterr().err
-        assert [i.ref for i in read_queue(tmp_path).items] == ["R#1", "R#0"]
-
     def test_ensure_queue_file_converts_once_and_says_so(self, tmp_path, capsys):
         from project.queue_io import ensure_queue_file
         (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
@@ -340,40 +328,3 @@ class TestReadingNeverWrites:
         assert list(tmp_path.iterdir()) == []
 
 
-class TestQueueFileIsRetiredOnlyOnce:
-    """When both .plan and .queue exist, writing keeps .queue alone."""
-
-    def test_writing_when_both_exist_leaves_the_queue_file_alone(self, tmp_path, capsys):
-        from project.queue_io import write_queue
-        (tmp_path / ".queue").write_text("an older, tracked queue file\n")
-        (tmp_path / ".plan").write_text(PLAN_TEXT.replace("state: active", "status: active"))
-        queue = read_queue(tmp_path)
-
-        write_queue(tmp_path, queue)
-        write_queue(tmp_path, queue)
-
-        assert (tmp_path / ".queue").read_text() == "an older, tracked queue file\n"
-        assert not (tmp_path / ".queue.bak").exists()
-        assert "MIGRATED_QUEUE" not in capsys.readouterr().err
-
-    def test_a_tracked_queue_file_does_not_become_an_uncommitted_deletion(self, tmp_path):
-        import subprocess
-        from project.queue_io import write_queue
-        def g(*a):
-            return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True)
-        g("init", "-q", "-b", "main")
-        (tmp_path / ".queue").write_text("tracked\n")
-        (tmp_path / ".plan").write_text(PLAN_TEXT.replace("state: active", "status: active"))
-        g("add", "-A")
-        g("commit", "-q", "-m", "both files tracked")
-
-        write_queue(tmp_path, read_queue(tmp_path))
-
-        assert " D .queue" not in g("status", "--porcelain").stdout
-        assert (tmp_path / ".queue").exists()
-
-    def test_the_first_conversion_still_retires_queue(self, tmp_path):
-        from project.queue_io import write_queue
-        (tmp_path / ".queue").write_text(PLAN_TEXT.replace("state: active", "status: active"))
-        write_queue(tmp_path, read_queue(tmp_path))
-        assert not (tmp_path / ".queue").exists() and (tmp_path / ".queue.bak").exists()

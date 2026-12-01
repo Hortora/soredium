@@ -226,65 +226,6 @@ def read_queue(workspace: Path, exact: bool = False) -> Optional[Queue]:
                  sub_task_lines=sub_tasks)
 
 
-def write_queue(workspace: Path, queue: Queue) -> None:
-    lines: list[str] = ["# Work Plan", "", "## Queue"]
-    for i, item in enumerate(queue.items):
-        check = "x" if item.completed else " "
-        marker = "        ← active" if item.active else ""
-        if item.done_branch and not item.completed and not item.active:
-            marker = f" ← done on {item.done_branch}"
-        scale_str = f" ({item.scale}/{item.complexity})" if item.scale else ""
-        base = " (from main)" if item.from_main else ""
-        if item.title:
-            lines.append(f"- [{check}] {item.ref} — {item.title}{scale_str}{base}{marker}")
-        else:
-            lines.append(f"- [{check}] {item.ref}{scale_str}{base}{marker}")
-        if i in queue.sub_task_lines:
-            lines.extend(queue.sub_task_lines[i])
-    lines.append("")
-    lines.append("## State")
-    lines.append(f"branch: {queue.state.branch}")
-    lines.append(f"issue-repo: {queue.state.issue_repo}")
-    lines.append(f"status: {queue.state.status}")
-    if queue.state.covers:
-        lines.append(f"covers: {queue.state.covers}")
-    for k, v in queue.state.extra_fields.items():
-        lines.append(f"{k}: {v}")
-    if queue.deferred_lines:
-        has_deferred_header = any(
-            l.strip() == "## Deferred" for l in queue.deferred_lines
-        )
-        if not has_deferred_header:
-            lines.append("")
-            lines.append("## Deferred")
-        lines.extend(queue.deferred_lines)
-    lines.append("")
-    content = "\n".join(lines)
-    workspace = _workspace_of(Path(workspace))
-    qdir = queue_dir(workspace)
-    if qdir.name == ".notes" and qdir.parent == workspace:
-        from notes_store import NotesStore
-        NotesStore(workspace).write(".plan", content, "update plan")
-    else:
-        converting = not (qdir / ".plan").exists()
-        tmp = qdir / ".plan.tmp"
-        tmp.write_text(content)
-        tmp.replace(qdir / ".plan")
-        if converting:
-            _retire_queue_file(qdir)
-
-
-def _retire_queue_file(workspace: Path) -> None:
-    """Once `.plan` holds the queue, the older `.queue` is kept aside as `.queue.bak`.
-
-    Said out loud on stderr: a file being renamed is never done silently.
-    """
-    queue_path = workspace / ".queue"
-    if queue_path.exists() and (workspace / ".plan").exists():
-        queue_path.rename(workspace / ".queue.bak")
-        import sys
-        print(f"MIGRATED_QUEUE={workspace} (.queue kept as .queue.bak; the plan is now .plan)",
-              file=sys.stderr)
 
 
 def ensure_queue_file(workspace: Path) -> bool:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from notes_store import NotesStore
-from queue_io import read_queue, write_queue, queue_dir, Queue, QueueItem, QueueState
+from queue_io import read_queue, queue_dir
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -55,51 +55,60 @@ class TestQueueDirResolution:
 class TestReadQueueWithNotes:
     def test_reads_from_notes_when_available(self, workspace_with_notes):
         store = NotesStore(workspace_with_notes)
-        store.write(".queue", (
-            "- [ ] #1 — First item        ← active\n"
-            "\n"
+        store.write(".plan", (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] Hortora/soredium#1 — First item ← active\n\n"
             "## State\n"
             "branch: issue-1\n"
             "issue-repo: Hortora/soredium\n"
             "status: active\n"
-        ), "seed queue")
+        ), "seed plan")
 
         q = read_queue(workspace_with_notes)
         assert q is not None
         assert len(q.items) == 1
-        assert q.items[0].ref == "#1"
+        assert q.items[0].ref == "Hortora/soredium#1"
         assert q.state.status == "active"
 
-    def test_ignores_workspace_queue_when_notes_has_one(self, workspace_with_notes):
+    def test_ignores_workspace_plan_when_notes_has_one(self, workspace_with_notes):
         store = NotesStore(workspace_with_notes)
-        store.write(".queue", (
-            "- [ ] #1 — From notes        ← active\n"
-            "\n## State\nstatus: active\nbranch: b\nissue-repo: R\n"
-        ), "notes queue")
-        (workspace_with_notes / ".queue").write_text(
-            "- [ ] #2 — From workspace        ← active\n"
-            "\n## State\nstatus: active\nbranch: b\nissue-repo: R\n"
+        store.write(".plan", (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] Hortora/soredium#1 — From notes ← active\n\n"
+            "## State\nstatus: active\nbranch: b\nissue-repo: Hortora/soredium\n"
+        ), "notes plan")
+        (workspace_with_notes / ".plan").write_text(
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] Hortora/soredium#2 — From workspace ← active\n\n"
+            "## State\nstatus: active\nbranch: b\nissue-repo: Hortora/soredium\n"
         )
 
         q = read_queue(workspace_with_notes)
-        assert q.items[0].ref == "#1"
+        assert q.items[0].ref == "Hortora/soredium#1"
 
     def test_falls_back_to_workspace_when_no_notes_store(self, workspace_without_notes):
-        (workspace_without_notes / ".queue").write_text(
-            "- [ ] #1 — From workspace        ← active\n"
-            "\n## State\nstatus: active\nbranch: b\nissue-repo: R\n"
+        (workspace_without_notes / ".plan").write_text(
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] Hortora/soredium#1 — From workspace ← active\n\n"
+            "## State\nstatus: active\nbranch: b\nissue-repo: Hortora/soredium\n"
         )
         q = read_queue(workspace_without_notes)
         assert q is not None
-        assert q.items[0].ref == "#1"
+        assert q.items[0].ref == "Hortora/soredium#1"
 
     def test_reading_through_notes_never_writes(self, workspace_with_notes):
         """read_queue through notes store changes no file."""
         store = NotesStore(workspace_with_notes)
-        store.write(".queue", (
-            "- [ ] #1 — First        ← active\n"
-            "\n## State\nbranch: b\nissue-repo: R\nstatus: active\n"
-        ), "seed queue")
+        store.write(".plan", (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] Hortora/soredium#1 — First ← active\n\n"
+            "## State\nbranch: b\nissue-repo: Hortora/soredium\nstatus: active\n"
+        ), "seed plan")
 
         notes_sha = _git(workspace_with_notes / ".notes", "rev-parse", "HEAD").stdout.strip()
         ws_status = _git(workspace_with_notes, "status", "--porcelain").stdout
@@ -111,59 +120,52 @@ class TestReadQueueWithNotes:
         assert _git(workspace_with_notes, "status", "--porcelain").stdout == ws_status
 
 
-class TestWriteQueueWithNotes:
-    def test_writes_to_notes_and_commits(self, workspace_with_notes):
-        q = Queue(
-            items=[QueueItem(ref="#1", title="Test", completed=False, active=True)],
-            state=QueueState(branch="issue-1", issue_repo="Hortora/soredium", status="active"),
-        )
-        write_queue(workspace_with_notes, q)
+class TestWritePlanWithNotes:
+    """plan_io.write_plan commits through NotesStore when writing to .notes/."""
 
-        notes_queue = workspace_with_notes / ".notes" / ".queue"
-        assert notes_queue.is_file()
-        content = notes_queue.read_text()
-        assert "#1 — Test" in content
+    def test_writes_to_notes_and_commits(self, workspace_with_notes):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
+        from plan_manager import build_plan_content, QueueItem as PMItem, IssueRef
+        from plan_io import write_plan
+
+        content = build_plan_content(
+            "issue-1",
+            [PMItem(ref=IssueRef("Hortora/soredium", 1), title="Test", active=True)],
+            None,
+            state={"branch": "issue-1", "issue-repo": "Hortora/soredium", "status": "active"},
+        )
+        notes_plan = workspace_with_notes / ".notes" / ".plan"
+        write_plan(notes_plan, content)
+
+        assert notes_plan.is_file()
+        assert "Test" in notes_plan.read_text()
 
         log = _git(workspace_with_notes / ".notes", "log", "--oneline").stdout
-        assert "update queue" in log
-
-    def test_does_not_write_to_workspace_when_notes_available(self, workspace_with_notes):
-        q = Queue(
-            items=[QueueItem(ref="#1", title="Test", completed=False, active=True)],
-            state=QueueState(branch="b", issue_repo="R", status="active"),
-        )
-        write_queue(workspace_with_notes, q)
-
-        assert not (workspace_with_notes / ".queue").exists()
-
-    def test_writes_to_workspace_when_no_notes(self, workspace_without_notes):
-        q = Queue(
-            items=[QueueItem(ref="#1", title="Test", completed=False, active=True)],
-            state=QueueState(branch="b", issue_repo="R", status="active"),
-        )
-        write_queue(workspace_without_notes, q)
-
-        assert (workspace_without_notes / ".queue").is_file()
-        content = (workspace_without_notes / ".queue").read_text()
-        assert "#1 — Test" in content
+        assert "update queue" in log or "update plan" in log
 
     def test_roundtrip_through_notes(self, workspace_with_notes):
-        q = Queue(
-            items=[
-                QueueItem(ref="#1", title="Done", completed=True, active=False),
-                QueueItem(ref="#2", title="Active", completed=False, active=True),
-                QueueItem(ref="#3", title="Next", completed=False, active=False),
-            ],
-            state=QueueState(branch="issue-2", issue_repo="Hortora/soredium", status="active"),
+        store = NotesStore(workspace_with_notes)
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [x] Hortora/soredium#1 — Done\n"
+            "- [ ] Hortora/soredium#2 — Active ← active\n"
+            "- [ ] Hortora/soredium#3 — Next\n\n"
+            "## State\n"
+            "branch: issue-2\n"
+            "issue-repo: Hortora/soredium\n"
+            "status: active\n"
         )
-        write_queue(workspace_with_notes, q)
-        q2 = read_queue(workspace_with_notes)
+        store.write(".plan", plan_content, "seed plan")
 
-        assert q2 is not None
-        assert len(q2.items) == 3
-        assert q2.items[0].completed
-        assert q2.items[1].active
-        assert q2.state.branch == "issue-2"
+        q = read_queue(workspace_with_notes)
+
+        assert q is not None
+        assert len(q.items) == 3
+        assert q.items[0].completed
+        assert q.items[1].active
+        assert q.state.branch == "issue-2"
 
 
 class TestPlanManagerWithNotes:
@@ -182,9 +184,9 @@ class TestPlanManagerWithNotes:
             "status: active\n"
             "started: 2026-11-19\n"
         )
-        store.write(".queue", plan_content, "seed")
+        store.write(".plan", plan_content, "seed")
 
-        plan_path = workspace_with_notes / ".notes" / ".queue"
+        plan_path = workspace_with_notes / ".notes" / ".plan"
         tree = parse_plan(plan_path)
         rewrite_plan(plan_path, tree)
 

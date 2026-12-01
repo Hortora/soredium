@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
 
 from alignment import Alignment, detect
 from branch_base import record as bb_record, base_of
-from queue_io import write_queue, Queue, QueueItem, QueueState
+from queue_io import Queue, QueueItem, QueueState
+from queue_test_helpers import write_queue
 
 
 GIT_ENV = {

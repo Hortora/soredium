@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "project"))
 sys.path.insert(0, str(ROOT / "work-slot"))
 
-from queue_io import Queue, QueueItem, QueueState, read_queue, write_queue  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 import plan_manager  # noqa: E402
 from plan_manager import IssueRef  # noqa: E402
 
@@ -85,17 +86,37 @@ class TestQueueItemScaleComplexity:
 
 class TestSetScale:
 
+    SET_SCALE_PLAN = """\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#1 — First ← active
+- [ ] test/repo#2 — Second
+
+## State
+branch: x
+issue-repo: test/repo
+status: active
+"""
+
+    SET_SCALE_PLAN_WITH_SCALE = """\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#1 — First (S/Med) ← active
+
+## State
+branch: x
+issue-repo: test/repo
+status: active
+"""
+
     def test_set_scale_updates_item(self, tmp_path):
-        write_queue(tmp_path, Queue(
-            items=[
-                QueueItem(ref="o/r#1", title="First", completed=False, active=True),
-                QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
-            ],
-            state=QueueState(branch="x", issue_repo="O/r", status="active")))
+        (tmp_path / ".plan").write_text(self.SET_SCALE_PLAN)
         result = subprocess.run(
             ["python3", str(ROOT / "work-slot" / "plan_manager.py"),
-             "set-scale", str(tmp_path / ".queue"),
-             "ref=o/r#1", "scale=S", "complexity=Med"],
+             "set-scale", str(tmp_path / ".plan"),
+             "ref=test/repo#1", "scale=S", "complexity=Med"],
             capture_output=True, text=True)
         assert result.returncode == 0, result.stderr + result.stdout
         reloaded = read_queue(tmp_path)
@@ -104,27 +125,22 @@ class TestSetScale:
         assert reloaded.items[0].title == "First"
 
     def test_set_scale_clears_when_empty(self, tmp_path):
-        write_queue(tmp_path, Queue(
-            items=[QueueItem(ref="o/r#1", title="First", completed=False, active=True,
-                             scale="S", complexity="Med")],
-            state=QueueState(branch="x", issue_repo="O/r", status="active")))
+        (tmp_path / ".plan").write_text(self.SET_SCALE_PLAN_WITH_SCALE)
         subprocess.run(
             ["python3", str(ROOT / "work-slot" / "plan_manager.py"),
-             "set-scale", str(tmp_path / ".queue"),
-             "ref=o/r#1", "scale=", "complexity="],
+             "set-scale", str(tmp_path / ".plan"),
+             "ref=test/repo#1", "scale=", "complexity="],
             capture_output=True, text=True, check=True)
         reloaded = read_queue(tmp_path)
         assert reloaded.items[0].scale == ""
         assert reloaded.items[0].complexity == ""
 
     def test_set_scale_on_missing_ref_fails(self, tmp_path):
-        write_queue(tmp_path, Queue(
-            items=[QueueItem(ref="o/r#1", title="First", completed=False, active=True)],
-            state=QueueState(branch="x", issue_repo="O/r", status="active")))
+        (tmp_path / ".plan").write_text(self.SET_SCALE_PLAN)
         result = subprocess.run(
             ["python3", str(ROOT / "work-slot" / "plan_manager.py"),
-             "set-scale", str(tmp_path / ".queue"),
-             "ref=o/r#99", "scale=S", "complexity=Med"],
+             "set-scale", str(tmp_path / ".plan"),
+             "ref=test/repo#99", "scale=S", "complexity=Med"],
             capture_output=True, text=True)
         assert result.returncode == 1
 

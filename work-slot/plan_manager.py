@@ -1845,13 +1845,16 @@ def main() -> int:
 
         tree = parse_plan(plan_path)
 
+        has_scale = "scale" in opts
+        has_complexity = "complexity" in opts
+
         def _set_on_items(items: list[QueueItem]) -> bool:
             for item in items:
                 match = (item.ref == target) if target else (item.ref.number == target_num)
                 if match:
-                    if scale:
+                    if has_scale:
                         item.scale = scale
-                    if complexity:
+                    if has_complexity:
                         item.complexity = complexity
                     return True
                 if item.children:

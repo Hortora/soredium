@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-end"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
-from queue_io import read_queue, write_queue, Queue, QueueItem, QueueState
+from queue_io import read_queue, Queue, QueueItem, QueueState
+from queue_test_helpers import write_queue
 
 
 # --- helpers ---
@@ -485,15 +486,15 @@ class TestAdvance:
         ws.mkdir()
         write_queue(ws, Queue(
             items=[
-                QueueItem(ref="R#1", title="First", completed=False, active=True),
-                QueueItem(ref="R#2", title="Second", completed=False, active=False),
+                QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
+                QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="b", issue_repo="R", status="active"),
+            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
         ))
 
-        next_item = advance(ws, "R#1")
+        next_item = advance(ws, "test/repo#1")
         assert next_item is not None
-        assert next_item.ref == "R#2"
+        assert next_item.ref == "test/repo#2"
         assert next_item.active is True
 
         q = read_queue(ws)
@@ -509,12 +510,12 @@ class TestAdvance:
         ws.mkdir()
         write_queue(ws, Queue(
             items=[
-                QueueItem(ref="R#1", title="Only", completed=False, active=True),
+                QueueItem(ref="test/repo#1", title="Only", completed=False, active=True),
             ],
-            state=QueueState(branch="b", issue_repo="R", status="active"),
+            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
         ))
 
-        next_item = advance(ws, "R#1")
+        next_item = advance(ws, "test/repo#1")
         assert next_item is None
 
         q = read_queue(ws)
@@ -528,16 +529,16 @@ class TestAdvance:
         ws.mkdir()
         write_queue(ws, Queue(
             items=[
-                QueueItem(ref="R#1", title="First", completed=False, active=True),
-                QueueItem(ref="R#2", title="Second", completed=False, active=False),
+                QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
+                QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="b", issue_repo="R", status="active"),
+            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
         ))
 
-        advance(ws, "R#1")
-        next_item = advance(ws, "R#1")
+        advance(ws, "test/repo#1")
+        next_item = advance(ws, "test/repo#1")
         assert next_item is not None
-        assert next_item.ref == "R#2"
+        assert next_item.ref == "test/repo#2"
 
         q = read_queue(ws)
         assert q.items[1].active is True
@@ -602,10 +603,10 @@ class TestCloseIntegration:
 
         write_queue(ws, Queue(
             items=[
-                QueueItem(ref="R#1", title="First", completed=False, active=True),
-                QueueItem(ref="R#2", title="Second", completed=False, active=False),
+                QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
+                QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
+            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -626,7 +627,7 @@ class TestCloseIntegration:
 
         assert result.success is True
         assert result.next_item is not None
-        assert result.next_item.ref == "R#2"
+        assert result.next_item.ref == "test/repo#2"
 
         assert _file_exists_on_branch(proj, "main", "issue-1-feat-file.txt")
         assert _file_exists_on_branch(ws, "main", "issue-1-feat-file.txt")
@@ -653,8 +654,8 @@ class TestCloseIntegration:
         _create_branch_with_commit(ws, "issue-1-feat")
 
         write_queue(ws, Queue(
-            items=[QueueItem(ref="R#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
+            items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
+            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -700,8 +701,8 @@ class TestCloseIntegration:
         _create_branch_with_commit(ws, "issue-1-feat")
 
         write_queue(ws, Queue(
-            items=[QueueItem(ref="R#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="issue-1-feat", issue_repo="R", status="active"),
+            items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
+            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -747,8 +748,8 @@ class TestCloseIntegration:
         ws = tmp_path / "workspace"
         ws.mkdir()
         write_queue(ws, Queue(
-            items=[QueueItem(ref="R#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="nonexistent", issue_repo="R", status="active"),
+            items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
+            state=QueueState(branch="nonexistent", issue_repo="test/repo", status="active"),
         ))
 
         from unittest.mock import patch

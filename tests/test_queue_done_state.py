@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "project"))
 
 import plan_manager  # noqa: E402
 import queue_io  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 PLAN_MANAGER = ROOT / "work-slot" / "plan_manager.py"
 
@@ -131,7 +132,7 @@ class TestDoneSurvivesRewrites:
         first = q.items[0]
         assert (first.completed, first.active, first.done_branch) == (False, False, "issue-1-first")
         assert first.title == "first"
-        queue_io.write_queue(ws, q)
+        write_queue(ws, q)
         assert leaves(ws)["o/r#1"].done_branch == "issue-1-first"
         assert leaves(ws)["o/r#1"].title == "first"
 
@@ -176,7 +177,7 @@ class TestNothingSkipsADoneItemIntoClosed:
         run("mark-done", str(ws / ".queue"))
         q = queue_io.read_queue(ws)
         q.complete("o/r#1")
-        queue_io.write_queue(ws, q)
+        write_queue(ws, q)
         got = leaves(ws)
         assert got["o/r#1"].completed is True and got["o/r#1"].done_branch == ""
         assert got["o/r#2"].active is True

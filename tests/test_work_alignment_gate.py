@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT / "work-slot"))
 
 import work  # noqa: E402
 from branch_base import base_of, record  # noqa: E402
-from queue_io import Queue, QueueItem, QueueState, write_queue  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@t",

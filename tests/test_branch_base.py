@@ -12,7 +12,8 @@ sys.path.insert(0, str(ROOT / "project"))
 sys.path.insert(0, str(ROOT / "work-slot"))
 
 import branch_base  # noqa: E402
-from queue_io import read_queue, write_queue, Queue, QueueItem, QueueState  # noqa: E402
+from queue_io import read_queue, Queue, QueueItem, QueueState  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 BRANCH_CREATE = ROOT / "work-start" / "branch_create.py"
 PLAN_MANAGER = ROOT / "work-slot" / "plan_manager.py"

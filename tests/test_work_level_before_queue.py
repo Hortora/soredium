@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "work-slot"))
 
 import canonical_sync as cs  # noqa: E402
 import work  # noqa: E402
-from queue_io import Queue, QueueItem, QueueState, read_queue, write_queue  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 
 def g(repo: Path, *args: str) -> str:

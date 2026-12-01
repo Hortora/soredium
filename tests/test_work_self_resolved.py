@@ -24,7 +24,8 @@ for _d in ("project", "work-slot", "work-end"):
 
 import branch_base  # noqa: E402
 import squash_marker  # noqa: E402
-from queue_io import Queue, QueueItem, QueueState, read_queue, write_queue  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 WORK = str(ROOT / "project" / "work.py")
 CTX = str(ROOT / "project" / "ctx.py")

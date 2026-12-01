@@ -28,7 +28,7 @@ _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
 if _slot_dir not in sys.path:
     sys.path.insert(0, _slot_dir)
 
-from queue_io import read_queue, write_queue, Queue, QueueItem  # read_queue still used for non-write reads
+from queue_io import read_queue, Queue, QueueItem
 from queue_io import queue_dir  # noqa: E402
 import plan_manager as pm
 import squash_marker
@@ -877,98 +877,61 @@ def _plan_path(workspace: Path) -> Optional[Path]:
     return None
 
 
-def _use_plan_manager(plan: Path) -> bool:
-    """True when the .plan file uses owner/repo#N refs that plan_manager can parse."""
-    try:
-        tree = pm.parse_plan(plan)
-        return bool(tree.queue)
-    except (ValueError, Exception):
-        return False
-
 
 def advance(workspace: Path, expected_issue: str) -> Optional[QueueItem]:
     plan = _plan_path(workspace)
     if plan is None:
         return None
 
-    if _use_plan_manager(plan):
-        tree = pm.parse_plan(plan)
-        leaves = pm.flatten_leaves(tree)
-        active = next((l for l in leaves if l.active), None)
-        if active is None or str(active.ref) != expected_issue:
-            queue = read_queue(workspace)
-            return queue.active_item() if queue else None
-        pm._mark_completed(tree.queue, active.ref)
-        next_leaf = pm._next_open_leaf(leaves, next(i for i, l in enumerate(leaves) if l.active))
-        if next_leaf:
-            pm._mark_active(tree.queue, next_leaf.ref)
-            tree.state["status"] = "active"
-        else:
-            tree.state["status"] = "drained"
-        pm.rewrite_plan(plan, tree)
+    tree = pm.parse_plan(plan)
+    leaves = pm.flatten_leaves(tree)
+    active = next((l for l in leaves if l.active), None)
+    if active is None or str(active.ref).lower() != expected_issue.lower():
         queue = read_queue(workspace)
         return queue.active_item() if queue else None
-
-    queue = read_queue(workspace)
-    if queue is None:
-        return None
-    active = queue.active_item()
-    if active is None or active.ref != expected_issue:
-        return queue.active_item()
-    queue.complete_active()
-    if queue.has_next():
-        queue.activate_next()
-        queue.set_status("active")
+    pm._mark_completed(tree.queue, active.ref)
+    next_leaf = pm._next_open_leaf(leaves, next(i for i, l in enumerate(leaves) if l.active))
+    if next_leaf:
+        pm._mark_active(tree.queue, next_leaf.ref)
+        tree.state["status"] = "active"
     else:
-        queue.set_status("drained")
-    write_queue(workspace, queue)
-    return queue.active_item()
+        tree.state["status"] = "drained"
+    pm.rewrite_plan(plan, tree)
+    queue = read_queue(workspace)
+    return queue.active_item() if queue else None
 
 
 def complete_item(workspace: Path, issue: str) -> None:
     """Check one done item, once its own landing and stamp have succeeded."""
     plan = _plan_path(workspace)
-    if plan is not None and _use_plan_manager(plan):
-        try:
-            ref = pm.IssueRef.parse(issue)
-            pm.mark_completed(plan, ref)
-            return
-        except ValueError:
-            pass
-    queue = read_queue(workspace)
-    if queue is not None and queue.complete(issue):
-        write_queue(workspace, queue)
+    if plan is None:
+        return
+    try:
+        ref = pm.IssueRef.parse(issue)
+        pm.mark_completed(plan, ref)
+    except ValueError:
+        pass
 
 
 def settle_queue(workspace: Path) -> Optional[QueueItem]:
     """After done items were closed: activate the next open item, or drain the queue."""
     plan = _plan_path(workspace)
-    if plan is not None and _use_plan_manager(plan):
-        tree = pm.parse_plan(plan)
-        leaves = pm.flatten_leaves(tree)
-        has_active = any(l.active for l in leaves)
-        if not has_active:
-            next_open = next((l for l in leaves if not l.completed and not l.done_branch), None)
-            if next_open:
-                pm._mark_active(tree.queue, next_open.ref)
-                tree.state["status"] = "active"
-            elif not any(l.done_branch for l in leaves):
-                tree.state["status"] = "drained"
-            pm.rewrite_plan(plan, tree)
-        queue = read_queue(workspace)
-        return queue.active_item() if queue else None
-
-    queue = read_queue(workspace)
-    if queue is None:
+    if plan is None:
         return None
-    if queue.active_item() is None:
-        if queue.has_next():
-            queue.activate_next()
-            queue.set_status("active")
-        elif not queue.done_items():
-            queue.set_status("drained")
-        write_queue(workspace, queue)
-    return queue.active_item()
+
+    tree = pm.parse_plan(plan)
+    leaves = pm.flatten_leaves(tree)
+    has_active = any(l.active for l in leaves)
+    if not has_active:
+        next_open = next((l for l in leaves if not l.completed and not l.done_branch), None)
+        if next_open:
+            pm._mark_active(tree.queue, next_open.ref)
+            tree.state["status"] = "active"
+        elif not any(l.done_branch for l in leaves):
+            tree.state["status"] = "drained"
+        pm.rewrite_plan(plan, tree)
+    queue = read_queue(workspace)
+    return queue.active_item() if queue else None
 
 
 def commit_and_push_queue(workspace: Path, closing_issue: str, refs_issue: str = "") -> None:
