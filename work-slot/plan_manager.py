@@ -97,6 +97,8 @@ class LeafItem:
     batch: str | None
     done_branch: str = ""
     from_main: bool = False
+    scale: str = ""
+    complexity: str = ""
 
 
 @dataclass
@@ -456,6 +458,8 @@ def _flatten_items(items: list[QueueItem], result: list[LeafItem],
                 batch=item.batch,
                 done_branch=item.done_branch,
                 from_main=item.from_main,
+                scale=item.scale,
+                complexity=item.complexity,
             ))
 
 

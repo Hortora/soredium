@@ -290,6 +290,53 @@ class TestFlattenLeaves:
         assert leaves[0].batch == "Batch 1 — Data model"
         assert leaves[2].batch == "Batch 2 — Scoring logic"
 
+    def test_leaves_have_scale_complexity(self, tmp_path):
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text("""\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#100 — Build feature (S/Med) ← active
+- [ ] test/repo#101 — Another task (L/High)
+
+## State
+branch: test
+issue-repo: test/repo
+status: active
+covers: 100
+""")
+        tree = plan_manager.parse_plan(plan_file)
+        leaves = plan_manager.flatten_leaves(tree)
+        assert len(leaves) == 2
+        assert leaves[0].scale == "S"
+        assert leaves[0].complexity == "Med"
+        assert leaves[1].scale == "L"
+        assert leaves[1].complexity == "High"
+
+    def test_leaves_scale_complexity_from_epic_children(self, tmp_path):
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text("""\
+# Work Plan — test
+
+## Queue
+- [ ] test/repo#10 — Epic item (epic)
+  - [ ] test/repo#11 — Child one (S/Low) ← active
+  - [ ] test/repo#12 — Child two (M/Med)
+
+## State
+branch: test
+issue-repo: test/repo
+status: active
+covers: 10
+""")
+        tree = plan_manager.parse_plan(plan_file)
+        leaves = plan_manager.flatten_leaves(tree)
+        assert len(leaves) == 2
+        assert leaves[0].scale == "S"
+        assert leaves[0].complexity == "Low"
+        assert leaves[1].scale == "M"
+        assert leaves[1].complexity == "Med"
+
 
 class TestWritePlan:
     @pytest.mark.parametrize("content", [
