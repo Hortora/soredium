@@ -142,7 +142,7 @@ def _decided_queue_file(args: dict[str, str]):
     workspace = Path(args.get("workspace", "."))
     decided = queue_dir(workspace)
     if decided != workspace:
-        return decided / ".queue"
+        return decided / ".plan" if (decided / ".plan").exists() else decided / ".queue"
     return Path(args["plan_path"]) if args.get("plan_path") else None
 
 
@@ -369,8 +369,8 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
                         "COMMAND=continue"], False
 
     from queue_io import ensure_queue_file
-    ensure_queue_file(queue_dir)        # about to write: an older .plan becomes .queue now
-    queue_path = queue_dir / ".queue"
+    ensure_queue_file(queue_dir)
+    queue_path = queue_dir / ".plan" if (queue_dir / ".plan").exists() else queue_dir / ".queue"
     try:
         if item is None:
             # The user named the issue: no lookup, no network. An item needs a
@@ -545,9 +545,10 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
             sys.path.insert(0, _slot_dir)
         import plan_manager
         from queue_io import ensure_queue_file
-        ensure_queue_file(queue_dir)    # about to write: an older .plan becomes .queue now
+        ensure_queue_file(queue_dir)
+        _qp = queue_dir / ".plan" if (queue_dir / ".plan").exists() else queue_dir / ".queue"
         try:
-            plan_manager.activate(queue_dir / ".queue", ref=r.activate)
+            plan_manager.activate(_qp, ref=r.activate)
         except (plan_manager.ActivateError, ValueError) as e:
             lines += ["ACTION=error", "ERROR=activate_failed", f"DETAIL={e}"]
             return args, lines, True
@@ -1028,8 +1029,8 @@ def _queue_file(ctx) -> str:
     from queue_io import queue_dir
     decided = queue_dir(Path(ctx.workspace))
     if decided != Path(ctx.workspace):
-        return str(decided / ".queue")
-    return str(ctx.plan_path) if ctx.plan_path else str(Path(ctx.workspace) / ".queue")
+        return str(decided / ".plan") if (decided / ".plan").exists() else str(decided / ".queue")
+    return str(ctx.plan_path) if ctx.plan_path else str(Path(ctx.workspace) / ".plan")
 
 
 def _ceremony_root(ctx) -> Path:

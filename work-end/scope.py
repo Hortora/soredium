@@ -100,16 +100,17 @@ def commit_queue(workspace: Path, covers: str = "") -> tuple[int, list[str]]:
         # At the area root, or in the notes store (which commits its own writes):
         # there is no queue file tracked in this workspace to commit.
         return 0, ["QUEUE_COMMITTED=not_tracked_here"]
-    changed = subprocess.run(["git", "-C", str(workspace), "status", "--porcelain", "--", ".queue"],
+    plan_name = ".plan" if (workspace / ".plan").exists() else ".queue"
+    changed = subprocess.run(["git", "-C", str(workspace), "status", "--porcelain", "--", plan_name],
                              capture_output=True, text=True).stdout.strip()
     if not changed:
         return 0, ["QUEUE_COMMITTED=unchanged"]
-    subprocess.run(["git", "-C", str(workspace), "add", "--", ".queue"],
+    subprocess.run(["git", "-C", str(workspace), "add", "--", plan_name],
                    capture_output=True, text=True)
     done = subprocess.run(
         ["git", "-C", str(workspace), "commit", "-q",
          "-m", "chore: queue records the item marked done",
-         "-m", ceremony._issue_trailer(covers, workspace), "--", ".queue"],
+         "-m", ceremony._issue_trailer(covers, workspace), "--", plan_name],
         capture_output=True, text=True)
     if done.returncode != 0:
         return 1, ["ERROR=queue_commit_failed",
