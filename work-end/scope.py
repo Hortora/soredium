@@ -33,10 +33,42 @@ for _entry in (str(_here), str(_here.parent / "project"), str(_here.parent / "wo
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
+import re  # noqa: E402
+import subprocess  # noqa: E402
+
 import canonical_sync  # noqa: E402
 from canonical_sync import SyncError  # noqa: E402
 import close as ceremony  # noqa: E402
 import worktrace  # noqa: E402
+
+_QUALIFIED_REF = re.compile(r"^(?P<repo>[^#\s]+)#(?P<number>\d+)$")
+
+
+def close_github_issues(closed_items: list[str]) -> list[str]:
+    """Call gh issue close for each qualified ref. Never fails the ceremony."""
+    lines: list[str] = []
+    for ref in closed_items:
+        m = _QUALIFIED_REF.match(ref)
+        if not m:
+            lines.append(f"WARN=gh_issue_close_failed ref={ref} reason=unqualified ref")
+            continue
+        repo_slug, number = m.group("repo"), m.group("number")
+        try:
+            result = subprocess.run(
+                ["gh", "issue", "close", "--repo", repo_slug, "--reason", "completed", number],
+                capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode == 0:
+                lines.append(f"GH_ISSUE_CLOSED={ref}")
+            else:
+                detail = (result.stderr or result.stdout).strip()[:200]
+                lines.append(f"WARN=gh_issue_close_failed ref={ref} reason={detail}")
+        except FileNotFoundError:
+            lines.append(f"WARN=gh_issue_close_failed ref={ref} reason=gh not installed")
+            break
+        except subprocess.TimeoutExpired:
+            lines.append(f"WARN=gh_issue_close_failed ref={ref} reason=timeout")
+    return lines
 
 
 def covered(workspace: Path) -> list[Path]:
@@ -168,6 +200,8 @@ def land(workspace: Path) -> tuple[int, list[str]]:
     if result.success:
         lines = [l for l in ceremony.render(result) if not l.startswith(("ACTION=", "OFFER="))]
         closed = ",".join(result.closed_items)
+        if result.closed_items:
+            lines += close_github_issues(result.closed_items)
         if result.not_landed:
             details = "; ".join(f"{k}: {v}" for k, v in result.not_landed.items())
             return 1, lines + [f"ERROR=not_landed", f"DETAIL={details}"]
