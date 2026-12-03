@@ -524,6 +524,30 @@ class TestAdvance:
         leaves = flatten_leaves(q)
         assert leaves[0].completed is True
         assert q.state.get("status", "") == "drained"
+        assert q.state.get("branch", "") == ""
+        assert "Current" not in q.state or q.state["Current"] == ""
+
+    def test_settle_queue_clears_state_on_drain(self, tmp_path: Path) -> None:
+        from close import settle_queue
+
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="First", completed=True, active=False),
+                QueueItem(ref="test/repo#2", title="Second", completed=True, active=False),
+            ],
+            state=QueueState(branch="old-branch", issue_repo="test/repo", status="active",
+                             covers="test/repo#1"),
+        ))
+
+        next_item = settle_queue(ws)
+        assert next_item is None
+
+        q = read_queue(ws)
+        assert q.state.get("status", "") == "drained"
+        assert q.state.get("branch", "") == ""
+        assert "Current" not in q.state or q.state["Current"] == ""
 
     def test_advance_idempotent_wrong_issue(self, tmp_path: Path) -> None:
         from close import advance

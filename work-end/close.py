@@ -882,6 +882,15 @@ def _plan_path(workspace: Path) -> Optional[Path]:
 
 
 
+_DRAIN_CLEAR = ("branch", "Current", "covers", "issue-repo")
+
+
+def _clear_drained_state(state: dict) -> None:
+    """Remove fields that describe the active item when the queue has drained."""
+    for key in _DRAIN_CLEAR:
+        state.pop(key, None)
+
+
 def advance(workspace: Path, expected_issue: str):
     plan = _plan_path(workspace)
     if plan is None:
@@ -902,6 +911,7 @@ def advance(workspace: Path, expected_issue: str):
         tree.state["status"] = "active"
     else:
         tree.state["status"] = "drained"
+        _clear_drained_state(tree.state)
     pm.rewrite_plan(plan, tree)
     tree = read_queue(workspace)
     if tree is None:
@@ -937,6 +947,7 @@ def settle_queue(workspace: Path):
             tree.state["status"] = "active"
         elif not any(l.done_branch for l in leaves):
             tree.state["status"] = "drained"
+            _clear_drained_state(tree.state)
         pm.rewrite_plan(plan, tree)
     tree = read_queue(workspace)
     if tree is None:
