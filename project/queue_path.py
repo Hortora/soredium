@@ -41,8 +41,17 @@ def root_queue_area(path: Path) -> Optional[Path]:
 
 
 def _workspace_of(path: Path) -> Path:
-    """A caller handed the `.notes` directory itself means the workspace it belongs to."""
-    return path.parent if path.name == ".notes" else path
+    """Resolve the workspace that owns the queue for `path`.
+
+    Three forms: `.notes` itself → its parent; a project with a `wksp`
+    symlink → the workspace it points to; anything else → itself.
+    """
+    if path.name == ".notes":
+        return path.parent
+    wksp = path / "wksp"
+    if wksp.is_symlink():
+        return wksp.resolve()
+    return path
 
 
 def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:

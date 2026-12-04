@@ -78,6 +78,29 @@ def test_queue_dir_with_plan_in_workspace(tmp_path):
     assert queue_dir(tmp_path) == tmp_path
 
 
+def test_queue_dir_follows_wksp_symlink(tmp_path):
+    """#658: queue_dir on a project with wksp symlink discovers the workspace queue."""
+    from queue_path import queue_dir
+    from unittest.mock import patch
+    project = tmp_path / "project"
+    project.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (project / "wksp").symlink_to(workspace)
+    notes = workspace / ".notes"
+    notes.mkdir()
+    (notes / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    with patch("queue_path._has_notes_store", return_value=True):
+        result = queue_dir(project)
+    assert result == notes, f"expected {notes}, got {result}"
+
+
+def test_queue_dir_project_without_wksp_unaffected(tmp_path):
+    """A project with no wksp symlink still falls back to itself."""
+    from queue_path import queue_dir
+    assert queue_dir(tmp_path) == tmp_path
+
+
 def test_re_export_from_queue_io():
     """Backward compat — importing from queue_io still works."""
     from queue_io import queue_dir, area_root, root_queue_area, ROOT_QUEUE_MARKER
