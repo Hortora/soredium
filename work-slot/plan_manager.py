@@ -62,6 +62,7 @@ class QueueItem:
     from_main: bool = False
     scale: str = ""
     complexity: str = ""
+    phase: str = ""
 
 
 @dataclass
@@ -297,15 +298,25 @@ def parse_plan(plan_path: Path) -> PlanTree:
                     extra_sections=extra_lines)
 
 
+_PHASE_RE = re.compile(r"^###\s+(.+)")
+
+
 def _parse_queue_lines(lines: list[str]) -> list[QueueItem]:
     items: list[QueueItem] = []
     i = 0
     current_batch = None
+    current_phase = ""
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
 
         if not stripped or stripped.startswith("("):
+            i += 1
+            continue
+
+        phase_m = _PHASE_RE.match(stripped)
+        if phase_m and not line.startswith("  "):
+            current_phase = phase_m.group(1).strip()
             i += 1
             continue
 
@@ -353,6 +364,7 @@ def _parse_queue_lines(lines: list[str]) -> list[QueueItem]:
                 from_main=from_main,
                 scale=scale,
                 complexity=complexity,
+                phase=current_phase,
             )
 
             if is_epic:
@@ -499,7 +511,12 @@ def build_plan_content(branch_slug: str, items: list[QueueItem], date: str,
     if not items:
         lines.append("(empty — issues created during design)")
     else:
+        last_phase = ""
         for item in items:
+            if item.phase != last_phase:
+                if item.phase:
+                    lines.append(f"\n### {item.phase}")
+                last_phase = item.phase
             _write_item(item, lines, indent=0)
 
     if deferred or deferred_raw:

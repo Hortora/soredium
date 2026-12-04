@@ -84,6 +84,25 @@ EMPTY_PLAN = """\
 Started: 2026-08-04
 """
 
+PHASE_PLAN = """\
+# Work Plan — issue-249-goal-playbook
+
+## State
+branch: issue-249-goal-playbook
+state: active
+issue-repo: test/repo
+covers: test/repo#1
+
+## Queue
+### Phase 1: Foundation
+- [x] test/repo#1 — Schema migration
+- [x] test/repo#2 — Core types
+
+### Phase 2: Integration
+- [ ] test/repo#3 — Connector wiring ← active
+- [ ] test/repo#4 — End-to-end tests
+"""
+
 UNIFIED_PLAN = """\
 # Work Plan — issue-42-fix-login
 
@@ -345,6 +364,7 @@ class TestWritePlan:
         NESTED_EPIC_PLAN,
         BATCH_PLAN,
         EMPTY_PLAN,
+        PHASE_PLAN,
     ])
     def test_round_trip(self, tmp_path, content):
         plan_file = tmp_path / ".plan"
@@ -2382,3 +2402,50 @@ covers: 42
         )
         assert result.returncode == 1
         assert "not_found" in result.stdout
+
+
+class TestPhaseHeaders:
+    """#656: optional phase headers in the queue — informative grouping."""
+
+    def test_parse_reads_phase_from_headers(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PHASE_PLAN)
+        tree = plan_manager.parse_plan(plan)
+        items = tree.queue
+        assert items[0].phase == "Phase 1: Foundation"
+        assert items[1].phase == "Phase 1: Foundation"
+        assert items[2].phase == "Phase 2: Integration"
+        assert items[3].phase == "Phase 2: Integration"
+
+    def test_round_trip_preserves_phases(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PHASE_PLAN)
+        tree = plan_manager.parse_plan(plan)
+        plan_manager.rewrite_plan(plan, tree)
+        tree2 = plan_manager.parse_plan(plan)
+        assert [i.phase for i in tree2.queue] == [i.phase for i in tree.queue]
+
+    def test_round_trip_emits_phase_headers(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PHASE_PLAN)
+        tree = plan_manager.parse_plan(plan)
+        plan_manager.rewrite_plan(plan, tree)
+        content = plan.read_text()
+        assert "### Phase 1: Foundation" in content
+        assert "### Phase 2: Integration" in content
+
+    def test_items_without_phase_have_empty_phase(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(SINGLE_ISSUE_PLAN)
+        tree = plan_manager.parse_plan(plan)
+        assert tree.queue[0].phase == ""
+
+    def test_mark_done_preserves_phase(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PHASE_PLAN)
+        tree = plan_manager.parse_plan(plan)
+        plan_manager._mark_completed(tree.queue, IssueRef("test/repo", 3))
+        plan_manager.rewrite_plan(plan, tree)
+        tree2 = plan_manager.parse_plan(plan)
+        assert tree2.queue[2].phase == "Phase 2: Integration"
+        assert tree2.queue[2].completed is True
