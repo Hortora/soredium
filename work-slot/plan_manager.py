@@ -1325,14 +1325,15 @@ def _detect_from_queue(queue_path: Path, workspace_path: Path) -> dict | None:
     total_count = len(queue.items)
     active = queue.active_item()
     state = {
-        "branch": queue.state.branch,
-        "issue-repo": queue.state.issue_repo,
-        "status": queue.state.status,
+        "branch": queue.state.get("branch", ""),
+        "issue-repo": queue.state.get("issue-repo", ""),
+        "status": queue.state.get("status", ""),
     }
-    if queue.state.covers:
-        state["covers"] = queue.state.covers
-    for k, v in queue.state.extra_fields.items():
-        state[k] = v
+    if queue.state.get("covers", ""):
+        state["covers"] = queue.state["covers"]
+    for k, v in queue.state.items():
+        if k not in ("branch", "issue-repo", "status", "covers"):
+            state[k] = v
     return {
         "plan_path": str(queue_path),
         "active_issue": active.ref if active else None,

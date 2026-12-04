@@ -112,9 +112,9 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
         queue = read_queue(workspace)
         if queue:
             plan_file = qdir / ".plan" if (qdir / ".plan").exists() else queue_path
-            if queue.state.branch != branch:
+            if queue.state.get("branch", "") != branch:
                 write_field(plan_file, "branch", branch)
-            if covers and queue.state.covers and covers != queue.state.covers:
+            if covers and queue.state.get("covers", "") and covers != queue.state.get("covers", ""):
                 write_field(plan_file, "covers", covers)
             return ScaffoldResult(
                 plan_path=str(queue_path),
