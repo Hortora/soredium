@@ -1017,17 +1017,29 @@ def _item_finished_already_answered(ctx) -> bool:
 
 
 def _mark_done_on_branch(ctx) -> list[str] | None:
-    """Mark the active item done on its branch. On the base branch there is no
-    branch to mark it done on, and this sequence never closes an item outright:
-    that would record work as finished that nothing has landed."""
-    if not ctx.plan_path or not ctx.branch or ctx.branch == ctx.base_branch:
+    """Mark the active item done on its branch.
+
+    When the checkout is on the base branch, fall back to the .plan state's
+    branch field (the work may be on a feature branch even though the checkout
+    has returned to main). When there is no branch at all, mark the item
+    completed directly — the work is on main and there is nothing to land.
+    """
+    if not ctx.plan_path:
         return None
     from queue_io import read_queue
     q = read_queue(Path(ctx.workspace))
     if q and next((l for l in _plan_manager().flatten_leaves(q) if l.active), None) is None:
         return None
+    branch = ctx.branch
+    if not branch or branch == ctx.base_branch:
+        state_branch = q.state.get("branch", "") if q else ""
+        if state_branch and state_branch != ctx.base_branch:
+            branch = state_branch
+        else:
+            return ["python3", str(_PLAN_MANAGER), "mark-done",
+                    str(ctx.plan_path), "on-main"]
     return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
-            f"branch={ctx.branch}"]
+            f"branch={branch}"]
 
 
 def _queue_file(ctx) -> str:

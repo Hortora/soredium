@@ -751,24 +751,46 @@ def activate(plan_path: Path, ref: str = "") -> dict:
     return {"ref": target.ref, "title": target.title, "already": already}
 
 
-def mark_done(plan_path: Path, branch: str = "") -> dict:
+def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
     """Mark the active item done on its branch without closing it, and activate the next.
 
     Nothing is landed, stamped or closed on GitHub: the close ceremony does that
     later for every done item, in queue order. The branch is recorded on the item
     because the State section only ever names the active item's branch.
+
+    When `on_main=True`, the item is completed directly (checked [x]) without
+    recording a done_branch — the work is already on the base branch and there
+    is nothing to land.
     """
     tree = parse_plan(plan_path)
     leaves = flatten_leaves(tree)
     active_idx = next((i for i, leaf in enumerate(leaves) if leaf.active), None)
     if active_idx is None:
         raise MarkDoneError("no_active_issue", "the queue has no active item to mark done")
+
+    done_leaf = leaves[active_idx]
+
+    if on_main:
+        _mark_completed(tree.queue, done_leaf.ref)
+        next_leaf = _next_open_leaf(leaves, active_idx)
+        if next_leaf:
+            _mark_active(tree.queue, next_leaf.ref)
+        tree.current_issue = next_leaf.ref if next_leaf else None
+        tree.state["branch"] = ""
+        if "covers" in tree.state or next_leaf:
+            tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
+        rewrite_plan(plan_path, tree)
+        pending = sum(1 for leaf in flatten_leaves(parse_plan(plan_path)) if leaf.done_branch)
+        return {"done": done_leaf.ref, "branch": "",
+                "next": next_leaf.ref if next_leaf else None,
+                "next_title": next_leaf.title if next_leaf else "",
+                "pending": pending}
+
     branch = branch or tree.state.get("branch", "")
     if not branch:
         raise MarkDoneError(
             "no_branch", "the queue names no branch for the active item; pass branch=<name>")
 
-    done_leaf = leaves[active_idx]
     state_branch = tree.state.get("branch", "")
     if not state_branch and branch:
         raise MarkDoneError(
@@ -1892,7 +1914,8 @@ def main() -> int:
 
     elif command == "mark-done":
         try:
-            result = mark_done(plan_path, branch=opts.get("branch", ""))
+            result = mark_done(plan_path, branch=opts.get("branch", ""),
+                               on_main="on-main" in opts)
         except MarkDoneError as e:
             print(f"ERROR={e.code}")
             print(f"ERROR_DETAIL={e}")

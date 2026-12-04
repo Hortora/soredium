@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-end"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
-from queue_io import read_queue, Queue, QueueItem, QueueState
+from queue_io import read_queue, Queue, QueueItem
 from queue_test_helpers import write_queue
 from plan_manager import flatten_leaves
 
@@ -45,7 +45,7 @@ def _make_queue(ws: Path, branch: str = "issue-1-feat",
     write_queue(ws, Queue(
         items=[QueueItem(ref=f"{issue_repo}#{number}", title=title,
                          completed=False, active=True)],
-        state=QueueState(branch=branch, issue_repo=issue_repo, status="active"),
+        state={"branch": branch, "issue-repo": issue_repo, "status": "active"},
     ))
 
 
@@ -490,7 +490,7 @@ class TestAdvance:
                 QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
                 QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
+            state={"branch": "b", "issue-repo": "test/repo", "status": "active"},
         ))
 
         next_item = advance(ws, "test/repo#1")
@@ -517,8 +517,8 @@ class TestAdvance:
                 QueueItem(ref="test/repo#1", title="First", completed=True, active=False),
                 QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="old-branch", issue_repo="test/repo", status="active",
-                             covers="test/repo#1"),
+            state={"branch": "old-branch", "issue-repo": "test/repo", "status": "active",
+                             "covers": "test/repo#1"},
         ))
 
         next_item = settle_queue(ws)
@@ -539,7 +539,7 @@ class TestAdvance:
             items=[
                 QueueItem(ref="test/repo#1", title="Only", completed=False, active=True),
             ],
-            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
+            state={"branch": "b", "issue-repo": "test/repo", "status": "active"},
         ))
 
         next_item = advance(ws, "test/repo#1")
@@ -562,8 +562,8 @@ class TestAdvance:
                 QueueItem(ref="test/repo#1", title="First", completed=True, active=False),
                 QueueItem(ref="test/repo#2", title="Second", completed=True, active=False),
             ],
-            state=QueueState(branch="old-branch", issue_repo="test/repo", status="active",
-                             covers="test/repo#1"),
+            state={"branch": "old-branch", "issue-repo": "test/repo", "status": "active",
+                             "covers": "test/repo#1"},
         ))
 
         next_item = settle_queue(ws)
@@ -584,7 +584,7 @@ class TestAdvance:
                 QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
                 QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="b", issue_repo="test/repo", status="active"),
+            state={"branch": "b", "issue-repo": "test/repo", "status": "active"},
         ))
 
         advance(ws, "test/repo#1")
@@ -659,7 +659,7 @@ class TestCloseIntegration:
                 QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
                 QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
             ],
-            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -708,7 +708,7 @@ class TestCloseIntegration:
 
         write_queue(ws, Queue(
             items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -755,7 +755,7 @@ class TestCloseIntegration:
 
         write_queue(ws, Queue(
             items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
         ))
         subprocess.run(["git", "-C", str(ws), "add", ".plan"],
                        capture_output=True, check=True)
@@ -802,7 +802,7 @@ class TestCloseIntegration:
         ws.mkdir()
         write_queue(ws, Queue(
             items=[QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True)],
-            state=QueueState(branch="nonexistent", issue_repo="test/repo", status="active"),
+            state={"branch": "nonexistent", "issue-repo": "test/repo", "status": "active"},
         ))
 
         from unittest.mock import patch
