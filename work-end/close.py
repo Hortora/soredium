@@ -1129,17 +1129,21 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     entries = batch_entries(workspace, queue) if queue else []
     repos = [repo for repo, *_ in discover_repo_topology(workspace)]
 
+    slot_root = _slot_dir_of(workspace)
     missing = []
     for entry in entries:
         if not entry.done and not land_active:
             entry.targets = []      # handled below like an active item that was never started
             continue
         entry.targets = resolve(workspace, entry.branches)
-        if entry.done and not entry.targets and not any(
-                _branch_exists(repo, b) for repo in repos for b in entry.branches):
-            missing.append(
-                f"{entry.issue} is marked done on branch '{entry.branches[0]}', which exists "
-                f"in no repo — nothing was landed. Restore the branch or correct the queue.")
+        if entry.done and not entry.targets:
+            in_project = any(_branch_exists(repo, b) for repo in repos for b in entry.branches)
+            in_slot_root = (slot_root is not None and
+                            any(_branch_exists(slot_root, b) for b in entry.branches))
+            if not in_project and not in_slot_root:
+                missing.append(
+                    f"{entry.issue} is marked done on branch '{entry.branches[0]}', which exists "
+                    f"in no repo — nothing was landed. Restore the branch or correct the queue.")
     if missing:
         return CloseResult(success=False, errors=missing)
 

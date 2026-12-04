@@ -833,3 +833,51 @@ class TestWorkEndAtIntervals:
         self._two_done_and_one_in_progress(proj, ws)
         result = _close(proj, ws)
         assert result.success and result.closed_items == ["test/repo#1", "test/repo#2", "test/repo#3"]
+
+
+class TestSlotCoordinationBranch:
+    """#655: a done item whose branch exists only in the slot root (coordination
+    branch) should complete without landing, not error."""
+
+    def test_done_item_with_coordination_only_branch_succeeds(self, repos):
+        """When a sub-project's done_branch exists in the slot root but not in
+        project repos, the ceremony completes that item without landing it."""
+        proj, ws = repos
+        slot_root = ws.parent / "slot"
+        _init_repo(slot_root)
+        (slot_root / ".slot").write_text("# Slot\n")
+
+        _branch(slot_root, "issue-1022-runtime-statement-match",
+                {"notes.md": "coordination"}, reviewed=True)
+
+        _queue(ws, [("test/repo#1022", "issue-1022-runtime-statement-match")],
+               active="", branch="")
+
+        with patch("close.discover_repo_topology") as m, \
+             patch("close._detect_slot_root", return_value=slot_root), \
+             patch("close._slot_dir_of", return_value=slot_root):
+            m.return_value = [(proj, "main", "direct", None, "origin", "")]
+            result = close(ws, land_active=False)
+
+        assert result.success, f"ceremony failed: {result.errors}"
+        assert "test/repo#1022" in result.closed_items
+
+    def test_done_item_with_truly_missing_branch_still_errors(self, repos):
+        """When a done item's branch exists nowhere — not in project repos and
+        not in the slot root — the ceremony still errors."""
+        proj, ws = repos
+        slot_root = ws.parent / "slot"
+        _init_repo(slot_root)
+        (slot_root / ".slot").write_text("# Slot\n")
+
+        _queue(ws, [("test/repo#99", "branch-that-exists-nowhere")],
+               active="", branch="")
+
+        with patch("close.discover_repo_topology") as m, \
+             patch("close._detect_slot_root", return_value=slot_root), \
+             patch("close._slot_dir_of", return_value=slot_root):
+            m.return_value = [(proj, "main", "direct", None, "origin", "")]
+            result = close(ws, land_active=False)
+
+        assert not result.success
+        assert any("exists in no repo" in e for e in result.errors)
