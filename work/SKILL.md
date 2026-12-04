@@ -274,20 +274,23 @@ Present four things, then recommend:
 
 | Situation | Recommend |
 |-----------|-----------|
-| Enough room, no done items waiting | **Continue** |
-| Enough room, done items piling up (DONE_WAITING >= 2) | **End then continue** — land what's done, keep working |
-| Not enough room, done items waiting | **End and stop** |
+| Enough room | **Continue** |
+| Not enough room, done items waiting | **Wrap and stop** (next session runs `work end` to land) |
 | Not enough room, nothing done waiting | **Wrap and stop** |
+
+Done items piling up is normal and cheap — `work done` is one line,
+done items sit safely until a session runs `work end`. Never recommend
+"end then continue": the ceremony is expensive (review, diary, issues,
+squash, land, publish, blog, handoff) and wastes the context the
+session has already built. Run `work end` once, when stopping.
 
 Examples:
 - "Continue — context is ~30% used, next task is S/Low and builds
   directly on the work we just did"
-- "End then continue — 3 items waiting to land, context is ~40% used,
-  next task is S and same domain"
-- "End and stop — context is ~70% used, next task is M/High in a
-  different area, 2 items waiting"
 - "Wrap — context is ~60% used, next task is a topic change, fresh
   session will reason better"
+- "Wrap — context is ~70% used, 2 done items waiting, next session
+  runs work end to land them"
 
 Compressed context is not always bad — when the session moved in one
 direction, compressed understanding is still better than a cold start
