@@ -909,6 +909,7 @@ def advance(workspace: Path, expected_issue: str):
     if next_leaf:
         pm._mark_active(tree.queue, next_leaf.ref)
         tree.state["status"] = "active"
+        _clear_drained_state(tree.state)
     else:
         tree.state["status"] = "drained"
         _clear_drained_state(tree.state)
@@ -945,6 +946,7 @@ def settle_queue(workspace: Path):
         if next_open:
             pm._mark_active(tree.queue, next_open.ref)
             tree.state["status"] = "active"
+            _clear_drained_state(tree.state)
         elif not any(l.done_branch for l in leaves):
             tree.state["status"] = "drained"
             _clear_drained_state(tree.state)

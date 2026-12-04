@@ -504,6 +504,31 @@ class TestAdvance:
         assert leaves[0].active is False
         assert leaves[1].active is True
         assert q.state.get("status", "") == "active"
+        assert q.state.get("branch", "") == "", \
+            "branch must be cleared when advancing — the new item has no branch yet"
+
+    def test_settle_queue_clears_branch_when_activating_next(self, tmp_path: Path) -> None:
+        from close import settle_queue
+
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="First", completed=True, active=False),
+                QueueItem(ref="test/repo#2", title="Second", completed=False, active=False),
+            ],
+            state=QueueState(branch="old-branch", issue_repo="test/repo", status="active",
+                             covers="test/repo#1"),
+        ))
+
+        next_item = settle_queue(ws)
+        assert next_item is not None
+        assert str(next_item.ref) == "test/repo#2"
+
+        q = read_queue(ws)
+        assert q.state.get("status", "") == "active"
+        assert q.state.get("branch", "") == "", \
+            "branch must be cleared when activating next — the new item has no branch yet"
 
     def test_advance_last_item_drains(self, tmp_path: Path) -> None:
         from close import advance
