@@ -466,6 +466,50 @@ def apply_move_on_gate(args: dict[str, str]) -> tuple[dict[str, str], list[str],
     return result, lines, False
 
 
+def apply_branch_decision(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
+    """Handle branch_matches_no_open_item decisions.
+
+    When step_done=branch_decision arrives, execute the chosen option.
+    switch_to_base_branch checks out the base branch in both project and
+    workspace repos, then re-routes as continue.
+    """
+    if args.get("step_done") != "branch_decision":
+        return args, [], False
+    choice = args.get("choice", "")
+    if not choice:
+        return args, ["ACTION=error", "ERROR=missing_choice",
+                      "DETAIL=step_done=branch_decision requires choice=switch_to_base_branch|add_item_for_this_branch"], True
+
+    result = dict(args)
+    lines: list[str] = []
+
+    if choice == "switch_to_base_branch":
+        base = args.get("base_branch", "main")
+        from git_util import git
+        for repo_key in ("project", "workspace"):
+            repo_path = args.get(repo_key, "")
+            if not repo_path or not Path(repo_path).is_dir():
+                continue
+            current = git(Path(repo_path), "branch", "--show-current")
+            if current.stdout.strip() == base:
+                continue
+            checkout = git(Path(repo_path), "checkout", base)
+            if checkout.returncode != 0:
+                lines += ["ACTION=error", "ERROR=checkout_failed",
+                           f"DETAIL=git checkout {base} failed in {repo_key}: {checkout.stderr.strip()}"]
+                return args, lines, True
+            lines.append(f"SWITCHED={repo_key}:{base}")
+        result["command"] = "continue"
+        result["branch"] = base
+        result["on_main"] = "yes"
+        for key in ("step_done", "choice"):
+            result.pop(key, None)
+        return result, lines, False
+
+    return args, ["ACTION=error", "ERROR=invalid_choice",
+                  f"DETAIL=unknown choice '{choice}'; expected switch_to_base_branch|add_item_for_this_branch"], True
+
+
 def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     """Turn `continue`/`next` into the pipeline the queue calls for.
 
@@ -645,7 +689,7 @@ def build_context(args: dict[str, str]) -> WorkContext:
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
     saved = progress.get("branch_name_produced")
-    if saved:
+    if saved and (branch == base or not branch):
         branch = saved
     elif branch == base or not branch:
         fallback = args.get("branch_name", "")
@@ -1400,6 +1444,12 @@ def main() -> int:
     if gate_stop:
         trace_stop(args, gate_lines)
         return 1 if "ACTION=error" in gate_lines else 0
+    args, bd_lines, bd_stop = apply_branch_decision(args)
+    for line in bd_lines:
+        print(line)
+    if bd_stop:
+        trace_stop(args, bd_lines)
+        return 1 if "ACTION=error" in bd_lines else 0
     args, route_lines, stop = apply_route(args)
     for line in route_lines:
         print(line)
