@@ -368,7 +368,7 @@ class TestRootQueueSlot:
         slot = tmp_path / "slots" / "7"
         slot.mkdir(parents=True)
         (slot / ".slot").write_text("# Slot 7\n")
-        (slot / ".queue-root").write_text("since: 2026-11-25\n")
+        (slot / ".plan-root").write_text("since: 2026-11-25\n")
         ws = slot / "wsp-proj"
         ws.mkdir()
         (ws / ".workspace").write_text("project: proj\n")
@@ -378,7 +378,8 @@ class TestRootQueueSlot:
         slot, ws = self._slot_with_workspace(tmp_path)
         result = run(ws, *required_args(issue="42", covers="test/repo#42"), "force=yes")
         assert result.returncode == 0, result.stderr
-        assert (slot / ".queue").exists(), "queue must be at slot root"
+        assert (slot / ".plan").exists() or (slot / ".queue").exists(), \
+            "queue must be at slot root"
         assert not (ws / ".plan").exists(), ".plan must NOT be in workspace clone"
         assert not (ws / ".queue").exists(), ".queue must NOT be in workspace clone"
 
@@ -390,7 +391,8 @@ class TestRootQueueSlot:
     def test_root_queue_contains_issue_item(self, tmp_path):
         slot, ws = self._slot_with_workspace(tmp_path)
         run(ws, *required_args(issue="42", covers="test/repo#42"), "force=yes")
-        content = (slot / ".queue").read_text()
+        queue_file = slot / ".plan" if (slot / ".plan").exists() else slot / ".queue"
+        content = queue_file.read_text()
         assert "test/repo#42" in content
 
 

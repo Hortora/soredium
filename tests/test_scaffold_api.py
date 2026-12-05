@@ -126,6 +126,48 @@ def test_scaffold_result_has_no_meta_path():
         assert result.plan_path is not None
 
 
+class TestNotesStoreQueue:
+    """#619 regression: scaffold must not overwrite an existing .plan in a
+    notes-store layout where queue_dir returns a directory other than workspace."""
+
+    def _notes_layout(self, tmp):
+        """Set up a workspace with a .notes/ directory holding the queue as .plan."""
+        ws = Path(tmp)
+        notes = ws / ".notes"
+        notes.mkdir()
+        (notes / ".git").mkdir()  # marks it as a notes store
+        return ws, notes
+
+    def test_existing_plan_in_notes_dir_is_preserved(self, monkeypatch):
+        import tempfile
+        import queue_io as _qio
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, notes = self._notes_layout(tmp)
+            existing = (
+                "# Work Plan — existing\n\n"
+                "## State\nbranch: old-branch\nissue-repo: org/repo\n"
+                "status: active\ncovers: org/repo#1\nstate: active\n\n"
+                "## Queue\n"
+                "- [x] org/repo#1 — First item\n"
+                "- [ ] org/repo#2 — Second item ← active\n"
+                "- [ ] org/repo#3 — Third item\n"
+            )
+            (notes / ".plan").write_text(existing)
+
+            monkeypatch.setattr(_qio, "queue_dir", lambda ws: notes)
+
+            result = scaffold(ws, branch="new-branch", project_sha="abc123",
+                              issue="2", issue_repo="org/repo",
+                              covers="org/repo#2")
+
+            assert result.created is False
+            content = (notes / ".plan").read_text()
+            assert "org/repo#1" in content
+            assert "org/repo#2" in content
+            assert "org/repo#3" in content
+            assert "new-branch" in content
+
+
 class TestBypassClosure:
     """scaffold must route .plan writes through plan_io."""
 
