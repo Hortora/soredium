@@ -18,7 +18,7 @@ from areas import work_end_preview, Area, RepoState, WorkEndPreview
 
 
 def _init_repo(path: Path) -> Path:
-    subprocess.run(["git", "init", str(path)], capture_output=True, check=True)
+    subprocess.run(["git", "init", "-b", "main", str(path)], capture_output=True, check=True)
     subprocess.run(["git", "-C", str(path), "commit", "--allow-empty", "-m", "init"],
                    capture_output=True, check=True)
     return path
