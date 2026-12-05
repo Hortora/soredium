@@ -328,3 +328,44 @@ class TestThroughMain:
         assert out.index("ALIGNMENT_REPAIRED=workspace_behind") < out.index("ROUTE_REASON=")
         assert "ROUTE_REASON=branch_item_activated" in out
         assert "ACTIVATED=o/r#7" in out
+
+
+class TestBranchNamePersistence:
+    """#616: branch_name judgment step must persist the decided name in progress."""
+
+    def test_branch_name_saved_to_progress(self, repos, monkeypatch, capsys):
+        project, workspace = repos
+        (workspace / ".plan").write_text(
+            "# Work Plan\n\n## State\nbranch: \nissue-repo: o/r\n"
+            "status: active\ncovers: o/r#42\nstate: active\n\n## Queue\n"
+            "- [ ] o/r#42 — Fix ← active\n")
+        g(workspace, "add", ".plan")
+        g(workspace, "commit", "-q", "-m", "queue")
+        started(project, "issue-42-fix")
+        started(workspace, "issue-42-fix")
+        monkeypatch.setattr(sys, "argv", [
+            "work.py", "start", f"project={project}", f"workspace={workspace}",
+            f"plan_path={workspace / '.plan'}",
+            "base_branch=main", "branch=issue-42-fix", "on_main=no",
+            "step_done=branch_name", "outcome=completed", "produced=1",
+            "issue_n=42", "issue_repo=o/r", "covers=o/r#42"])
+
+        work.main()
+
+        from progress import Progress
+        p = Progress.load(workspace)
+        assert p.get("branch_name_produced") == "issue-42-fix"
+
+    def test_branch_name_recovered_on_resume(self, repos, monkeypatch):
+        project, workspace = repos
+        from progress import Progress
+        p = Progress.load(workspace)
+        p.set("branch_name_produced", "issue-42-fix")
+        p.set("branch_name", "done")
+        p.save(workspace)
+
+        args = {"branch": "main", "base_branch": "main", "workspace": str(workspace),
+                "project": str(project), "command": "start", "on_main": "yes",
+                "in_slot": "no", "issue_n": "42", "issue_repo": "o/r"}
+        ctx = work.build_context(args)
+        assert ctx.branch == "issue-42-fix"

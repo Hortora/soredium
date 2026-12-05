@@ -1454,6 +1454,10 @@ def main() -> int:
                 answered = Progress.load(ctx.workspace)
                 answered.set(ITEM_FINISHED_ANSWER, args["finished"])
                 answered.save(ctx.workspace)
+            if step_name == "branch_name" and ctx.branch and ctx.branch != ctx.base_branch:
+                p = Progress.load(ctx.workspace)
+                p.set("branch_name_produced", ctx.branch)
+                p.save(ctx.workspace)
         ctx.progress = Progress.load(ctx.workspace)
         worktrace.record("step", repo=ctx.workspace, branch=ctx.branch, command=command,
                          step=step_name, outcome=response.outcome.value,
