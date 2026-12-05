@@ -855,6 +855,11 @@ START_STEPS: list[StepDef] = [
             action_context_fn=_recover_plan_context,
             handler="handlers/recover-plan-offer.md"),
     StepDef("design_routing", "start", StepType.MECHANICAL),
+    StepDef("duplicate_check", "start", StepType.MECHANICAL,
+            script_fn=lambda ctx: [
+                "python3", str(_WORK_START_DIR / "duplicate_check.py"),
+                f"covers={ctx.covers}",
+                f"issue-repo={ctx.issue_repo}"]),
     StepDef("scaffold", "start", StepType.MECHANICAL,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_START_DIR / "scaffold.py"),

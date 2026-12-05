@@ -53,7 +53,7 @@ if _project_dir not in sys.path:
 _soredium_root = str(Path(__file__).resolve().parent.parent)
 if _soredium_root not in sys.path:
     sys.path.insert(0, _soredium_root)
-from plan_io import parse_covers, write_field, write_plan
+from plan_io import write_field, write_plan
 from queue_io import read_queue
 
 
@@ -226,23 +226,6 @@ def main() -> int:
 
     covers = params.get("covers", "") or params.get("issue", "")
     issue_repo = params.get("issue-repo", "")
-    if covers and issue_repo and _wl and params.get("skip-duplicate-check") != "yes":
-        try:
-            import os as _os
-            _db = _os.environ.get("WORKLOG_DB")
-            _conn = _wl.connect(_db) if _db else _wl.connect()
-            for n in parse_covers(covers):
-                active = _wl.check_active_work(_conn, n, issue_repo)
-                if active:
-                    for item in active:
-                        print(f"DUPLICATE_CONFLICT=#{n} active on {item['branch']} ({item['location']}) at {item['repo_path']}")
-                    print("DUPLICATE=yes")
-                    print(f"HINT=pass skip-duplicate-check=yes to override")
-                    _conn.close()
-                    return 1
-            _conn.close()
-        except Exception:
-            pass
 
     from verification.postconditions import pre_work_start
     vfindings = pre_work_start(workspace, branch=params["branch"])
