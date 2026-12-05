@@ -644,10 +644,13 @@ def build_context(args: dict[str, str]) -> WorkContext:
     progress = Progress.load(ws)
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
-    if branch == base or not branch:
-        saved = progress.get("branch_name_produced") or args.get("branch_name", "")
-        if saved:
-            branch = saved
+    saved = progress.get("branch_name_produced")
+    if saved:
+        branch = saved
+    elif branch == base or not branch:
+        fallback = args.get("branch_name", "")
+        if fallback:
+            branch = fallback
     from repo_state import classify_repos as _classify_repos
     repos = _classify_repos(
         project=proj,

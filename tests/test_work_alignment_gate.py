@@ -356,7 +356,7 @@ class TestBranchNamePersistence:
         p = Progress.load(workspace)
         assert p.get("branch_name_produced") == "issue-42-fix"
 
-    def test_branch_name_recovered_on_resume(self, repos, monkeypatch):
+    def test_branch_name_recovered_on_resume_from_main(self, repos, monkeypatch):
         project, workspace = repos
         from progress import Progress
         p = Progress.load(workspace)
@@ -369,3 +369,20 @@ class TestBranchNamePersistence:
                 "in_slot": "no", "issue_n": "42", "issue_repo": "o/r"}
         ctx = work.build_context(args)
         assert ctx.branch == "issue-42-fix"
+
+    def test_branch_name_recovered_on_resume_from_stale_branch(self, repos, monkeypatch):
+        """#617: when the checkout is on an old feature branch (not main),
+        the persisted branch name must still be used."""
+        project, workspace = repos
+        from progress import Progress
+        p = Progress.load(workspace)
+        p.set("branch_name_produced", "issue-48-new")
+        p.set("branch_name", "done")
+        p.save(workspace)
+
+        args = {"branch": "issue-45-old", "base_branch": "main",
+                "workspace": str(workspace), "project": str(project),
+                "command": "start", "on_main": "no",
+                "in_slot": "no", "issue_n": "48", "issue_repo": "o/r"}
+        ctx = work.build_context(args)
+        assert ctx.branch == "issue-48-new"
