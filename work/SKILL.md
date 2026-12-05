@@ -210,8 +210,10 @@ command again: it resumes at that step. Do not carry on by hand.
 
 When it completes it prints one `STEP_<NAME>=` line per step. Relay them. If
 there is an `ATTENTION=` line, tell the user what could not be done and why.
-Then run the command on the `THEN=` line: after a finished item it scaffolds
-the next one, and you stop there without beginning the work.
+The `THEN=` continue pipeline is auto-executed by `work.py` — you do not need
+to run it. Its output (`THEN_EXECUTING=` followed by the continue pipeline's
+`ACTION=` lines) appears after the sequence report. Handle any judgment steps
+from the continue pipeline as usual, then stop without beginning the work.
 
 ---
 

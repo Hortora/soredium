@@ -145,6 +145,7 @@ class TestWrap:
         assert g(world["project_remote"], "rev-parse", "refs/heads/main") == before
         assert result["ITEM_FINISHED"] == "yes"
         assert "scaffold the next item" in result["THEN"]
+        assert "auto-executed" in result["THEN"]
         assert g(world["workspace"], "status", "--porcelain") == "", "the queue change is committed"
 
     def test_unfinished_item_stays_active(self, world):
@@ -159,12 +160,22 @@ class TestWrap:
         assert first.active and not first.done_branch
         assert result["ITEM_FINISHED"] == "no"
         assert "continues the current item" in result["THEN"]
+        assert "auto-executed" in result["THEN"]
 
     def test_the_answer_is_required(self, world):
         drive_to_item_finished(world, "wrap")
         result = answer(world, "wrap", "item_finished")
         assert result["ACTION"] == "error" and result["ERROR"] == "answer_required"
         assert run(world, "wrap")["ACTION"] == "item_finished"
+
+    def test_then_is_auto_executed(self, world):
+        """THEN= continue pipeline runs mechanically after wrap completes (#626)."""
+        drive_to_item_finished(world, "wrap")
+        answer(world, "wrap", "item_finished", "finished=yes")
+        result = answer(world, "wrap", "handoff")
+        assert "THEN_EXECUTING" in result, "continue should auto-execute after wrap"
+        assert "work.py" in result["THEN_EXECUTING"]
+        assert "continue" in result["THEN_EXECUTING"]
 
     def test_a_repeated_first_call_resumes_where_it_stopped(self, world):
         assert run(world, "wrap")["ACTION"] == "review"

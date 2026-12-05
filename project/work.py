@@ -1272,8 +1272,12 @@ def record_step_report(step, ctx, result: dict) -> None:
     progress.save(ctx.workspace)
 
 
-def sequence_report(command: str, workspace: Path) -> list[str]:
-    """One line per step of a finished wrap or end, and what to run next."""
+def sequence_report(command: str, workspace: Path) -> tuple[list[str], list[str] | None]:
+    """One line per step of a finished wrap or end, and what to run next.
+
+    Returns (lines, then_cmd) where then_cmd is the command to auto-execute
+    after the report is printed, or None if no follow-up is needed.
+    """
     from progress import Progress
     progress = Progress.load(workspace)
     lines = []
@@ -1293,9 +1297,10 @@ def sequence_report(command: str, workspace: Path) -> list[str]:
                      + " reported something they could not do; tell the user what and why")
     finished = progress.get(ITEM_FINISHED_ANSWER, "")
     lines.append(f"ITEM_FINISHED={finished or 'unanswered'}")
-    lines.append("THEN=python3 " + str(Path(__file__).resolve()) + " continue"
-                 + ("   (scaffold the next item; do not begin it)" if finished == "yes"
-                    else "   (next session: continues the current item)"))
+    then_cmd = [sys.executable, str(Path(__file__).resolve()), "continue"]
+    lines.append("THEN=" + ("scaffold the next item" if finished == "yes"
+                            else "continues the current item")
+                 + " (auto-executed)")
     from queue_io import read_queue as _rq
     _q = _rq(workspace)
     if _q:
@@ -1310,7 +1315,7 @@ def sequence_report(command: str, workspace: Path) -> list[str]:
             lines.append(f"NEXT_SCALE={_next.scale or 'unknown'}")
             lines.append(f"NEXT_COMPLEXITY={_next.complexity or 'unknown'}")
         lines.append(f"DONE_WAITING={len([l for l in _lv if l.done_branch])}")
-    return lines
+    return lines, then_cmd
 
 
 PIPELINES: dict[str, list[StepDef]] = {
@@ -1485,6 +1490,7 @@ def main() -> int:
         worktrace.record(f"work-{command}-stopped", repo=ctx.workspace, branch=ctx.branch,
                          result="error", reason=result.get("ERROR", ""), step=result.get("STEP", ""),
                          detail=str(result.get("DETAIL", ""))[:300])
+    then_cmd = None
     if result.get("ACTION") == "complete":
         worktrace.record(f"work-{command}-complete", repo=ctx.workspace, branch=ctx.branch,
                          project=str(ctx.project), issue=args.get("covers", ""),
@@ -1496,7 +1502,8 @@ def main() -> int:
                     worktrace.work_started(repo, branch, covers=args.get("covers", ""),
                                            location="slot" if ctx.in_slot else "primary")
         if sequence:
-            for line in sequence_report(command, ctx.workspace):
+            lines, then_cmd = sequence_report(command, ctx.workspace)
+            for line in lines:
                 print(line)
         end_run(ctx.workspace)
         problem = start_made_no_branch(args) if command == "start" else ""
@@ -1505,6 +1512,10 @@ def main() -> int:
             return 1
     for k, v in result.items():
         print(f"{k}={v}")
+    if then_cmd:
+        print(f"THEN_EXECUTING={' '.join(then_cmd)}")
+        proc = subprocess.run(then_cmd)
+        return proc.returncode
     return 0
 
 
