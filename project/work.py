@@ -229,7 +229,7 @@ def apply_alignment(args: dict[str, str]) -> tuple[dict[str, str], list[str], bo
         return args, [], False
     if command == "start" and args.get("issue_n"):
         return args, [], False
-    if args.get("in_slot") == "yes" or not args.get("project") or not args.get("workspace"):
+    if not args.get("project") or not args.get("workspace"):
         return args, [], False
     project, workspace = Path(args["project"]), Path(args["workspace"])
     if project.resolve() == workspace.resolve():

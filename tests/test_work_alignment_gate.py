@@ -244,15 +244,33 @@ class TestSkipped:
         g(project, "checkout", "-q", "-b", "issue-7-x")
         return project, workspace
 
-    @pytest.mark.parametrize("extra", [
-        {"step_done": "resolve_issue"},
-        {"in_slot": "yes"},
-    ])
-    def test_gate_does_not_run(self, repos, extra):
+    def test_mid_pipeline_call_is_skipped(self, repos):
         project, workspace = self._misaligned(repos)
         before = snapshot(workspace)
-        assert call(project, workspace, **extra)[1:] == ([], False)
+        assert call(project, workspace, step_done="resolve_issue")[1:] == ([], False)
         assert snapshot(workspace) == before
+
+    def test_slot_with_separate_repos_runs_alignment(self, repos):
+        """#628: slots with separate project and workspace repos must
+        run alignment — the in_slot guard was removed."""
+        project, workspace = self._misaligned(repos)
+        args, lines, stop = call(project, workspace, in_slot="yes")
+        assert lines[0] == "ALIGNMENT_REPAIRED=workspace_behind"
+        assert g(workspace, "symbolic-ref", "--short", "HEAD") == "issue-7-x"
+
+    def test_slot_project_behind_repairs_workspace(self, repos):
+        """#628: after work-end lands to main, workspace on old branch
+        must be detected and repaired even in a slot."""
+        project, workspace = repos
+        g(workspace, "checkout", "-q", "-b", "issue-1167-retention")
+        commit(workspace, "stale-work.txt")
+
+        args, lines, stop = call(project, workspace, in_slot="yes")
+
+        assert not stop
+        assert lines[0] == "ALIGNMENT_REPAIRED=project_behind"
+        assert g(workspace, "symbolic-ref", "--short", "HEAD") == "main"
+        assert args["on_main"] == "yes"
 
     def test_named_start_is_not_gated(self, repos):
         project, workspace = self._misaligned(repos)
