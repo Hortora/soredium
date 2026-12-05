@@ -826,6 +826,28 @@ def follow(repo: Path | str, canon: Optional[Canonical] = None) -> str:
 
 # --- landing ---
 
+def _patches_landed(repo: Path, tip: str, onto: str, own_base: str) -> bool:
+    """True when every commit the branch would contribute is already on the base.
+
+    Uses patch-id comparison (git cherry) to detect content equivalence
+    regardless of commit SHA.  Handles the partial-landing recovery case
+    where a prior session landed the branch (rebase + advance) but crashed
+    before syncing the clone (#619).
+    """
+    args = ["cherry", onto, tip]
+    if own_base:
+        effective = _sha(repo, own_base)
+        if effective and _is_ancestor(repo, effective, tip):
+            args.append(effective)
+    result = git(repo, *args)
+    if result.returncode != 0:
+        return False
+    cherry = result.stdout.strip()
+    if not cherry:
+        return True
+    return all(line.startswith("-") for line in cherry.splitlines())
+
+
 def _prepare(repo: Path, branch: str, canon: Canonical, own_base: str = "") -> Optional[str]:
     """Rebase the branch onto canonical's base as it is on disk.
 
@@ -841,6 +863,8 @@ def _prepare(repo: Path, branch: str, canon: Canonical, own_base: str = "") -> O
         raise SyncError("no_branch", f"{repo.name}: branch {branch} does not exist")
     base_in_repo = _onto(repo, canon)
     if base_in_repo and _is_ancestor(repo, tip, base_in_repo):
+        return None
+    if base_in_repo and _patches_landed(repo, tip, base_in_repo, own_base):
         return None
     return rebase(repo, branch, canon, own_base)
 

@@ -1129,3 +1129,116 @@ class TestPublishRunsTheBaseBranchsHooks:
             where = Path(options[1].split("=", 1)[1])
             assert (where / "pre-push").read_text() == LINEAR_HOOK.read_text()
         assert not where.exists()
+
+
+class TestPartialLandingRecovery:
+    """#619: prior session lands branches to canonical but crash prevents
+    slot sync. Next landing must detect content equivalence and skip."""
+
+    def test_branch_with_same_content_different_sha_is_detected(self, fam):
+        """When canonical has the rebased content but the slot still has the
+        original branch SHA, the branch should be reported as already_landed."""
+        orig_main = sha(fam.slot, "refs/heads/main")
+        orig_feat = sha(fam.slot, "feat")
+
+        # Move canonical's main forward so rebase produces different SHAs
+        canon_moves(fam, {"e.txt": "e1\n"})
+
+        # Land the branch normally (rebases in slot, advances canonical)
+        result1 = cs.land(fam.slot, "feat")
+        assert not result1.already_landed
+
+        # Simulate crash: reset slot's branch to its original pre-rebase SHA
+        g(fam.slot, "reset", "--hard", orig_feat)
+        # Also reset slot's main to simulate _follow_in_clone failure
+        g(fam.slot, "update-ref", "refs/heads/main", orig_main)
+
+        # Verify the diverged state: same content, different SHAs
+        assert sha(fam.slot, "feat") == orig_feat
+        assert sha(fam.slot, "refs/heads/main") != sha(fam.canon, "refs/heads/main")
+
+        # Must detect content equivalence and report already_landed
+        result2 = cs.land(fam.slot, "feat")
+        assert result2.already_landed is True
+
+    def test_stacked_branches_all_detected_after_full_prior_landing(self, fam):
+        """All stacked branches are detected as already_landed when canonical
+        has all their content from a prior session.
+
+        Matches close ceremony behaviour: each item lands in a separate call
+        (one entry at a time), so canonical advances between items.
+        """
+        g(fam.slot, "checkout", "-q", "main")
+        g(fam.slot, "branch", "-D", "feat")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-1")
+        commit(fam.slot, {"f1.txt": "one\n"}, "feat: item 1")
+        b1_tip = sha(fam.slot, "item-1")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-2")
+        commit(fam.slot, {"f2.txt": "two\n"}, "feat: item 2")
+        b2_tip = sha(fam.slot, "item-2")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-3")
+        commit(fam.slot, {"f3.txt": "three\n"}, "feat: item 3")
+        b3_tip = sha(fam.slot, "item-3")
+
+        orig_main = sha(fam.slot, "refs/heads/main")
+        canon_moves(fam, {"e.txt": "e1\n"})
+
+        # Land each item separately (matching close ceremony's per-entry calls)
+        cs.land(fam.slot, "item-1")
+        cs.land(fam.slot, "item-2", own_base=b1_tip)
+        cs.land(fam.slot, "item-3", own_base=b2_tip)
+
+        # Simulate crash: reset all branches and main to pre-landing state
+        g(fam.slot, "update-ref", "refs/heads/item-1", b1_tip)
+        g(fam.slot, "update-ref", "refs/heads/item-2", b2_tip)
+        g(fam.slot, "reset", "--hard", b3_tip)
+        g(fam.slot, "update-ref", "refs/heads/main", orig_main)
+
+        # Each branch should be detected as already_landed
+        r1 = cs.land(fam.slot, "item-1")
+        r2 = cs.land(fam.slot, "item-2", own_base=b1_tip)
+        r3 = cs.land(fam.slot, "item-3", own_base=b2_tip)
+        assert r1.already_landed is True
+        assert r2.already_landed is True
+        assert r3.already_landed is True
+
+    def test_partial_landing_lands_remaining_items(self, fam):
+        """When only some items were previously landed, remaining items
+        land normally while already-landed ones are skipped."""
+        g(fam.slot, "checkout", "-q", "main")
+        g(fam.slot, "branch", "-D", "feat")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-1")
+        commit(fam.slot, {"f1.txt": "one\n"}, "feat: item 1")
+        b1_tip = sha(fam.slot, "item-1")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-2")
+        commit(fam.slot, {"f2.txt": "two\n"}, "feat: item 2")
+        b2_tip = sha(fam.slot, "item-2")
+
+        g(fam.slot, "checkout", "-q", "-b", "item-3")
+        commit(fam.slot, {"f3.txt": "three\n"}, "feat: item 3")
+
+        orig_main = sha(fam.slot, "refs/heads/main")
+        canon_moves(fam, {"e.txt": "e1\n"})
+
+        # Land only items 1 and 2 (separately, matching close ceremony)
+        cs.land(fam.slot, "item-1")
+        cs.land(fam.slot, "item-2", own_base=b1_tip)
+
+        # Simulate crash: reset items 1,2 and main (item-3 was never touched)
+        g(fam.slot, "update-ref", "refs/heads/item-1", b1_tip)
+        g(fam.slot, "update-ref", "refs/heads/item-2", b2_tip)
+        g(fam.slot, "update-ref", "refs/heads/main", orig_main)
+
+        # Items 1 and 2 should be skipped, 3 should land normally
+        r1 = cs.land(fam.slot, "item-1")
+        r2 = cs.land(fam.slot, "item-2", own_base=b1_tip)
+        r3 = cs.land(fam.slot, "item-3", own_base=b2_tip)
+        assert r1.already_landed is True
+        assert r2.already_landed is True
+        assert r3.already_landed is False
+        assert (fam.canon / "f3.txt").read_text() == "three\n"
