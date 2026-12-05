@@ -48,6 +48,22 @@ PRETOOL_HOOKS = [
         "matcher": "Bash",
         "command": "~/.claude/hooks/push-guard.py",
     },
+    {
+        # Blocks a slot session from archiving itself (mv to attic, .archive-requested).
+        "source": "archive-guard.py",
+        "matcher": "Bash",
+        "command": "~/.claude/hooks/archive-guard.py",
+    },
+    {
+        "source": "archive-guard.py",
+        "matcher": "Write",
+        "command": "~/.claude/hooks/archive-guard.py",
+    },
+    {
+        "source": "archive-guard.py",
+        "matcher": "Edit",
+        "command": "~/.claude/hooks/archive-guard.py",
+    },
 ]
 
 
