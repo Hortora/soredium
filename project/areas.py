@@ -535,11 +535,13 @@ def work_end_preview(area: Area, repos: list[RepoState],
         preview.would_skip = False
 
     for branch in (done_branches or []):
-        for repo in repos:
-            ref_result = git(repo.path, "rev-parse", "--verify",
-                             f"refs/squash-reviewed/{branch}")
-            if ref_result.returncode != 0:
-                preview.gates_refusing.append(f"squash_review_needed:{branch}")
+        reviewed = any(
+            git(repo.path, "rev-parse", "--verify",
+                f"refs/squash-reviewed/{branch}").returncode == 0
+            for repo in repos
+        )
+        if not reviewed:
+            preview.gates_refusing.append(f"squash_review_needed:{branch}")
 
     return preview
 
