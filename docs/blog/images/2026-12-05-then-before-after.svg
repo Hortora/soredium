@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#555"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#c44"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#2a7"/>
+    </marker>
+  </defs>
+
+  <!-- Before -->
+  <text x="170" y="22" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">Before: LLM-dependent</text>
+
+  <rect x="30" y="38" width="140" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="100" y="61" text-anchor="middle" fill="#333">wrap/end pipeline</text>
+
+  <line x1="170" y1="56" x2="210" y2="56" stroke="#555" marker-end="url(#arrow)"/>
+
+  <rect x="215" y="38" width="120" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="275" y="61" text-anchor="middle" fill="#333">print THEN=cmd</text>
+
+  <line x1="275" y1="74" x2="275" y2="100" stroke="#c44" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+
+  <rect x="205" y="105" width="140" height="36" rx="4" fill="#fce8e6" stroke="#c44"/>
+  <text x="275" y="128" text-anchor="middle" fill="#c44">LLM reads output</text>
+
+  <line x1="275" y1="141" x2="275" y2="167" stroke="#c44" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+
+  <rect x="195" y="172" width="160" height="36" rx="4" fill="#fce8e6" stroke="#c44"/>
+  <text x="275" y="195" text-anchor="middle" fill="#c44">LLM decides to run it</text>
+
+  <line x1="275" y1="208" x2="200" y2="250" stroke="#c44" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+  <line x1="275" y1="208" x2="350" y2="250" stroke="#c44" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+
+  <rect x="120" y="255" width="160" height="36" rx="4" fill="#fce8e6" stroke="#c44"/>
+  <text x="200" y="278" text-anchor="middle" fill="#c44">runs continue</text>
+  <text x="200" y="296" text-anchor="middle" font-size="11" fill="#888">sometimes</text>
+
+  <rect x="290" y="255" width="120" height="36" rx="4" fill="#fdd" stroke="#c44" stroke-width="2"/>
+  <text x="350" y="278" text-anchor="middle" fill="#c44" font-weight="bold">stops here</text>
+  <text x="350" y="296" text-anchor="middle" font-size="11" fill="#c44">inconsistent state</text>
+
+  <!-- After -->
+  <text x="560" y="22" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">After: mechanical</text>
+
+  <rect x="430" y="38" width="140" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="500" y="61" text-anchor="middle" fill="#333">wrap/end pipeline</text>
+
+  <line x1="570" y1="56" x2="610" y2="56" stroke="#555" marker-end="url(#arrow)"/>
+
+  <rect x="615" y="38" width="90" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="660" y="61" text-anchor="middle" fill="#333">print report</text>
+
+  <line x1="560" y1="74" x2="560" y2="100" stroke="#2a7" marker-end="url(#arrow-green)"/>
+
+  <rect x="470" y="105" width="180" height="36" rx="4" fill="#e6f4ea" stroke="#2a7"/>
+  <text x="560" y="128" text-anchor="middle" fill="#2a7">subprocess: continue</text>
+
+  <line x1="560" y1="141" x2="560" y2="167" stroke="#555" marker-end="url(#arrow)"/>
+
+  <rect x="470" y="172" width="180" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="560" y="195" text-anchor="middle" fill="#333">continue output</text>
+
+  <line x1="560" y1="208" x2="560" y2="240" stroke="#555" marker-end="url(#arrow)"/>
+
+  <rect x="460" y="245" width="200" height="36" rx="4" fill="#e8f0fe" stroke="#4a86c8"/>
+  <text x="560" y="268" text-anchor="middle" fill="#333">LLM handles judgments</text>
+  <text x="560" y="286" text-anchor="middle" font-size="11" fill="#888">branch name, brainstorm, etc.</text>
+</svg>
