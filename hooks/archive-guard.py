@@ -51,7 +51,7 @@ def _is_self_archive_bash(command: str, slot_root: str) -> str | None:
                             return "mv of this slot to attic"
                 break
     if "shutil.move" in cleaned:
-        if slot_root in cleaned or os.path.basename(slot_root) in cleaned:
+        if slot_real in cleaned or slot_root in cleaned:
             if "attic" in cleaned:
                 return "shutil.move of this slot to attic"
     return None

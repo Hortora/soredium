@@ -144,6 +144,18 @@ class TestSlotDetection:
         result = hook_bash(f"mv {repo} /tmp/attic/", repo)
         assert result.returncode == 0
 
+    def test_short_slot_name_does_not_false_positive_on_shutil(self, tmp_path):
+        """A slot named '3' must not match arbitrary commands containing '3'."""
+        family = tmp_path / "family"
+        slot_dir = family / "slots" / "3"
+        slot_dir.mkdir(parents=True)
+        (slot_dir / ".slot").write_text("# Slot 3\n")
+        repo = slot_dir / "engine"
+        repo.mkdir()
+        cmd = "python3 -c 'import shutil; shutil.move(\"/tmp/file3\", \"/tmp/attic/\")'"
+        result = hook_bash(cmd, repo)
+        assert result.returncode == 0, f"false positive: {result.stderr}"
+
     def test_nested_deep_inside_slot_still_detected(self, slot):
         slot_dir, repo, attic = slot
         deep = repo / "src" / "main"
