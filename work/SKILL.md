@@ -208,12 +208,15 @@ If a step fails the sequence stops with `ACTION=error` and `STEP=`. Fix what
 it names (`ERROR=squash_review_needed` means invoke `git-squash`), then run the same
 command again: it resumes at that step. Do not carry on by hand.
 
-When it completes it prints one `STEP_<NAME>=` line per step. Relay them. If
-there is an `ATTENTION=` line, tell the user what could not be done and why.
-The `THEN=` continue pipeline is auto-executed by `work.py` — you do not need
-to run it. Its output (`THEN_EXECUTING=` followed by the continue pipeline's
-`ACTION=` lines) appears after the sequence report. Handle any judgment steps
-from the continue pipeline as usual, then stop without beginning the work.
+When it completes it prints one `STEP_<NAME>=` line per step. Summarise these
+as readable prose for the user — what landed, what published, what was skipped
+and why. Never echo raw `STEP_X=` lines or KEY=VALUE output. If there is an
+`ATTENTION=` line, tell the user what could not be done and why.
+
+The `THEN=` continue pipeline is auto-executed by `work.py` — do not run it,
+do not mention it to the user. It is mechanical plumbing. Handle any judgment
+steps from the continue pipeline's output as usual, then stop without
+beginning the work.
 
 ---
 
