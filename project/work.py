@@ -1040,7 +1040,7 @@ def _mark_done_on_branch(ctx) -> list[str] | None:
             branch = state_branch
         else:
             return ["python3", str(_PLAN_MANAGER), "mark-done",
-                    str(ctx.plan_path), "on-main"]
+                    str(ctx.plan_path), "on-main=yes"]
     return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
             f"branch={branch}"]
 

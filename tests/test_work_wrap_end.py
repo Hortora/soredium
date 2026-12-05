@@ -354,8 +354,9 @@ class TestNoLostWork:
         assert g(world["project"], "rev-parse", "HEAD") == before
         assert next(i for i in plan_manager.flatten_leaves(read_queue(ws)) if str(i.ref) == "o/r#1").active
 
-    def test_finished_on_the_base_branch_never_closes_the_item_outright(self, tmp_path):
-        """An item with no working branch cannot be marked done by the sequence."""
+    def test_finished_on_the_base_branch_completes_the_item_directly(self, tmp_path):
+        """An item on the base branch (no working branch) is completed directly —
+        there is nothing to land, so mark_done's on-main path checks it off."""
         workspace, _ = with_remote(tmp_path, "solo")
         (workspace / ".git" / "info" / "exclude").write_text(".work-progress\n")
         write_queue(workspace, Queue(
@@ -370,7 +371,7 @@ class TestNoLostWork:
 
         assert result["ACTION"] == "handoff", result["_raw"]
         first = plan_manager.flatten_leaves(read_queue(workspace))[0]
-        assert first.active and not first.completed and not first.done_branch
+        assert first.completed and not first.active and not first.done_branch
 
     def test_an_interrupted_run_says_it_is_resuming(self, world):
         run(world, "wrap")

@@ -1915,7 +1915,7 @@ def main() -> int:
     elif command == "mark-done":
         try:
             result = mark_done(plan_path, branch=opts.get("branch", ""),
-                               on_main="on-main" in opts)
+                               on_main=bool(opts.get("on-main")))
         except MarkDoneError as e:
             print(f"ERROR={e.code}")
             print(f"ERROR_DETAIL={e}")
