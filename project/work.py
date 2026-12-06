@@ -620,6 +620,23 @@ def apply_branch_decision(args: dict[str, str]) -> tuple[dict[str, str], list[st
                   f"DETAIL=unknown choice '{choice}'; expected switch_to_base_branch|add_item_for_this_branch"], True
 
 
+def _is_active_branch_stamped(queue, args: dict[str, str]) -> bool:
+    """Check if the active item's branch has been stamped closed."""
+    if queue is None:
+        return False
+    state_branch = queue.state.get("branch", "")
+    if not state_branch:
+        return False
+    project = args.get("project", "")
+    if not project or not Path(project).is_dir():
+        return False
+    from git_util import git
+    result = git(Path(project), "log", "-1", "--format=%s", state_branch)
+    if result.returncode != 0:
+        return False
+    return result.stdout.strip().startswith("chore: branch closed")
+
+
 def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     """Turn `continue`/`next` into the pipeline the queue calls for.
 
@@ -648,8 +665,10 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
     depth = args.get("stack_depth", "0")
+    stamped = _is_active_branch_stamped(queue, args)
     r = route(command, queue, "" if args.get("on_main") == "yes" else branch, base,
-              stack_depth=int(depth) if depth.isdigit() else 0)
+              stack_depth=int(depth) if depth.isdigit() else 0,
+              active_branch_stamped=stamped)
     if r.reason == "no_queue":
         return args, [], False
 

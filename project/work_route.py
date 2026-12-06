@@ -74,7 +74,7 @@ def _enrich_offer(r: Route, leaves: list[LeafItem]) -> Route:
 
 
 def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str,
-          stack_depth: int = 0) -> Route:
+          stack_depth: int = 0, active_branch_stamped: bool = False) -> Route:
     if command not in ROUTED or queue is None:
         return Route(run=command, reason="direct" if command not in ROUTED else "no_queue")
 
@@ -93,6 +93,14 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
     state_branch = queue.state.get("branch", "")
 
     if active is not None:
+        if active_branch_stamped and state_branch:
+            result = Route(stop="decision", reason="stale_active_item",
+                           issue=str(active.ref), title=active.title,
+                           done_waiting=n_done,
+                           detail=f"{active.ref} is active but its branch "
+                                  f"{state_branch} is stamped closed — mark it done "
+                                  f"and advance the queue")
+            return _enrich_offer(result, leaves)
         if command == "done":
             result = Route(run="done", reason="mark_done", issue=str(active.ref),
                            title=active.title, offer=True, done_waiting=n_done)

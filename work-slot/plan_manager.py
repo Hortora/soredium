@@ -766,7 +766,13 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
     leaves = flatten_leaves(tree)
     active_idx = next((i for i, leaf in enumerate(leaves) if leaf.active), None)
     if active_idx is None:
-        raise MarkDoneError("no_active_issue", "the queue has no active item to mark done")
+        item_summary = "; ".join(
+            f"{l.ref}({'done' if l.done_branch else 'closed' if l.completed else 'open'})"
+            for l in leaves[:5])
+        raise MarkDoneError(
+            "no_active_issue",
+            f"the queue has no active item to mark done "
+            f"(plan={plan_path}, items={len(leaves)}: {item_summary})")
 
     done_leaf = leaves[active_idx]
 
