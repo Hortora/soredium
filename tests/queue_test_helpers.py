@@ -32,13 +32,18 @@ def write_queue(workspace: Path, queue: Queue) -> None:
             lines.extend(queue.sub_task_lines[i])
     lines.append("")
     lines.append("## State")
-    lines.append(f"branch: {queue.state.branch}")
-    lines.append(f"issue-repo: {queue.state.issue_repo}")
-    lines.append(f"status: {queue.state.status}")
-    if queue.state.covers:
-        lines.append(f"covers: {queue.state.covers}")
-    for k, v in queue.state.extra_fields.items():
-        lines.append(f"{k}: {v}")
+    if isinstance(queue.state, dict):
+        for k, v in queue.state.items():
+            if v:
+                lines.append(f"{k}: {v}")
+    else:
+        lines.append(f"branch: {queue.state.branch}")
+        lines.append(f"issue-repo: {queue.state.issue_repo}")
+        lines.append(f"status: {queue.state.status}")
+        if queue.state.covers:
+            lines.append(f"covers: {queue.state.covers}")
+        for k, v in queue.state.extra_fields.items():
+            lines.append(f"{k}: {v}")
     if queue.deferred_lines:
         has_deferred_header = any(
             l.strip() == "## Deferred" for l in queue.deferred_lines
