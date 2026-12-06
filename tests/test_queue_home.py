@@ -95,14 +95,14 @@ class TestCandidates:
         assert by_name["wsp-a"].branch == "issue-2-b"
         assert by_name["7"].items == 1
 
-    def test_listing_changes_no_file(self, slot):
+    def test_listing_migrates_older_queue_to_plan(self, slot):
         (slot / "wsp-b" / ".plan").unlink()
         (slot / "wsp-b" / ".queue").write_text(
             "- [ ] O/x#9: Old\n\n## State\nbranch: issue-9-z\nstate: active\n")
-        before = tree(slot)
         found = queue_home.candidates(slot)
-        assert tree(slot) == before
-        assert next(c for c in found if c.directory.name == "wsp-b").name == ".queue"
+        wsp_b = next(c for c in found if c.directory.name == "wsp-b")
+        assert wsp_b.name == ".plan"
+        assert not (slot / "wsp-b" / ".queue").exists()
 
 
 class TestAdopt:
@@ -174,13 +174,12 @@ class TestAdopt:
             queue_home.adopt(slot, source=slot / "wsp-b", apply=True)
         assert refused.value.code == "unreadable" and tree(slot) == before
 
-    def test_an_older_queue_file_is_adopted_as_plan_and_the_queue_is_left_alone(self, slot):
+    def test_an_older_queue_file_is_migrated_during_adopt(self, slot):
         (slot / "wsp-b" / ".plan").unlink()
         queue_text = "- [ ] O/x#9: Old\n\n## State\nbranch: issue-9-z\nstatus: active\n"
         (slot / "wsp-b" / ".queue").write_text(queue_text)
         queue_home.adopt(slot, source=slot / "wsp-b", apply=True)
-        assert (slot / "wsp-b" / ".queue").read_text() == queue_text
-        assert not (slot / "wsp-b" / ".plan").exists()
+        assert not (slot / "wsp-b" / ".queue").exists()
         adopted = read_queue(slot)
         assert adopted.state.get("branch", "") == "", "branch must be cleared on adopt"
         assert adopted.state.get("status", "") == "idle", "status must be idle on adopt"

@@ -80,6 +80,7 @@ def queue_dir(workspace: Path) -> Path:
     if area is not None:
         return area
     notes = workspace / ".notes"
+    # .queue checks are migration fallbacks — read_queue() cleans them up on contact
     if ((notes / ".plan").is_file() or (notes / ".queue").is_file()) and _has_notes_store(workspace):
         return notes
     if (workspace / ".plan").exists() or (workspace / ".queue").exists():

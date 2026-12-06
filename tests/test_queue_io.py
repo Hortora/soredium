@@ -249,8 +249,8 @@ def _snapshot(directory: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(directory.iterdir()) if p.is_file()}
 
 
-class TestReadingNeverWrites:
-    """Hortora/soredium#574"""
+class TestQueueMigration:
+    """Eager .queue → .plan migration (Hortora/soredium#574)"""
 
     def test_reading_a_plan_file_leaves_the_directory_byte_identical(self, tmp_path):
         (tmp_path / ".plan").write_text(PLAN_TEXT)
@@ -267,13 +267,16 @@ class TestReadingNeverWrites:
         assert active is not None and str(active.ref) == "test/repo#1"
         assert queue.state.get("covers", "") == "test/repo#1"
 
-    def test_reading_a_queue_fallback_leaves_it_alone_too(self, tmp_path):
+    def test_reading_a_queue_migrates_it_to_plan(self, tmp_path):
         (tmp_path / ".queue").write_text(PLAN_TEXT)
-        before = _snapshot(tmp_path)
-        read_queue(tmp_path)
-        assert _snapshot(tmp_path) == before
+        queue = read_queue(tmp_path)
+        assert (tmp_path / ".plan").exists()
+        assert not (tmp_path / ".queue").exists()
+        assert (tmp_path / ".queue.bak").exists()
+        leaves = flatten_leaves(queue)
+        assert [str(l.ref) for l in leaves] == ["test/repo#1", "test/repo#0"]
 
-    def test_the_plan_file_wins_when_both_exist(self, tmp_path):
+    def test_the_plan_file_wins_and_queue_is_deleted_when_both_exist(self, tmp_path):
         (tmp_path / ".plan").write_text(PLAN_TEXT)
         (tmp_path / ".queue").write_text(
             "# Work Plan\n\n## Queue\n"
@@ -284,18 +287,36 @@ class TestReadingNeverWrites:
         leaves = flatten_leaves(q)
         active = next((l for l in leaves if l.active), None)
         assert str(active.ref) == "test/repo#1"
+        assert not (tmp_path / ".queue").exists()
 
-    def test_ensure_queue_file_converts_once_and_says_so(self, tmp_path, capsys):
+    def test_ensure_queue_file_converts_queue_to_plan(self, tmp_path):
         from project.queue_io import ensure_queue_file
         (tmp_path / ".queue").write_text(PLAN_TEXT)
         converted = ensure_queue_file(tmp_path)
         assert converted is True
         assert (tmp_path / ".plan").exists()
-        err = capsys.readouterr().err
-        assert "MIGRATED_QUEUE" in err
+        assert not (tmp_path / ".queue").exists()
 
     def test_ensure_queue_file_with_nothing_to_convert(self, tmp_path):
         from project.queue_io import ensure_queue_file
         (tmp_path / ".plan").write_text(PLAN_TEXT)
         converted = ensure_queue_file(tmp_path)
         assert converted is False
+
+    def test_ensure_queue_file_deletes_stale_queue_when_plan_exists(self, tmp_path):
+        from project.queue_io import ensure_queue_file
+        (tmp_path / ".plan").write_text(PLAN_TEXT)
+        (tmp_path / ".queue").write_text("stale")
+        converted = ensure_queue_file(tmp_path)
+        assert converted is False
+        assert not (tmp_path / ".queue").exists()
+
+    def test_second_read_after_migration_finds_plan(self, tmp_path):
+        (tmp_path / ".queue").write_text(PLAN_TEXT)
+        read_queue(tmp_path)
+        assert (tmp_path / ".plan").exists()
+        assert not (tmp_path / ".queue").exists()
+        q = read_queue(tmp_path)
+        assert q is not None
+        leaves = flatten_leaves(q)
+        assert [str(l.ref) for l in leaves] == ["test/repo#1", "test/repo#0"]

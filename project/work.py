@@ -142,13 +142,6 @@ def _decided_queue_file(args: dict[str, str]):
     workspace = Path(args.get("workspace", "."))
     decided = queue_dir(workspace)
     if decided != workspace:
-        if (decided / ".plan").exists():
-            return decided / ".plan"
-        if (decided / ".queue").exists():
-            import sys as _sys
-            print(f"WARN=queue_fallback: {decided / '.queue'} has no .plan sibling",
-                  file=_sys.stderr)
-            return decided / ".queue"
         return decided / ".plan"
     return Path(args["plan_path"]) if args.get("plan_path") else None
 
@@ -405,7 +398,7 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
 
     from queue_io import ensure_queue_file
     ensure_queue_file(queue_dir)
-    queue_path = queue_dir / ".plan" if (queue_dir / ".plan").exists() else queue_dir / ".queue"
+    queue_path = queue_dir / ".plan"
     try:
         if item is None:
             pm.append_to_queue(queue_path, [pm.QueueItem(
@@ -768,7 +761,7 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
         import plan_manager
         from queue_io import ensure_queue_file
         ensure_queue_file(queue_dir)
-        _qp = queue_dir / ".plan" if (queue_dir / ".plan").exists() else queue_dir / ".queue"
+        _qp = queue_dir / ".plan"
         try:
             plan_manager.activate(_qp, ref=r.activate)
         except (plan_manager.ActivateError, ValueError) as e:
@@ -1029,18 +1022,15 @@ def _skip_scaffold_queue_exists(ctx) -> bool:
     working branch, not empty or the base branch (#668).
     """
     from queue_io import queue_dir, read_queue
-    qd = queue_dir(ctx.workspace)
-    for name in (".plan", ".queue"):
-        path = qd / name
-        if path.exists():
-            tree = read_queue(ctx.workspace)
-            if tree and tree.queue:
-                is_working_branch = (ctx.branch
-                                     and ctx.branch != ctx.base_branch)
-                if is_working_branch and tree.state.get("branch", "") != ctx.branch:
-                    from plan_io import write_field
-                    write_field(path, "branch", ctx.branch)
-                return True
+    tree = read_queue(ctx.workspace)
+    if tree and tree.queue:
+        qd = queue_dir(ctx.workspace)
+        is_working_branch = (ctx.branch
+                             and ctx.branch != ctx.base_branch)
+        if is_working_branch and tree.state.get("branch", "") != ctx.branch:
+            from plan_io import write_field
+            write_field(qd / ".plan", "branch", ctx.branch)
+        return True
     return False
 
 
@@ -1302,7 +1292,7 @@ def _queue_file(ctx) -> str:
     from queue_io import queue_dir
     decided = queue_dir(Path(ctx.workspace))
     if decided != Path(ctx.workspace):
-        return str(decided / ".plan") if (decided / ".plan").exists() else str(decided / ".queue")
+        return str(decided / ".plan")
     return str(ctx.plan_path) if ctx.plan_path else str(Path(ctx.workspace) / ".plan")
 
 

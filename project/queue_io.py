@@ -8,9 +8,9 @@ branch), the plan is read from and written to ``.notes/.plan`` instead of
 ``workspace/.plan``.  Each write through the notes store is one commit on
 the ``notes`` branch.  When no notes worktree exists, behaviour is unchanged.
 
-Historical note: ``.plan`` was briefly renamed to ``.queue`` but the rename
-was incomplete and caused confusion. Code still reads ``.queue`` as a
-fallback but always writes ``.plan``.
+Any legacy ``.queue`` file is migrated to ``.plan`` (or deleted when a
+``.plan`` already exists) on first access — read or write.  No code path
+reads from or writes to ``.queue``.
 """
 from __future__ import annotations
 
@@ -152,6 +152,27 @@ from queue_path import (  # noqa: F401 — re-exported for backward compat
 )
 
 
+def _cleanup_stale_queue(qdir: Path, workspace: Path) -> bool:
+    """Eagerly migrate or delete .queue files. Called on every queue access.
+
+    Returns True when a migration (not just a deletion) happened.
+    """
+    migrated = False
+    plan_path = qdir / ".plan"
+    fallback_dir = _queue_fallback_dir(workspace, qdir)
+
+    for directory in dict.fromkeys([qdir, fallback_dir]):
+        queue_file = directory / ".queue"
+        if not queue_file.exists():
+            continue
+        if plan_path.exists():
+            queue_file.unlink()
+        else:
+            migrate_queue_to_plan(directory)
+            migrated = True
+    return migrated
+
+
 def read_queue(workspace: Path, exact: bool = False):
     """Read .plan file via plan_manager — the single parse pipeline.
 
@@ -166,17 +187,13 @@ def read_queue(workspace: Path, exact: bool = False):
 
     workspace = Path(workspace) if exact else _workspace_of(Path(workspace))
     qdir = workspace if exact else queue_dir(workspace)
+
+    _cleanup_stale_queue(qdir, workspace)
+
     plan_path = qdir / ".plan"
-    queue_path = _queue_fallback_dir(workspace, qdir) / ".queue"
-
     if plan_path.exists():
-        path = plan_path
-    elif queue_path.exists():
-        path = queue_path
-    else:
-        return None
-
-    return parse_plan(path)
+        return parse_plan(plan_path)
+    return None
 
 
 
@@ -184,19 +201,11 @@ def read_queue(workspace: Path, exact: bool = False):
 def ensure_queue_file(workspace: Path) -> bool:
     """Make sure `.plan` exists before a writer that needs its path.
 
-    Returns True when an older `.queue` was converted just now. Called only by
-    code that is about to write the plan, never on a read.
+    Returns True when an older `.queue`` was converted just now.
     """
-    workspace = queue_dir(Path(workspace))
-    if workspace.name == ".notes":
-        return False
-    if (workspace / ".plan").exists() or not (workspace / ".queue").exists():
-        return False
-    migrate_queue_to_plan(workspace)
-    import sys
-    print(f"MIGRATED_QUEUE={workspace} (.queue kept as .queue.bak; the plan is now .plan)",
-          file=sys.stderr)
-    return True
+    ws = _workspace_of(Path(workspace))
+    qdir = queue_dir(ws)
+    return _cleanup_stale_queue(qdir, ws)
 
 
 def _migrate_lifecycle_state(state_val: str) -> str:
@@ -326,8 +335,6 @@ def validate_queue(workspace: Path, queue,
                                     auto_action="update_plan_branch"))
     qdir = queue_dir(Path(workspace))
     plan_path = qdir / ".plan"
-    if not plan_path.exists():
-        plan_path = qdir / ".queue"
     if plan_path.exists():
         content = plan_path.read_text()
         if "<<<<<<" in content or "======" in content or ">>>>>>" in content:

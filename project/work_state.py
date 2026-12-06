@@ -91,8 +91,8 @@ def detect(topo: Topology, base_branch: str = "main") -> WorkState:
         has_plan = True
         for qb in ([decided] if decided_elsewhere
                    else [topo.workspace, topo.workspace_root, topo.slot_dir]):
-            if qb and ((qb / ".plan").exists() or (qb / ".queue").exists() or decided_elsewhere):
-                plan_path = str(qb / ".plan") if (qb / ".plan").exists() else str(qb / ".queue")
+            if qb and ((qb / ".plan").exists() or decided_elsewhere):
+                plan_path = str(qb / ".plan")
                 break
         from plan_manager import flatten_leaves as _fl
         _leaves = _fl(queue)

@@ -74,11 +74,13 @@ def _candidate(directory: Path) -> Optional[Candidate]:
     name = next((n for n in (".plan", ".queue") if (directory / n).is_file()), None)
     if name is None:
         return None
-    found = Candidate(directory=directory, name=name)
     try:
         queue = read_queue(directory, exact=True)
     except Exception:
         queue = None
+    # read_queue migrates .queue → .plan; reflect the actual file name
+    actual = ".plan" if (directory / ".plan").is_file() else name
+    found = Candidate(directory=directory, name=actual)
     if queue is None:
         found.readable = False
         return found

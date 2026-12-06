@@ -65,7 +65,7 @@ def _read_queue(workspace: Path):
     if queue_dir(workspace) != workspace:      # root queue or notes store (#577)
         return read_queue(workspace)
     for candidate in (workspace, workspace.parent):
-        if (candidate / ".queue").exists() or (candidate / ".plan").exists():
+        if (candidate / ".plan").exists() or (candidate / ".queue").exists():
             queue = read_queue(candidate)
             if queue is not None:
                 return queue

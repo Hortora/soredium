@@ -93,8 +93,6 @@ def create_clone(family_root: Path, repo: str) -> dict[str, str]:
     try:
         store.ensure()
         inherited_plan = clone_project / ".plan"
-        if not inherited_plan.exists():
-            inherited_plan = clone_project / ".queue"
         if inherited_plan.exists():
             store.write(".plan", inherited_plan.read_text(),
                         "migrate inherited plan to notes store")
