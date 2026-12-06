@@ -131,3 +131,37 @@ class TestMoveToTop:
         refs = [str(item.ref) for item in tree.queue]
         assert refs[0] == "o/r#1", "done item should stay first"
         assert refs[1] == "o/r#3", "wanted item should be first open item"
+
+    def test_in_queue_not_first_no_active_moves_and_activates(self, tmp_path):
+        """work start #3 when #3 is in the queue at position 3,
+        nothing is active: should move #3 to top and activate it."""
+        from work import _named_start
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="o/r#1", title="First", completed=False, active=False),
+                QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
+                QueueItem(ref="o/r#3", title="Third", completed=False, active=False),
+            ],
+            state=QueueState(branch="", issue_repo="o/r", status="idle"),
+        ))
+        args = {
+            "issue_n": "3",
+            "issue_repo": "o/r",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        routed, lines, stop = _named_start(args)
+        assert not stop, f"should not stop: {lines}"
+        joined = "\n".join(lines)
+        assert "MOVED_TO_TOP=o/r#3" in joined
+        assert "COMMAND=start" in joined
+
+        from work import _plan_manager
+        pm = _plan_manager()
+        tree = pm.parse_plan(ws / ".plan")
+        refs = [str(item.ref) for item in tree.queue]
+        assert refs[0] == "o/r#3", f"expected #3 at top, got {refs}"
+        active = next((i for i in tree.queue if i.active), None)
+        assert active is not None and str(active.ref) == "o/r#3"
