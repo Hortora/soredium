@@ -9,3 +9,4 @@
 | [2026-12-05-mdp02-one-step-three-responsibilities.md](2026-12-05-mdp02-one-step-three-responsibilities.md) | 2026-12-05 | Extracting duplicate check from scaffold step to fix entangled failure modes |
 | [2026-12-06-mdp01-the-repo-that-stayed-behind.md](2026-12-06-mdp01-the-repo-that-stayed-behind.md) | 2026-12-06 | checkout_all only moved repos with commits — workspace on the branch with zero ahead was silently skipped |
 | [2026-12-06-mdp02-the-ceremony-that-kept-failing.md](2026-12-06-mdp02-the-ceremony-that-kept-failing.md) | 2026-12-06 | auto_squash handles trivial branches mechanically; squash_review becomes a judgment step; scaffold guard prevents queue data loss |
+| [2026-12-06-mdp03-eighty-eight-fixes-one-problem.md](2026-12-06-mdp03-eighty-eight-fixes-one-problem.md) | 2026-12-06 | Root-to-tip audit of the work lifecycle found 14 findings across the scattered-state problem; fixed with mutation validation, routing guards, and ceremony transaction fixes |

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; fill: #1a1a2e; }
+    .title { font-size: 14px; font-weight: 600; }
+    .label { font-size: 11px; }
+    .small { font-size: 10px; fill: #555; }
+    .store { fill: #fff; stroke: #334155; stroke-width: 1.5; rx: 6; }
+    .before { fill: #fef2f2; stroke: #dc2626; stroke-width: 1.5; rx: 6; }
+    .after { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.5; rx: 6; }
+    .arrow { stroke: #94a3b8; stroke-width: 1.2; fill: none; marker-end: url(#arrowhead); }
+    .cross { stroke: #dc2626; stroke-width: 2; }
+    .check { stroke: #16a34a; stroke-width: 2.5; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" class="title">Four State Stores — Before and After</text>
+
+  <!-- BEFORE side -->
+  <text x="180" y="58" text-anchor="middle" class="label" font-weight="600" fill="#dc2626">Before: no cross-validation</text>
+
+  <rect x="30" y="72" width="140" height="50" class="before"/>
+  <text x="100" y="93" text-anchor="middle" class="label">.plan State</text>
+  <text x="100" y="108" text-anchor="middle" class="small">status, branch, covers</text>
+
+  <rect x="190" y="72" width="140" height="50" class="before"/>
+  <text x="260" y="93" text-anchor="middle" class="label">.plan Queue</text>
+  <text x="260" y="108" text-anchor="middle" class="small">active, done, closed</text>
+
+  <rect x="30" y="140" width="140" height="50" class="before"/>
+  <text x="100" y="161" text-anchor="middle" class="label">Git Branch State</text>
+  <text x="100" y="176" text-anchor="middle" class="small">exists? stamped? checked out?</text>
+
+  <rect x="190" y="140" width="140" height="50" class="before"/>
+  <text x="260" y="161" text-anchor="middle" class="label">.work-progress</text>
+  <text x="260" y="176" text-anchor="middle" class="small">run key, step completion</text>
+
+  <!-- Cross marks showing no validation -->
+  <line x1="162" y1="105" x2="198" y2="105" class="cross"/>
+  <line x1="162" y1="165" x2="198" y2="165" class="cross"/>
+  <line x1="100" y1="122" x2="100" y2="140" class="cross"/>
+  <line x1="260" y1="122" x2="260" y2="140" class="cross"/>
+
+  <text x="180" y="215" text-anchor="middle" class="small">Each store written independently</text>
+  <text x="180" y="228" text-anchor="middle" class="small">— disagreements go undetected</text>
+
+  <!-- AFTER side -->
+  <text x="540" y="58" text-anchor="middle" class="label" font-weight="600" fill="#16a34a">After: validate at mutation</text>
+
+  <rect x="390" y="72" width="140" height="50" class="after"/>
+  <text x="460" y="93" text-anchor="middle" class="label">.plan State</text>
+  <text x="460" y="108" text-anchor="middle" class="small">status validated on write</text>
+
+  <rect x="550" y="72" width="140" height="50" class="after"/>
+  <text x="620" y="93" text-anchor="middle" class="label">.plan Queue</text>
+  <text x="620" y="108" text-anchor="middle" class="small">drained on empty</text>
+
+  <rect x="390" y="140" width="140" height="50" class="after"/>
+  <text x="460" y="161" text-anchor="middle" class="label">Git Branch State</text>
+  <text x="460" y="176" text-anchor="middle" class="small">verified before mark_done</text>
+
+  <rect x="550" y="140" width="140" height="50" class="after"/>
+  <text x="620" y="161" text-anchor="middle" class="label">.work-progress</text>
+  <text x="620" y="176" text-anchor="middle" class="small">run-key scoped, locked</text>
+
+  <!-- Check marks showing validation -->
+  <path d="M524,98 l4,6 l8,-10" class="check"/>
+  <path d="M524,158 l4,6 l8,-10" class="check"/>
+  <path d="M455,125 l4,6 l8,-10" class="check"/>
+  <path d="M615,125 l4,6 l8,-10" class="check"/>
+
+  <text x="540" y="215" text-anchor="middle" class="small">Every mutation validates against</text>
+  <text x="540" y="228" text-anchor="middle" class="small">the stores it depends on</text>
+
+  <!-- Bottom: the fix categories -->
+  <rect x="30" y="260" width="660" height="140" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="360" y="285" text-anchor="middle" class="title">What Changed</text>
+
+  <text x="60" y="310" class="label" font-weight="600">Mutation guards</text>
+  <text x="60" y="326" class="small">branch exists? stamped? status valid?</text>
+  <text x="60" y="340" class="small">drained when queue empties</text>
+
+  <text x="280" y="310" class="label" font-weight="600">Routing guards</text>
+  <text x="280" y="326" class="small">done without branch → decision</text>
+  <text x="280" y="340" class="small">completed-branch → decision</text>
+  <text x="280" y="354" class="small">deleted branch → decision</text>
+
+  <text x="500" y="310" class="label" font-weight="600">Transaction fixes</text>
+  <text x="500" y="326" class="small">ceremony rescue for slots</text>
+  <text x="500" y="340" class="small">progress file locking</text>
+  <text x="500" y="354" class="small">run-key scoped recovery</text>
+</svg>
