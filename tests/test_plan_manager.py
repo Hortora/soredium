@@ -621,6 +621,121 @@ class TestAdvanceClearsBranch:
         assert tree.state.get("status", "") == "drained"
 
 
+class TestMarkDoneHardening:
+    """#668: mark_done validates branch state and sets drained on queue drain."""
+
+    def test_mark_done_sets_drained_when_last_item(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Only item ← active\n"
+        )
+        result = plan_manager.mark_done(plan, branch="issue-1-x")
+        tree = plan_manager.parse_plan(plan)
+        assert tree.state.get("status") == "drained"
+        assert tree.state.get("branch") == ""
+        assert result["next"] is None
+
+    def test_mark_done_does_not_drain_when_next_item_exists(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — First ← active\n- [ ] o/r#2 — Second\n"
+        )
+        result = plan_manager.mark_done(plan, branch="issue-1-x")
+        tree = plan_manager.parse_plan(plan)
+        assert tree.state.get("status") == "active"
+        assert result["next"] is not None
+
+    def test_mark_done_rejects_nonexistent_branch(self, tmp_path):
+        import subprocess
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", str(repo)], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty",
+                        "-m", "init"], capture_output=True)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: ghost-branch\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        with pytest.raises(plan_manager.MarkDoneError, match="does not exist") as exc_info:
+            plan_manager.mark_done(plan, branch="ghost-branch", repo_path=str(repo))
+        assert exc_info.value.code == "branch_not_found"
+
+    def test_mark_done_rejects_stamped_branch(self, tmp_path):
+        import subprocess
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", str(repo)], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty",
+                        "-m", "init"], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "checkout", "-b", "issue-1-x"],
+                        capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty",
+                        "-m", "chore: branch closed — landed as abc123 on main"],
+                        capture_output=True)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        with pytest.raises(plan_manager.MarkDoneError, match="stamped closed") as exc_info:
+            plan_manager.mark_done(plan, branch="issue-1-x", repo_path=str(repo))
+        assert exc_info.value.code == "branch_stamped"
+
+    def test_mark_done_succeeds_with_valid_branch(self, tmp_path):
+        import subprocess
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", str(repo)], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty",
+                        "-m", "init"], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "checkout", "-b", "issue-1-x"],
+                        capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty",
+                        "-m", "feat: some work"], capture_output=True)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        result = plan_manager.mark_done(plan, branch="issue-1-x", repo_path=str(repo))
+        assert str(result["done"]) == "o/r#1"
+
+
+class TestStatusValidation:
+    """#668: rewrite_plan validates status values."""
+
+    def test_rewrite_plan_rejects_invalid_status(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: x\nstatus: active\n\n"
+            "## Queue\n- [ ] o/r#1 — Item ← active\n"
+        )
+        tree = plan_manager.parse_plan(plan)
+        tree.state["status"] = "closing:review"
+        with pytest.raises(ValueError, match="invalid status"):
+            plan_manager.rewrite_plan(plan, tree)
+
+    def test_rewrite_plan_accepts_valid_statuses(self, tmp_path):
+        for status in ("idle", "scaffolded", "active", "transitioning", "paused", "drained"):
+            plan = tmp_path / ".plan"
+            plan.write_text(
+                "# Work Plan\n\n## State\nbranch: x\nstatus: active\n\n"
+                "## Queue\n- [ ] o/r#1 — Item ← active\n"
+            )
+            tree = plan_manager.parse_plan(plan)
+            tree.state["status"] = status
+            plan_manager.rewrite_plan(plan, tree)
+            assert plan_manager.parse_plan(plan).state["status"] == status
+
+
 class TestDetectEpic:
     def test_detects_epic(self):
         body = "## Scope\n- [ ] #108 — Add weight\n- [ ] #109 — Update scoring\n"
