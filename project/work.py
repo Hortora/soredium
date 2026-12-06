@@ -957,8 +957,10 @@ def _skip_scaffold_queue_exists(ctx) -> bool:
 
     Scaffold creates a fresh .plan — if one already exists with unchecked
     items, overwriting it silently destroys the queue. When a queue exists,
-    work start just needs to update the branch field, which create_branches
-    already handles.
+    work start just needs to update the branch field.
+
+    When skipping, writes the branch field to the queue since scaffold
+    would have done that (#664).
     """
     from queue_io import queue_dir, read_queue
     qd = queue_dir(ctx.workspace)
@@ -967,6 +969,9 @@ def _skip_scaffold_queue_exists(ctx) -> bool:
         if path.exists():
             tree = read_queue(ctx.workspace)
             if tree and tree.queue:
+                if ctx.branch and tree.state.get("branch", "") != ctx.branch:
+                    from plan_io import write_field
+                    write_field(path, "branch", ctx.branch)
                 return True
     return False
 
