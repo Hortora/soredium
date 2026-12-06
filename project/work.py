@@ -842,6 +842,25 @@ def _skip_no_protocols(ctx) -> bool:
     return not ctx.has_protocols_dir
 
 
+def _skip_scaffold_queue_exists(ctx) -> bool:
+    """Skip scaffold when a queue already exists with items (#666).
+
+    Scaffold creates a fresh .plan — if one already exists with unchecked
+    items, overwriting it silently destroys the queue. When a queue exists,
+    work start just needs to update the branch field, which create_branches
+    already handles.
+    """
+    from queue_io import queue_dir, read_queue
+    qd = queue_dir(ctx.workspace)
+    for name in (".plan", ".queue"):
+        path = qd / name
+        if path.exists():
+            tree = read_queue(ctx.workspace)
+            if tree and tree.queue:
+                return True
+    return False
+
+
 def _skip_flyway_none(ctx) -> bool:
     return ctx.flyway_next_v == "none"
 
@@ -905,6 +924,7 @@ START_STEPS: list[StepDef] = [
                 f"covers={ctx.covers}",
                 f"issue-repo={ctx.issue_repo}"]),
     StepDef("scaffold", "start", StepType.MECHANICAL,
+            skip_fn=_skip_scaffold_queue_exists,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_START_DIR / "scaffold.py"),
                 str(ctx.workspace),
@@ -917,6 +937,7 @@ START_STEPS: list[StepDef] = [
                 f"flyway-next-v={ctx.flyway_next_v}",
                 f"design-repo={ctx.design_repo_key}"]),
     StepDef("commit_scaffold", "start", StepType.MECHANICAL,
+            skip_fn=_skip_scaffold_queue_exists,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_START_DIR / "branch_create.py"),
                 "commit-scaffold",
