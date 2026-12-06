@@ -162,6 +162,7 @@ present, re-run the same command.
 | `resolve_conflict` | Read `handlers/resolve-conflict.md` |
 | `recover_plan_offer` | Read `handlers/recover-plan-offer.md` |
 | `clone_guard` | Read `handlers/clone-guard.md` |
+| `squash_review` | Read `handlers/squash-review.md` |
 
 The output includes `HANDLER=<path>` when a handler file exists. Read
 from `HANDLER=` first; fall back to this table for steps without one.
@@ -204,9 +205,14 @@ python3 ~/.claude/skills/project/work.py <wrap|end> step_done=item_finished outc
 python3 ~/.claude/skills/project/work.py <wrap|end> step_done=item_finished outcome=completed finished=no
 ```
 
-If a step fails the sequence stops with `ACTION=error` and `STEP=`. Fix what
-it names (`ERROR=squash_review_needed` means invoke `git-squash`), then run the same
-command again: it resumes at that step. Do not carry on by hand.
+If a mechanical step fails the sequence stops with `ACTION=error` and `STEP=`.
+Fix what it names, then run the same command again: it resumes at that step.
+Do not carry on by hand. The `squash_review` step is a judgment step — it
+presents branches needing review via `ACTION=squash_review` with `BRANCHES=`.
+Read the handler and invoke `git-squash` on each branch, then report
+`step_done=squash_review`. Trivial branches (all-WIP, one substantive + WIP,
+all-chore) are handled mechanically by `auto_squash` before `squash_review`
+runs.
 
 When it completes it prints one `STEP_<NAME>=` line per step. Summarise these
 as readable prose for the user — what landed, what published, what was skipped
