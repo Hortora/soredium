@@ -156,7 +156,7 @@ In `work.py main()`, in this order. Each can stop the command and print why.
 6. `sequence_preflight` (wrap, end): prints `SCOPE=`, `RESUMING=`, `PREFLIGHT_WARN=` (end only: scans for unpromoted artifacts and unreviewed squashes), or stops with `nothing_to_end`.
 7. `begin_run`: step progress in `.work-progress` belongs to one run. For `wrap` and `end` the run key is the command alone, so a retry resumes whatever the queue now says.
 
-Stops and decisions you will see: `clone_guard`, `nothing_to_end`, `active_branch_not_checked_out`, `current_item_not_released`, `done_items_informational`, `workspace_not_level`, `alignment_*`, `named_issue_already_closed`, `named_issue_done_awaiting_close`, `another_item_active`.
+Stops and decisions you will see: `clone_guard`, `nothing_to_end`, `active_branch_not_checked_out`, `current_item_not_released`, `done_items_informational`, `workspace_not_level`, `alignment_*`, `named_issue_already_closed`, `named_issue_done_awaiting_close`, `another_item_active`, `item_never_started` (#668: `done` on an item with no branch), `on_completed_branch` (#668: checkout on a branch whose item is closed), `active_branch_missing` (#668: `start #N` for an item whose branch was deleted), `paused_items_all_closed` (#668: all paused branches belong to closed items).
 
 ### 4.3 An item's states in the queue
 
@@ -167,7 +167,9 @@ Stops and decisions you will see: `clone_guard`, `nothing_to_end`, `active_branc
 - [x] owner/repo#N — title                      closed by the ceremony
 ```
 
-`mark_done` writes "done on branch" and makes the next item active. That changes `covers` in the queue state to the next item (this caused two bugs; see section 9).
+`mark_done` writes "done on branch" and makes the next item active. That changes `covers` in the queue state to the next item (this caused two bugs; see section 9). When no next item exists, `mark_done` and `advance` set `status: drained` and clear the branch field (#668). `mark_done` also validates the branch exists in git and rejects stamped-closed branches when `repo_path` is given.
+
+Valid status values: `idle`, `scaffolded`, `active`, `transitioning`, `paused`, `drained`. Both `plan_manager.rewrite_plan` and `plan_io.write_field` validate against this set. The vestigial `closing:*` states were removed in #668.
 
 Items stack by default: a new branch is cut from the previous item's branch while that item is unlanded. `refs/soredium/base/<branch>` and `refs/soredium/parent/<branch>` record what each branch was cut from (`project/branch_base.py`). An item marked `(from main)` starts from the base branch.
 
@@ -394,6 +396,7 @@ Read this as a list of mistakes not to repeat.
 | A session took "publish all" to mean every repo on the machine | Scope is enforced in code (`scope.covered`), not left to interpretation |
 | A notes store was built to push and pull queues, with a hard reset on conflict | If data has one owner, do not build sync for it |
 | Workspace clones in slots pushed queue state into canonical workspaces for 7 days. `carry_strays` treated workspace-clone main as a stray and landed it; `updateInstead` on canonical allowed direct pushes. 33 canonical workspaces contaminated, 585 backup refs, 53 stale state files | Workspaces are local working state, never synced. Slots get a git-inited `wksp/` dir with no remotes. `carry_strays` skips `.workspace`-marked repos. `updateInstead` removed from all canonical workspaces. Migration: `scripts/migrate_workspace_isolation.py` |
+| 88 of 200 recent commits were fixes, 57 lifecycle-specific. Patches fixed individual state disagreements but state was scattered across four stores (`.plan` State, `.plan` Queue, git branch state, `.work-progress`) with no cross-validation — each fix exposed a new gap | Validate at the point of mutation, not at the point of reading. `mark_done` now validates branch exists in git and rejects stamped branches. `advance`/`mark_done` set `status: drained` when the queue empties. Status values are validated on every `rewrite_plan`. `done` command refuses items that were never started (no branch). `build_context` scopes saved branch names to the current run key. Close ceremony rescue commit now fires for slots too (#668) |
 
 ---
 
