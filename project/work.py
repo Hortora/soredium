@@ -861,7 +861,7 @@ def build_context(args: dict[str, str]) -> WorkContext:
     current_run = run_key(args)
     saved = progress.get("branch_name_produced")
     saved_run = progress.get(RUN_KEY)
-    if saved and saved_run == current_run and (branch == base or not branch):
+    if saved and saved_run == current_run:
         branch = saved
     elif branch == base or not branch:
         fallback = args.get("branch_name", "")

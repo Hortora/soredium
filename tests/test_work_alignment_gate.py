@@ -362,6 +362,7 @@ class TestBranchNamePersistence:
         p = Progress.load(workspace)
         p.set("branch_name_produced", "issue-42-fix")
         p.set("branch_name", "done")
+        p.set("_run", "start:42")
         p.save(workspace)
 
         args = {"branch": "main", "base_branch": "main", "workspace": str(workspace),
@@ -378,6 +379,7 @@ class TestBranchNamePersistence:
         p = Progress.load(workspace)
         p.set("branch_name_produced", "issue-48-new")
         p.set("branch_name", "done")
+        p.set("_run", "start:48")
         p.save(workspace)
 
         args = {"branch": "issue-45-old", "base_branch": "main",
@@ -386,3 +388,18 @@ class TestBranchNamePersistence:
                 "in_slot": "no", "issue_n": "48", "issue_repo": "o/r"}
         ctx = work.build_context(args)
         assert ctx.branch == "issue-48-new"
+
+    def test_stale_branch_name_not_recovered_on_different_run(self, repos, monkeypatch):
+        """#668: a saved branch name from a different run must not leak into a new run."""
+        project, workspace = repos
+        from progress import Progress
+        p = Progress.load(workspace)
+        p.set("branch_name_produced", "issue-42-old-branch")
+        p.set("_run", "start:42")
+        p.save(workspace)
+
+        args = {"branch": "main", "base_branch": "main", "workspace": str(workspace),
+                "project": str(project), "command": "start", "on_main": "yes",
+                "in_slot": "no", "issue_n": "99", "issue_repo": "o/r"}
+        ctx = work.build_context(args)
+        assert ctx.branch != "issue-42-old-branch"
