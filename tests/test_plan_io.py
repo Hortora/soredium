@@ -260,9 +260,9 @@ class TestWriteField:
     def test_update_existing_field(self, tmp_path):
         from plan_io import write_field
         plan = _make_plan(tmp_path, BASIC_PLAN)
-        write_field(plan, "state", "closing:review")
+        write_field(plan, "state", "paused")
         state = parse_plan(plan)
-        assert state.state["state"] == "closing:review"
+        assert state.state["state"] == "paused"
         assert state.state["branch"] == "issue-42-foo"
 
     def test_add_new_field(self, tmp_path):

@@ -607,16 +607,18 @@ class TestAdvanceClearsBranch:
         plan_manager.advance(plan)
         assert plan_manager.parse_plan(plan).state.get("branch", "") == ""
 
-    def test_advance_does_not_clear_branch_on_epic_complete(self, tmp_path):
-        """When the queue is exhausted, branch field doesn't matter."""
+    def test_advance_clears_branch_and_drains_on_epic_complete(self, tmp_path):
+        """When the queue is exhausted, branch is cleared and status is drained."""
         plan = tmp_path / ".plan"
         plan.write_text(
-            "# Work Plan\n\n## State\nbranch: issue-100-old\nstate: active\n"
+            "# Work Plan\n\n## State\nbranch: issue-100-old\nstatus: active\n"
             "issue-repo: Org/repo\ncovers: 100\n\n## Queue\n"
             "- [ ] org/repo#100 — Last issue ← active\n"
         )
         plan_manager.advance(plan)
-        assert plan_manager.parse_plan(plan).state.get("branch", "") == "issue-100-old"
+        tree = plan_manager.parse_plan(plan)
+        assert tree.state.get("branch", "") == ""
+        assert tree.state.get("status", "") == "drained"
 
 
 class TestDetectEpic:

@@ -35,11 +35,18 @@ class TestActiveItem:
         assert not r.activate and not r.stop
 
     def test_only_done_marks_the_active_item_done(self):
-        q = queue(active(1), item(2))
+        q = PlanTree(heading="", queue=[active(1), item(2)], current_issue=None,
+                     started="", state={"branch": "issue-1-x"})
         r = route("done", q, "issue-1-x", "main")
         assert (r.run, r.reason, r.issue) == ("done", "mark_done", "o/r#1")
         assert r.offer
         assert route("continue", q, "issue-1-x", "main").reason != "mark_done"
+
+    def test_done_on_item_never_started_is_a_decision(self):
+        q = queue(active(1), item(2))
+        r = route("done", q, "issue-1-x", "main")
+        assert (r.stop, r.reason) == ("decision", "item_never_started")
+        assert "never started" in r.detail
 
     def test_done_with_nothing_active_carries_on_like_continue(self):
         q = queue(closed(1), item(2))
@@ -82,11 +89,11 @@ class TestNothingActiveOnWorkingBranch:
         r = route("continue", queue(item(2), item(3)), "wip-experiment", "main")
         assert (r.stop, r.run, r.activate) == ("decision", "", "")
 
-    def test_branch_of_closed_item_routes_to_next(self):
+    def test_branch_of_closed_item_is_a_decision(self):
         r = route("continue", queue(closed(1), item(2)), "issue-1-x", "main")
-        assert r.run == "start"
-        assert r.activate == "o/r#2"
-        assert r.reason == "next_open_item"
+        assert r.stop == "decision"
+        assert r.reason == "on_completed_branch"
+        assert "completed" in r.detail
 
     def test_same_number_in_two_repos_is_a_decision(self):
         q = PlanTree(heading="", queue=[
@@ -255,7 +262,8 @@ class TestOfferOnlyAfterDone:
         assert not r.offer
 
     def test_done_still_offers(self):
-        q = queue(active(1), item(2))
+        q = PlanTree(heading="", queue=[active(1), item(2)], current_issue=None,
+                     started="", state={"branch": "issue-1-x"})
         r = route("done", q, "issue-1-x", "main")
         assert r.offer
 
