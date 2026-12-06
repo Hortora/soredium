@@ -321,6 +321,20 @@ def _plan_manager():
     return plan_manager
 
 
+def _move_to_top(pm, queue_path: Path, wanted, leaves) -> None:
+    """Move an item to the front of the open items in the queue.
+
+    Done-but-not-closed and completed items keep their position (they must
+    land in order). The wanted item moves ahead of other open items.
+    """
+    done_or_closed = [l.ref for l in leaves if l.completed or l.done_branch]
+    open_items = [l.ref for l in leaves if not l.completed and not l.done_branch]
+    if wanted in open_items:
+        open_items.remove(wanted)
+        open_items.insert(0, wanted)
+    pm.reorder_queue(queue_path, done_or_closed + open_items)
+
+
 def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     """`start issue_n=N`: the user named the issue, so nothing is chosen here, but
     the queue must say what is being worked on before anything is branched (#561).
@@ -376,12 +390,13 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
     queue_path = queue_dir / ".plan" if (queue_dir / ".plan").exists() else queue_dir / ".queue"
     try:
         if item is None:
-            # The user named the issue: no lookup, no network. An item needs a
-            # title to be written and read back as itself.
             pm.append_to_queue(queue_path, [pm.QueueItem(
                 ref=wanted, title=args.get("issue_title") or f"issue {number}")],
                 skip_state_check=True)
             lines.append(f"QUEUED={wanted}")
+        elif not item.active:
+            _move_to_top(pm, queue_path, wanted, leaves)
+            lines.append(f"MOVED_TO_TOP={wanted}")
         activated = pm.activate(queue_path, ref=str(wanted))
     except (pm.ActivateError, ValueError) as e:
         return args, lines + ["ACTION=error", "ERROR=named_start_failed", f"DETAIL={e}"], True

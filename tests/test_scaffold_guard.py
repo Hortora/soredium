@@ -1,4 +1,4 @@
-"""Tests for scaffold skip guard — scaffold must not run when a queue exists (#666)."""
+"""Tests for scaffold skip guard and work start queue behavior (#666, #599)."""
 from __future__ import annotations
 
 import subprocess
@@ -51,7 +51,7 @@ class TestSkipScaffoldQueueExists:
             state=QueueState(branch="issue-1-feat", issue_repo="o/r", status="active"),
         ))
         _git(ws, "add", ".plan")
-        _git(ws, "commit", "-m", "queue")
+        _git(ws, "commit", "-m", "add queue")
 
         ctx = FakeCtx(workspace=ws)
         assert _skip_scaffold_queue_exists(ctx) is True
@@ -75,7 +75,59 @@ class TestSkipScaffoldQueueExists:
             state=QueueState(branch="issue-2-feat", issue_repo="o/r", status="active"),
         ))
         _git(ws, "add", ".plan")
-        _git(ws, "commit", "-m", "queue")
+        _git(ws, "commit", "-m", "queue with done items")
 
         ctx = FakeCtx(workspace=ws)
         assert _skip_scaffold_queue_exists(ctx) is True
+
+
+class TestMoveToTop:
+    """work start #N moves an existing queue item to the front of open items."""
+
+    def test_moves_item_ahead_of_other_open_items(self, tmp_path):
+        from work import _move_to_top, _plan_manager
+        pm = _plan_manager()
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="o/r#1", title="First", completed=False, active=False),
+                QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
+                QueueItem(ref="o/r#3", title="Third", completed=False, active=False),
+            ],
+            state=QueueState(branch="", issue_repo="o/r", status="idle"),
+        ))
+        plan_path = ws / ".plan"
+        wanted = pm.IssueRef.parse("o/r#3")
+        leaves = pm.flatten_leaves(pm.parse_plan(plan_path))
+
+        _move_to_top(pm, plan_path, wanted, leaves)
+
+        tree = pm.parse_plan(plan_path)
+        refs = [str(item.ref) for item in tree.queue]
+        assert refs[0] == "o/r#3", f"expected #3 at top, got {refs}"
+
+    def test_preserves_done_items_before_open(self, tmp_path):
+        from work import _move_to_top, _plan_manager
+        pm = _plan_manager()
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="o/r#1", title="First", completed=False, active=False,
+                          done_branch="issue-1-feat"),
+                QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
+                QueueItem(ref="o/r#3", title="Third", completed=False, active=False),
+            ],
+            state=QueueState(branch="", issue_repo="o/r", status="idle"),
+        ))
+        plan_path = ws / ".plan"
+        wanted = pm.IssueRef.parse("o/r#3")
+        leaves = pm.flatten_leaves(pm.parse_plan(plan_path))
+
+        _move_to_top(pm, plan_path, wanted, leaves)
+
+        tree = pm.parse_plan(plan_path)
+        refs = [str(item.ref) for item in tree.queue]
+        assert refs[0] == "o/r#1", "done item should stay first"
+        assert refs[1] == "o/r#3", "wanted item should be first open item"
