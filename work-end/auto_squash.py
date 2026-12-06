@@ -10,7 +10,6 @@ review marker so the branch passes review_status afterwards.
 """
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -74,10 +73,13 @@ def classify_branch(repo: Path, branch: str, base: str) -> Classification:
     if all(_is_chore(m) for m in messages):
         return Classification(trivial=True, pattern="all_chore")
 
-    non_wip = [m for m in messages if not _is_wip(m)]
-    if len(non_wip) == 1:
-        return Classification(trivial=True, pattern="one_substantive_plus_wip",
-                              substantive_message=non_wip[0])
+    if all(_is_style(m) for m in messages):
+        return Classification(trivial=True, pattern="all_noise")
+
+    substantive = [m for m in messages if not _is_noise(m)]
+    if len(substantive) == 1:
+        return Classification(trivial=True, pattern="one_substantive_plus_noise",
+                              substantive_message=substantive[0])
 
     return Classification(trivial=False, pattern="mixed")
 
@@ -111,12 +113,14 @@ def squash_trivial(repo: Path, branch: str, base: str,
         if r.returncode != 0:
             raise RuntimeError(f"cannot checkout {branch}: {r.stderr.strip()}")
 
+    original_tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
     base_sha = _git(repo, "merge-base", base, branch).stdout.strip()
     r = _git(repo, "reset", "--soft", base_sha)
     if r.returncode != 0:
         raise RuntimeError(f"reset --soft failed: {r.stderr.strip()}")
     r = _git(repo, "commit", "-m", message)
     if r.returncode != 0:
+        _git(repo, "reset", "--soft", original_tip)
         raise RuntimeError(f"commit failed: {r.stderr.strip()}")
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))

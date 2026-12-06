@@ -59,7 +59,7 @@ class TestClassifyTrivial:
         assert result.trivial is True
         assert result.pattern == "all_wip"
 
-    def test_one_substantive_plus_wip_is_trivial(self, tmp_path):
+    def test_one_substantive_plus_noise_is_trivial(self, tmp_path):
         from auto_squash import classify_branch
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")
@@ -69,7 +69,7 @@ class TestClassifyTrivial:
 
         result = classify_branch(repo, "feat", "main")
         assert result.trivial is True
-        assert result.pattern == "one_substantive_plus_wip"
+        assert result.pattern == "one_substantive_plus_noise"
 
     def test_all_chore_commits_are_trivial(self, tmp_path):
         from auto_squash import classify_branch
@@ -81,6 +81,20 @@ class TestClassifyTrivial:
         result = classify_branch(repo, "feat", "main")
         assert result.trivial is True
         assert result.pattern == "all_chore"
+
+    def test_one_substantive_plus_mixed_noise_is_trivial(self, tmp_path):
+        from auto_squash import classify_branch
+        repo = _init_repo(tmp_path / "repo")
+        _git(repo, "checkout", "-b", "feat")
+        _commit(repo, "feat: add widget Refs #42", "widget.txt")
+        _commit(repo, "chore: fix imports", "imports.txt")
+        _commit(repo, "wip: tweak", "tweak.txt")
+        _commit(repo, "style: formatting", "fmt.txt")
+
+        result = classify_branch(repo, "feat", "main")
+        assert result.trivial is True
+        assert result.pattern == "one_substantive_plus_noise"
+        assert result.substantive_message == "feat: add widget Refs #42"
 
     def test_mixed_substantive_commits_are_not_trivial(self, tmp_path):
         from auto_squash import classify_branch
@@ -121,7 +135,7 @@ class TestMechanicalSquash:
         msgs = _commit_messages(repo, "main", "feat")
         assert "Refs #42" in msgs[0]
 
-    def test_one_substantive_plus_wip_keeps_substantive_message(self, tmp_path):
+    def test_one_substantive_plus_noise_keeps_substantive_message(self, tmp_path):
         from auto_squash import squash_trivial
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")

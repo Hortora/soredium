@@ -208,6 +208,11 @@ class TestNamedStartGate:
         tree = pm.parse_plan(ws / ".plan")
         refs = [str(item.ref) for item in tree.queue]
         assert refs[0] == "o/r#3"
+        active = next((i for i in tree.queue if i.active), None)
+        assert active is not None and str(active.ref) == "o/r#3"
+        old_active = next((i for i in tree.queue if str(i.ref) == "o/r#1"), None)
+        assert old_active is not None and not old_active.active, \
+            "old active item should be deactivated"
 
     def test_queue_after_active_adds_after_current(self, tmp_path):
         from work import apply_named_start_gate, _plan_manager
