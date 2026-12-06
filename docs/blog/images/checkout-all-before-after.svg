@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 13px; fill: #333; }
+    .title { font-size: 15px; font-weight: bold; fill: #1a1a1a; }
+    .subtitle { font-size: 11px; fill: #888; }
+    .label { font-size: 11px; fill: #666; }
+    .code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; }
+    .repo-box { rx: 6; ry: 6; }
+    .hit { fill: #d4edda; stroke: #28a745; stroke-width: 1.5; }
+    .miss { fill: #f8d7da; stroke: #dc3545; stroke-width: 1.5; }
+    .fixed { fill: #d4edda; stroke: #28a745; stroke-width: 1.5; }
+    .arrow { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .sweep { stroke: #28a745; stroke-width: 1.5; stroke-dasharray: 6,3; fill: none; marker-end: url(#arrowgreen); }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#666"/>
+    </marker>
+    <marker id="arrowgreen" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#28a745"/>
+    </marker>
+  </defs>
+
+  <!-- Before panel -->
+  <text x="180" y="28" text-anchor="middle" class="title">Before</text>
+  <text x="180" y="46" text-anchor="middle" class="subtitle">checkout_all iterates targets only</text>
+
+  <!-- targets list -->
+  <rect x="30" y="65" width="120" height="55" rx="4" fill="#e8f0fe" stroke="#4a86c8" stroke-width="1"/>
+  <text x="90" y="82" text-anchor="middle" class="label" font-weight="bold">targets</text>
+  <text x="90" y="100" text-anchor="middle" class="code">project (3 ahead)</text>
+
+  <!-- project repo -->
+  <rect x="220" y="65" width="130" height="55" class="repo-box hit"/>
+  <text x="285" y="85" text-anchor="middle" font-weight="bold" class="label">project</text>
+  <text x="285" y="102" text-anchor="middle" class="code">→ main ✓</text>
+  <path d="M150,92 L218,92" class="arrow"/>
+
+  <!-- workspace repo -->
+  <rect x="220" y="145" width="130" height="55" class="repo-box miss"/>
+  <text x="285" y="165" text-anchor="middle" font-weight="bold" class="label">workspace</text>
+  <text x="285" y="182" text-anchor="middle" class="code">→ issue-1-feat ✗</text>
+  <text x="285" y="218" text-anchor="middle" class="label" fill="#dc3545">not in targets — skipped</text>
+
+  <!-- After panel -->
+  <text x="540" y="28" text-anchor="middle" class="title">After</text>
+  <text x="540" y="46" text-anchor="middle" class="subtitle">targets + topology sweep</text>
+
+  <!-- targets list -->
+  <rect x="390" y="65" width="120" height="55" rx="4" fill="#e8f0fe" stroke="#4a86c8" stroke-width="1"/>
+  <text x="450" y="82" text-anchor="middle" class="label" font-weight="bold">targets</text>
+  <text x="450" y="100" text-anchor="middle" class="code">project (3 ahead)</text>
+
+  <!-- project repo -->
+  <rect x="580" y="65" width="130" height="55" class="repo-box fixed"/>
+  <text x="645" y="85" text-anchor="middle" font-weight="bold" class="label">project</text>
+  <text x="645" y="102" text-anchor="middle" class="code">→ main ✓</text>
+  <path d="M510,92 L578,92" class="arrow"/>
+
+  <!-- topology sweep -->
+  <rect x="390" y="155" width="120" height="55" rx="4" fill="#f0f9e8" stroke="#28a745" stroke-width="1"/>
+  <text x="450" y="172" text-anchor="middle" class="label" font-weight="bold">topology</text>
+  <text x="450" y="190" text-anchor="middle" class="code">workspace (0 ahead)</text>
+
+  <!-- workspace repo -->
+  <rect x="580" y="155" width="130" height="55" class="repo-box fixed"/>
+  <text x="645" y="175" text-anchor="middle" font-weight="bold" class="label">workspace</text>
+  <text x="645" y="192" text-anchor="middle" class="code">→ main ✓</text>
+  <path d="M510,182 L578,182" class="sweep"/>
+
+  <text x="645" y="228" text-anchor="middle" class="label" fill="#28a745">on closed branch — moved</text>
+
+  <!-- Divider -->
+  <line x1="360" y1="10" x2="360" y2="250" stroke="#ddd" stroke-width="1" stroke-dasharray="4,4"/>
+</svg>
