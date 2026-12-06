@@ -12,6 +12,13 @@ import sys as _sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+VALID_STATUSES = frozenset({"idle", "scaffolded", "active", "transitioning", "paused", "drained"})
+
+
+def _validate_status(status: str) -> None:
+    if status not in VALID_STATUSES:
+        raise ValueError(f"invalid status '{status}'; valid: {sorted(VALID_STATUSES)}")
+
 
 @dataclass(frozen=True)
 class IssueRef:
@@ -475,6 +482,9 @@ def _flatten_items(items: list[QueueItem], result: list[LeafItem],
 
 
 def rewrite_plan(plan_path: Path, tree: PlanTree) -> None:
+    status = tree.state.get("status", "")
+    if status:
+        _validate_status(status)
     content = build_plan_content(
         re.sub(r"^(?:Work Plan\s*—\s*)+", "", tree.heading).strip(),
         tree.queue,
@@ -661,6 +671,9 @@ def advance(plan_path: Path,
     tree.current_issue = next_leaf.ref if next_leaf else None
     if next_leaf:
         tree.state["branch"] = ""
+    else:
+        tree.state["branch"] = ""
+        tree.state["status"] = "drained"
     rewrite_plan(plan_path, tree)
 
     if repo_path:
@@ -696,6 +709,27 @@ class MarkDoneError(Exception):
     def __init__(self, code: str, detail: str):
         super().__init__(detail)
         self.code = code
+
+
+def _verify_branch_exists(repo_path: str, branch: str, ref: IssueRef) -> None:
+    result = subprocess.run(["git", "-C", repo_path, "rev-parse", "--verify",
+                             f"refs/heads/{branch}"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise MarkDoneError(
+            "branch_not_found",
+            f"branch {branch} does not exist in {repo_path}; "
+            f"refusing to mark {ref} done on a nonexistent branch")
+
+
+def _reject_stamped_branch(repo_path: str, branch: str, ref: IssueRef) -> None:
+    result = subprocess.run(["git", "-C", repo_path, "log", "-1", "--format=%s", branch],
+                            capture_output=True, text=True)
+    if result.returncode == 0 and result.stdout.strip().startswith("chore: branch closed"):
+        raise MarkDoneError(
+            "branch_stamped",
+            f"branch {branch} is stamped closed; "
+            f"refusing to mark {ref} done on a closed branch")
 
 
 def _set_done(items: list[QueueItem], ref: IssueRef, branch: str) -> bool:
@@ -751,7 +785,8 @@ def activate(plan_path: Path, ref: str = "") -> dict:
     return {"ref": target.ref, "title": target.title, "already": already}
 
 
-def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
+def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
+              repo_path: str | None = None) -> dict:
     """Mark the active item done on its branch without closing it, and activate the next.
 
     Nothing is landed, stamped or closed on GitHub: the close ceremony does that
@@ -761,6 +796,9 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
     When `on_main=True`, the item is completed directly (checked [x]) without
     recording a done_branch — the work is already on the base branch and there
     is nothing to land.
+
+    When `repo_path` is given, validates that the branch exists in git and is
+    not stamped closed before recording it as the done_branch.
     """
     tree = parse_plan(plan_path)
     leaves = flatten_leaves(tree)
@@ -783,6 +821,8 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
             _mark_active(tree.queue, next_leaf.ref)
         tree.current_issue = next_leaf.ref if next_leaf else None
         tree.state["branch"] = ""
+        if not next_leaf:
+            tree.state["status"] = "drained"
         if "covers" in tree.state or next_leaf:
             tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
         rewrite_plan(plan_path, tree)
@@ -803,12 +843,17 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False) -> dict:
             "item_not_started",
             f"the active item {done_leaf.ref} has no branch in state — "
             f"it was never started; refusing to mark it done on {branch}")
+    if repo_path:
+        _verify_branch_exists(repo_path, branch, done_leaf.ref)
+        _reject_stamped_branch(repo_path, branch, done_leaf.ref)
     _set_done(tree.queue, done_leaf.ref, branch)
     next_leaf = _next_open_leaf(leaves, active_idx)
     if next_leaf:
         _mark_active(tree.queue, next_leaf.ref)
     tree.current_issue = next_leaf.ref if next_leaf else None
     tree.state["branch"] = ""
+    if not next_leaf:
+        tree.state["status"] = "drained"
     if "covers" in tree.state or next_leaf:
         tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
     rewrite_plan(plan_path, tree)
@@ -1921,7 +1966,8 @@ def main() -> int:
     elif command == "mark-done":
         try:
             result = mark_done(plan_path, branch=opts.get("branch", ""),
-                               on_main=bool(opts.get("on-main")))
+                               on_main=bool(opts.get("on-main")),
+                               repo_path=opts.get("repo") or None)
         except MarkDoneError as e:
             print(f"ERROR={e.code}")
             print(f"ERROR_DETAIL={e}")

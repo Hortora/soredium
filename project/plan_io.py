@@ -55,8 +55,6 @@ def parse_covers_qualified(covers_str: str) -> list[CoverRef]:
 
 VALID_STATES = frozenset({
     'idle', 'scaffolded', 'active', 'transitioning', 'paused', 'drained',
-    'closing:review', 'closing:verified', 'closing:promoted',
-    'closing:pushed', 'closing:merged', 'closing:stamped',
 })
 
 

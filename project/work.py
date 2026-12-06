@@ -142,7 +142,14 @@ def _decided_queue_file(args: dict[str, str]):
     workspace = Path(args.get("workspace", "."))
     decided = queue_dir(workspace)
     if decided != workspace:
-        return decided / ".plan" if (decided / ".plan").exists() else decided / ".queue"
+        if (decided / ".plan").exists():
+            return decided / ".plan"
+        if (decided / ".queue").exists():
+            import sys as _sys
+            print(f"WARN=queue_fallback: {decided / '.queue'} has no .plan sibling",
+                  file=_sys.stderr)
+            return decided / ".queue"
+        return decided / ".plan"
     return Path(args["plan_path"]) if args.get("plan_path") else None
 
 
@@ -380,6 +387,17 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
 
     routed = dict(args)
     if item is not None and item.active and tree.state.get("branch", ""):
+        state_branch = tree.state["branch"]
+        project = args.get("project", "")
+        if project and Path(project).is_dir():
+            from git_util import git
+            exists = git(Path(project), "rev-parse", "--verify", f"refs/heads/{state_branch}")
+            if exists.returncode != 0:
+                return args, lines[1:] + [
+                    "ACTION=decision", "DECISION=active_branch_missing",
+                    f"DETAIL={wanted} is active on {state_branch} but that branch "
+                    f"does not exist — start fresh or fix the branch",
+                    "OPTIONS=start_fresh,fix_branch"], True
         routed["command"] = "continue"
         routed.pop("issue_n", None)
         return routed, ["ROUTE_REASON=named_issue_already_started", f"ISSUE={wanted}",
@@ -620,6 +638,21 @@ def apply_branch_decision(args: dict[str, str]) -> tuple[dict[str, str], list[st
                   f"DETAIL=unknown choice '{choice}'; expected switch_to_base_branch|add_item_for_this_branch"], True
 
 
+def _read_paused_branches(args: dict[str, str]) -> list[str] | None:
+    workspace = args.get("workspace", "")
+    if not workspace:
+        return None
+    stack_file = Path(workspace) / ".pause-stack"
+    if not stack_file.exists():
+        return None
+    branches = []
+    for line in stack_file.read_text().splitlines():
+        parts = line.strip().split("|")
+        if parts:
+            branches.append(parts[0].strip())
+    return branches if branches else None
+
+
 def _is_active_branch_stamped(queue, args: dict[str, str]) -> bool:
     """Check if the active item's branch has been stamped closed."""
     if queue is None:
@@ -666,9 +699,11 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     base = args.get("base_branch", "main")
     depth = args.get("stack_depth", "0")
     stamped = _is_active_branch_stamped(queue, args)
+    paused = _read_paused_branches(args)
     r = route(command, queue, "" if args.get("on_main") == "yes" else branch, base,
               stack_depth=int(depth) if depth.isdigit() else 0,
-              active_branch_stamped=stamped)
+              active_branch_stamped=stamped,
+              paused_branches=paused)
     if r.reason == "no_queue":
         return args, [], False
 
@@ -707,6 +742,12 @@ def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
                                  "NEXT=commit or stash the changes, then try again"]
                         return args, lines, True
                 options = "done,deferred,move_down,continue_current"
+            elif r.reason == "on_completed_branch":
+                options = "switch_to_base_branch"
+            elif r.reason == "item_never_started":
+                options = "start_it,defer_it"
+            elif r.reason == "paused_items_all_closed":
+                options = "clear_stack,switch_to_base_branch"
             else:
                 options = "switch_to_base_branch,add_item_for_this_branch"
             lines += ["ACTION=decision", f"DECISION={r.reason}", f"DETAIL={r.detail}",
@@ -817,8 +858,10 @@ def build_context(args: dict[str, str]) -> WorkContext:
     progress = Progress.load(ws)
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
+    current_run = run_key(args)
     saved = progress.get("branch_name_produced")
-    if saved and (branch == base or not branch):
+    saved_run = progress.get(RUN_KEY)
+    if saved and saved_run == current_run and (branch == base or not branch):
         branch = saved
     elif branch == base or not branch:
         fallback = args.get("branch_name", "")
@@ -979,7 +1022,8 @@ def _skip_scaffold_queue_exists(ctx) -> bool:
     work start just needs to update the branch field.
 
     When skipping, writes the branch field to the queue since scaffold
-    would have done that (#664).
+    would have done that (#664). Only writes when the branch is a real
+    working branch, not empty or the base branch (#668).
     """
     from queue_io import queue_dir, read_queue
     qd = queue_dir(ctx.workspace)
@@ -988,7 +1032,9 @@ def _skip_scaffold_queue_exists(ctx) -> bool:
         if path.exists():
             tree = read_queue(ctx.workspace)
             if tree and tree.queue:
-                if ctx.branch and tree.state.get("branch", "") != ctx.branch:
+                is_working_branch = (ctx.branch
+                                     and ctx.branch != ctx.base_branch)
+                if is_working_branch and tree.state.get("branch", "") != ctx.branch:
                     from plan_io import write_field
                     write_field(path, "branch", ctx.branch)
                 return True
@@ -1246,7 +1292,7 @@ def _mark_done_on_branch(ctx) -> list[str] | None:
             return ["python3", str(_PLAN_MANAGER), "mark-done",
                     str(ctx.plan_path), "on-main=yes"]
     return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
-            f"branch={branch}"]
+            f"branch={branch}", f"repo={ctx.project}"]
 
 
 def _queue_file(ctx) -> str:
@@ -1766,15 +1812,15 @@ def main() -> int:
                 if branch:
                     worktrace.work_started(repo, branch, covers=args.get("covers", ""),
                                            location="slot" if ctx.in_slot else "primary")
+        problem = start_made_no_branch(args) if command == "start" else ""
+        if problem:
+            print(f"ACTION=error\nERROR=start_made_no_branch\nDETAIL={problem}")
+            return 1
         if sequence:
             lines, then_cmd = sequence_report(command, ctx.workspace)
             for line in lines:
                 print(line)
         end_run(ctx.workspace)
-        problem = start_made_no_branch(args) if command == "start" else ""
-        if problem:
-            print(f"ACTION=error\nERROR=start_made_no_branch\nDETAIL={problem}")
-            return 1
     for k, v in result.items():
         print(f"{k}={v}")
     if then_cmd:

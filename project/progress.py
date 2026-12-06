@@ -12,7 +12,7 @@ from pathlib import Path
 PROGRESS_FILE = ".work-progress"
 PROGRESS_TMP = ".work-progress.tmp"
 LEGACY_FILE = ".close-progress"
-_EXCLUDE_LINES = frozenset({".work-progress", ".work-progress.tmp", ".close-progress"})
+_EXCLUDE_LINES = frozenset({".work-progress", ".work-progress.tmp", ".close-progress", ".work-progress.lock"})
 
 
 def _ensure_excluded(workspace: Path) -> None:
@@ -180,11 +180,25 @@ class Progress:
         return p
 
     def save(self, workspace: Path) -> None:
+        import fcntl
         path = workspace / PROGRESS_FILE
         tmp = workspace / PROGRESS_TMP
+        lock = workspace / ".work-progress.lock"
         lines = [f"{k}={v}" for k, v in self._data.items()]
-        tmp.write_text("\n".join(lines) + "\n")
-        os.replace(tmp, path)
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_WRONLY)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            tmp.write_text("\n".join(lines) + "\n")
+            os.replace(tmp, path)
+        except BlockingIOError:
+            tmp.write_text("\n".join(lines) + "\n")
+            os.replace(tmp, path)
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+            except Exception:
+                pass
         _ensure_excluded(workspace)
 
     @classmethod

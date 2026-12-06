@@ -74,7 +74,8 @@ def _enrich_offer(r: Route, leaves: list[LeafItem]) -> Route:
 
 
 def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str,
-          stack_depth: int = 0, active_branch_stamped: bool = False) -> Route:
+          stack_depth: int = 0, active_branch_stamped: bool = False,
+          paused_branches: list[str] | None = None) -> Route:
     if command not in ROUTED or queue is None:
         return Route(run=command, reason="direct" if command not in ROUTED else "no_queue")
 
@@ -83,10 +84,11 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
     n_done = len(done)
     active = next((l for l in leaves if l.active), None)
     on_base = not branch or branch == base_branch
+    on_completed_branch = False
     if not on_base:
         number = _branch_issue(branch)
         if number and any(_number(str(i.ref)) == number for i in leaves if i.completed):
-            on_base = True
+            on_completed_branch = True
     on_finished_branch = any(i.done_branch == branch for i in done)
 
     result: Route
@@ -102,14 +104,26 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
                                   f"and advance the queue")
             return _enrich_offer(result, leaves)
         if command == "done":
-            result = Route(run="done", reason="mark_done", issue=str(active.ref),
-                           title=active.title, offer=True, done_waiting=n_done)
+            if not state_branch:
+                result = Route(stop="decision", reason="item_never_started",
+                               issue=str(active.ref), title=active.title,
+                               done_waiting=n_done,
+                               detail=f"{active.ref} has no branch — it was never started; "
+                                      f"start it first or defer it")
+            else:
+                result = Route(run="done", reason="mark_done", issue=str(active.ref),
+                               title=active.title, offer=True, done_waiting=n_done)
         elif command in ("start", "next"):
             result = Route(stop="decision", reason="current_item_not_released",
                            issue=str(active.ref), title=active.title, done_waiting=n_done,
                            detail=f"{active.ref} is active; release it before moving on")
-        elif on_base or on_finished_branch:
-            if not state_branch:
+        elif on_base or on_finished_branch or on_completed_branch:
+            if on_completed_branch and not on_base:
+                result = Route(stop="decision", reason="on_completed_branch",
+                               issue=str(active.ref), done_waiting=n_done,
+                               detail=f"checked out on {branch} which belongs to a completed "
+                                      f"item — switch to the base branch or the active branch")
+            elif not state_branch:
                 result = Route(run="start", reason="active_item_not_started",
                                issue=str(active.ref), title=active.title, done_waiting=n_done)
             else:
@@ -123,7 +137,12 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
     else:
         open_items = _open(leaves)
 
-        if not on_base and not on_finished_branch:
+        if on_completed_branch and not on_base:
+            result = Route(stop="decision", reason="on_completed_branch",
+                           done_waiting=n_done,
+                           detail=f"checked out on {branch} which belongs to a completed "
+                                  f"item — switch to the base branch")
+        elif not on_base and not on_finished_branch:
             number = _branch_issue(branch)
             matches = [i for i in open_items if number and _number(str(i.ref)) == number]
             if len(matches) == 1:
@@ -141,8 +160,23 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
                                       f"{', '.join(str(i.ref) for i in matches)} all carry that number",
                                done_waiting=n_done)
         elif on_base and stack_depth > 0:
-            result = Route(run="resume", reason="paused_work", done_waiting=n_done,
-                           detail=f"{stack_depth} paused branch(es) on the stack")
+            orphaned = []
+            if paused_branches:
+                for pb in paused_branches:
+                    pnum = _branch_issue(pb)
+                    if pnum and not any(_number(str(i.ref)) == pnum
+                                        for i in leaves
+                                        if not i.completed):
+                        orphaned.append(pb)
+            if orphaned and len(orphaned) == len(paused_branches or []):
+                result = Route(stop="decision", reason="paused_items_all_closed",
+                               done_waiting=n_done,
+                               detail=f"all paused branches ({', '.join(orphaned)}) belong "
+                                      f"to closed queue items — clear the pause stack")
+            else:
+                result = Route(run="resume", reason="paused_work", done_waiting=n_done,
+                               detail=f"{stack_depth} paused branch(es) on the stack"
+                               + (f" ({len(orphaned)} orphaned)" if orphaned else ""))
         elif open_items:
             item = open_items[0]
             result = Route(run="start", reason="next_open_item", activate=str(item.ref),

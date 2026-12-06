@@ -1387,11 +1387,15 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             not_landed=not_landed,
         )
     except Exception:
-        # Nothing was switched while landing, so no checkout needs putting back.
-        if closed and not slot_root:
-            # Record the items that did close, so a rerun starts from the failed one.
+        if closed:
             try:
-                commit_and_push_queue(workspace, ", ".join(closed), closed[-1])
+                if slot_root:
+                    if (slot_root / ".permanent").exists() and (workspace / ".git").exists():
+                        commit_and_push_queue(workspace, ", ".join(closed), closed[-1])
+                    else:
+                        elevate_queue(workspace, slot_root)
+                else:
+                    commit_and_push_queue(workspace, ", ".join(closed), closed[-1])
             except RuntimeError as commit_error:
                 print(f"WARN=queue_progress_not_committed detail={commit_error}", file=sys.stderr)
         raise

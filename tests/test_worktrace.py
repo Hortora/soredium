@@ -157,7 +157,7 @@ class TestWorkEndIsTraced:
         steps = [(e["step"], e["outcome"]) for e in events("step") if e["command"] == "end"]
         assert [s for s, _ in steps] == [
             "review", "diary", "file_issues", "item_finished", "mark_done", "commit_queue",
-            "squash_review", "land", "publish", "publish_blog", "handoff"]
+            "auto_squash", "squash_review", "land", "publish", "publish_blog", "handoff"]
         assert all(outcome == "completed" for _, outcome in steps)
         assert next(e for e in events("step") if e["step"] == "item_finished")["finished"] == "yes"
         assert {Path(e["repo"]).name for e in events("publish")} == {"project", "workspace"}
