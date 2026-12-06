@@ -896,6 +896,14 @@ def land_all(work: list[tuple],
             if _prepare(repo, branch, canon, own_bases[(str(repo), branch)]) is None:
                 result.already_landed = True
             ready.append((repo, branch, canon, result))
+        for canon_key, canon in canonicals.items():
+            current = _sha(canon.repo, f"refs/heads/{canon.base}")
+            if current != before[canon_key]:
+                before[canon_key] = current
+                for repo, branch, c, result in ready:
+                    if str(c.repo.resolve()) == canon_key and not result.already_landed:
+                        result.before_sha = current
+                        _prepare(repo, branch, c, own_bases[(str(repo), branch)])
         for repo, branch, canon, result in ready:
             if not result.already_landed:
                 hold(repo, branch, canon)

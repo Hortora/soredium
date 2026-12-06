@@ -775,6 +775,36 @@ class TestLandAll:
         assert sha(canon2, "refs/heads/main") == canon2_before
 
 
+class TestLandAllBaseMovedDuringPrepare:
+    """CAS pattern: main moves between _prepare and advance (#669)."""
+
+    def test_rerebases_when_main_moves_between_prepare_and_advance(self, fam):
+        original_prepare = cs._prepare
+        call_count = [0]
+
+        def intercepting_prepare(repo, branch, canon, own_base=""):
+            result = original_prepare(repo, branch, canon, own_base)
+            call_count[0] += 1
+            if call_count[0] == 1:
+                canon_moves(fam, {"z.txt": "injected\n"})
+            return result
+
+        cs._prepare = intercepting_prepare
+        try:
+            before = sha(fam.canon, "refs/heads/main")
+            results = cs.land_all([(fam.slot, "feat")])
+        finally:
+            cs._prepare = original_prepare
+
+        assert len(results) == 1
+        r = results[0]
+        assert r.sha != before
+        assert r.before_sha != before
+        landed_main = sha(fam.canon, "refs/heads/main")
+        assert g(fam.canon, "rev-list", "--count", f"{before}..{landed_main}") == "3"
+        assert merges(fam.canon) == 0
+
+
 class TestLock:
     def test_second_landing_waits_then_gives_up(self, fam):
         canon = cs.locate(fam.slot)
