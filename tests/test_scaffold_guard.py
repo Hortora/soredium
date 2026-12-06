@@ -165,3 +165,97 @@ class TestMoveToTop:
         assert refs[0] == "o/r#3", f"expected #3 at top, got {refs}"
         active = next((i for i in tree.queue if i.active), None)
         assert active is not None and str(active.ref) == "o/r#3"
+
+
+class TestNamedStartGate:
+    """work start #N when another item is active presents choices."""
+
+    def _make_queue_with_active(self, ws, active_ref="o/r#1", items=None):
+        if items is None:
+            items = [
+                QueueItem(ref=active_ref, title="Active", completed=False, active=True),
+                QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
+            ]
+        write_queue(ws, Queue(
+            items=items,
+            state=QueueState(branch="issue-1-feat", issue_repo="o/r", status="active"),
+        ))
+
+    def test_start_now_moves_to_top_and_activates(self, tmp_path):
+        from work import apply_named_start_gate, _plan_manager
+        pm = _plan_manager()
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        self._make_queue_with_active(ws, items=[
+            QueueItem(ref="o/r#1", title="Active", completed=False, active=True),
+            QueueItem(ref="o/r#2", title="Second", completed=False, active=False),
+            QueueItem(ref="o/r#3", title="Target", completed=False, active=False),
+        ])
+        args = {
+            "step_done": "named_start_gate",
+            "choice": "start_now_push_active_down",
+            "issue_n": "3",
+            "issue_repo": "o/r",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        result, lines, stop = apply_named_start_gate(args)
+        assert not stop
+        assert result["command"] == "start"
+        joined = "\n".join(lines)
+        assert "MOVED_TO_TOP=o/r#3" in joined
+
+        tree = pm.parse_plan(ws / ".plan")
+        refs = [str(item.ref) for item in tree.queue]
+        assert refs[0] == "o/r#3"
+
+    def test_queue_after_active_adds_after_current(self, tmp_path):
+        from work import apply_named_start_gate, _plan_manager
+        pm = _plan_manager()
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        self._make_queue_with_active(ws)
+        args = {
+            "step_done": "named_start_gate",
+            "choice": "queue_after_active",
+            "issue_n": "5",
+            "issue_repo": "o/r",
+            "issue_title": "New issue",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        result, lines, stop = apply_named_start_gate(args)
+        assert not stop
+        assert result["command"] == "continue"
+        joined = "\n".join(lines)
+        assert "QUEUED=o/r#5" in joined
+
+        tree = pm.parse_plan(ws / ".plan")
+        refs = [str(item.ref) for item in tree.queue]
+        assert refs[0] == "o/r#1", "active stays first"
+        assert refs[1] == "o/r#5", "new issue queued after active"
+
+    def test_continue_current_keeps_working(self, tmp_path):
+        from work import apply_named_start_gate
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        self._make_queue_with_active(ws)
+        args = {
+            "step_done": "named_start_gate",
+            "choice": "continue_current",
+            "issue_n": "5",
+            "issue_repo": "o/r",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        result, lines, stop = apply_named_start_gate(args)
+        assert not stop
+        assert result["command"] == "continue"
+        assert "GATE_CHOICE=continue_current" in "\n".join(lines)
+
+    def test_ignores_other_step_done_values(self, tmp_path):
+        from work import apply_named_start_gate
+        args = {"step_done": "something_else", "choice": "x"}
+        result, lines, stop = apply_named_start_gate(args)
+        assert not stop
+        assert lines == []

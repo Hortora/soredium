@@ -69,9 +69,17 @@ new issues are queued after the current work; continue as normal and
 they will be reached in order via `work next` after each item is released.
 
 **Before a named start.** `work start #N` on a working branch whose
-active queue item is not #N: do not run it yet. Offer: pause current
-work and start #N (Recommended — preserves current state cleanly), or
-continue current work. If #N is the active item, run `work.py continue`
+active queue item is not #N returns `DECISION=another_item_active` with
+three options. Present them and wait for the user's choice, then call
+back with `step_done=named_start_gate choice=<option>`:
+
+1. `start_now_push_active_down` — deactivate the current item, push it
+   one position down, move #N to the top, and start it
+2. `queue_after_active` (Recommended) — add #N right after the current
+   active item so it's next, keep working on the current item
+3. `continue_current` — ignore the start request entirely
+
+If #N is already the active item, `work.py` routes to `continue`
 instead.
 
 ---

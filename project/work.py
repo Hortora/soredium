@@ -376,7 +376,7 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
     if active is not None and not same(active):
         return decision("another_item_active",
                         f"{active.ref} is active; starting {wanted} would displace it",
-                        "pause_current_then_start,continue_current")
+                        "start_now_push_active_down,queue_after_active,continue_current")
 
     routed = dict(args)
     if item is not None and item.active and tree.state.get("branch", ""):
@@ -479,6 +479,101 @@ def apply_move_on_gate(args: dict[str, str]) -> tuple[dict[str, str], list[str],
     for key in ("step_done", "choice", "reason", "position"):
         result.pop(key, None)
     return result, lines, False
+
+
+def apply_named_start_gate(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
+    """Handle the user's response to the another_item_active decision.
+
+    Options:
+    - start_now_push_active_down: deactivate the current active item, push it
+      one position down (after the wanted item), move the wanted item to the
+      top of open items, and activate it. Re-route as start.
+    - queue_after_active: add the wanted item to the queue right after the
+      current active item (or move it there if already in the queue). Keep
+      working on the current item. Re-route as continue.
+    - continue_current: ignore the start request, keep working.
+    """
+    if args.get("step_done") != "named_start_gate":
+        return args, [], False
+    choice = args.get("choice", "")
+    if not choice:
+        return args, ["ACTION=error", "ERROR=missing_choice",
+                      "DETAIL=step_done=named_start_gate requires choice="
+                      "start_now_push_active_down|queue_after_active|continue_current"], True
+
+    result = dict(args)
+    lines: list[str] = []
+
+    if choice == "continue_current":
+        result["command"] = "continue"
+        for key in ("step_done", "choice", "issue_n"):
+            result.pop(key, None)
+        lines.append("GATE_CHOICE=continue_current")
+        return result, lines, False
+
+    queue_file = _decided_queue_file(args)
+    if not queue_file:
+        return args, ["ACTION=error", "ERROR=no_queue_file",
+                      "DETAIL=cannot execute gate choice without a queue file"], True
+
+    pm = _plan_manager()
+    tree = pm.parse_plan(queue_file)
+    leaves = pm.flatten_leaves(tree)
+    number = args.get("issue_n", "").lstrip("#")
+    repo = args.get("issue_repo", "")
+    wanted = pm.IssueRef.parse(f"{repo}#{number}") if repo and number else None
+    if not wanted:
+        return args, ["ACTION=error", "ERROR=missing_issue",
+                      "DETAIL=issue_n and issue_repo are required"], True
+
+    item_in_queue = any(l.ref == wanted for l in leaves)
+
+    if choice == "start_now_push_active_down":
+        if not item_in_queue:
+            pm.append_to_queue(queue_file, [pm.QueueItem(
+                ref=wanted, title=args.get("issue_title") or f"issue {number}")],
+                skip_state_check=True)
+            lines.append(f"QUEUED={wanted}")
+            tree = pm.parse_plan(queue_file)
+            leaves = pm.flatten_leaves(tree)
+        _move_to_top(pm, queue_file, wanted, leaves)
+        lines.append(f"MOVED_TO_TOP={wanted}")
+        try:
+            activated = pm.activate(queue_file, ref=str(wanted))
+        except pm.ActivateError:
+            pass
+        lines.append("GATE_CHOICE=start_now_push_active_down")
+        result["command"] = "start"
+        result["covers"] = str(wanted)
+        for key in ("step_done", "choice"):
+            result.pop(key, None)
+        return result, lines, False
+
+    if choice == "queue_after_active":
+        active = next((l for l in leaves if l.active), None)
+        if not item_in_queue:
+            pm.append_to_queue(queue_file, [pm.QueueItem(
+                ref=wanted, title=args.get("issue_title") or f"issue {number}")],
+                skip_state_check=True)
+            lines.append(f"QUEUED={wanted}")
+        if active:
+            done_or_closed = [l.ref for l in leaves if l.completed or l.done_branch]
+            open_items = [l.ref for l in leaves if not l.completed and not l.done_branch]
+            if wanted in open_items:
+                open_items.remove(wanted)
+            active_idx = next((i for i, r in enumerate(open_items) if r == active.ref), 0)
+            open_items.insert(active_idx + 1, wanted)
+            pm.reorder_queue(queue_file, done_or_closed + open_items)
+            lines.append(f"QUEUED_AFTER={active.ref}")
+        lines.append("GATE_CHOICE=queue_after_active")
+        result["command"] = "continue"
+        for key in ("step_done", "choice", "issue_n"):
+            result.pop(key, None)
+        return result, lines, False
+
+    return args, ["ACTION=error", "ERROR=invalid_choice",
+                  f"DETAIL=unknown choice '{choice}'; expected "
+                  "start_now_push_active_down|queue_after_active|continue_current"], True
 
 
 def apply_branch_decision(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
@@ -1529,6 +1624,12 @@ def main() -> int:
     if gate_stop:
         trace_stop(args, gate_lines)
         return 1 if "ACTION=error" in gate_lines else 0
+    args, nsg_lines, nsg_stop = apply_named_start_gate(args)
+    for line in nsg_lines:
+        print(line)
+    if nsg_stop:
+        trace_stop(args, nsg_lines)
+        return 1 if "ACTION=error" in nsg_lines else 0
     args, bd_lines, bd_stop = apply_branch_decision(args)
     for line in bd_lines:
         print(line)
