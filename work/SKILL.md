@@ -214,9 +214,11 @@ and why. Never echo raw `STEP_X=` lines or KEY=VALUE output. If there is an
 `ATTENTION=` line, tell the user what could not be done and why.
 
 The `THEN=` continue pipeline is auto-executed by `work.py` — do not run it,
-do not mention it to the user. It is mechanical plumbing. Handle any judgment
-steps from the continue pipeline's output as usual, then stop without
-beginning the work.
+do not mention it to the user, and do not reference it in any form (not as
+"THEN=", "the THEN pipeline", "auto-advanced", or any paraphrase). It is
+invisible plumbing. If it activates the next item, say what the next item
+is — not how it got there. Handle any judgment steps from the continue
+pipeline's output as usual, then stop without beginning the work.
 
 ---
 
