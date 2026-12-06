@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 380">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 12px; fill: #333; }
+    .title { font-size: 14px; font-weight: bold; fill: #1a1a1a; }
+    .subtitle { font-size: 11px; fill: #888; }
+    .label { font-size: 11px; fill: #666; }
+    .code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 10px; }
+    .step { rx: 6; ry: 6; fill: #f8f9fa; stroke: #dee2e6; stroke-width: 1.5; }
+    .mech { fill: #e8f0fe; stroke: #4a86c8; stroke-width: 1.5; }
+    .judgment { fill: #fff3cd; stroke: #ffc107; stroke-width: 1.5; }
+    .error { fill: #f8d7da; stroke: #dc3545; stroke-width: 1.5; }
+    .ok { fill: #d4edda; stroke: #28a745; stroke-width: 1.5; }
+    .arrow { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+    .skip { stroke: #28a745; stroke-width: 1.5; stroke-dasharray: 6,3; fill: none; marker-end: url(#ag); }
+    .retry { stroke: #dc3545; stroke-width: 1.5; stroke-dasharray: 4,4; fill: none; marker-end: url(#ar); }
+  </style>
+  <defs>
+    <marker id="ah" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#666"/></marker>
+    <marker id="ag" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#28a745"/></marker>
+    <marker id="ar" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#dc3545"/></marker>
+  </defs>
+
+  <!-- Before panel -->
+  <text x="175" y="24" text-anchor="middle" class="title">Before</text>
+  <text x="175" y="40" text-anchor="middle" class="subtitle">squash_review was mechanical — fail and retry</text>
+
+  <rect x="30" y="55" width="140" height="38" rx="6" class="step"/>
+  <text x="100" y="78" text-anchor="middle" class="code">commit_queue</text>
+
+  <path d="M100,93 L100,115" class="arrow"/>
+
+  <rect x="30" y="115" width="140" height="38" rx="6" class="error"/>
+  <text x="100" y="130" text-anchor="middle" class="code" font-weight="bold">squash_review</text>
+  <text x="100" y="143" text-anchor="middle" class="label" fill="#dc3545">MECHANICAL</text>
+
+  <path d="M100,153 L100,175" class="arrow"/>
+
+  <rect x="30" y="175" width="140" height="38" rx="6" class="step"/>
+  <text x="100" y="198" text-anchor="middle" class="code">land</text>
+
+  <!-- Retry loop -->
+  <path d="M170,134 Q220,134 220,100 Q220,70 170,70" class="retry"/>
+  <text x="237" y="102" class="label" fill="#dc3545">ERROR=</text>
+  <text x="237" y="114" class="label" fill="#dc3545">squash_review</text>
+  <text x="237" y="126" class="label" fill="#dc3545">_needed</text>
+  <text x="237" y="140" class="label" fill="#dc3545">→ manual retry</text>
+
+  <!-- Divider -->
+  <line x1="360" y1="10" x2="360" y2="360" stroke="#ddd" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <!-- After panel -->
+  <text x="545" y="24" text-anchor="middle" class="title">After</text>
+  <text x="545" y="40" text-anchor="middle" class="subtitle">auto_squash handles trivial; judgment handles the rest</text>
+
+  <rect x="405" y="55" width="140" height="38" rx="6" class="step"/>
+  <text x="475" y="78" text-anchor="middle" class="code">commit_queue</text>
+
+  <path d="M475,93 L475,115" class="arrow"/>
+
+  <rect x="405" y="115" width="140" height="38" rx="6" class="mech"/>
+  <text x="475" y="130" text-anchor="middle" class="code" font-weight="bold">auto_squash</text>
+  <text x="475" y="143" text-anchor="middle" class="label" fill="#4a86c8">MECHANICAL</text>
+
+  <path d="M475,153 L475,175" class="arrow"/>
+
+  <rect x="405" y="175" width="140" height="38" rx="6" class="judgment"/>
+  <text x="475" y="190" text-anchor="middle" class="code" font-weight="bold">squash_review</text>
+  <text x="475" y="203" text-anchor="middle" class="label" fill="#856404">JUDGMENT</text>
+
+  <!-- Skip arrow -->
+  <path d="M545,194 Q610,194 610,254 L547,254" class="skip"/>
+  <text x="620" y="218" class="label" fill="#28a745">all trivial?</text>
+  <text x="620" y="230" class="label" fill="#28a745">→ skip</text>
+
+  <path d="M475,213 L475,235" class="arrow"/>
+
+  <rect x="405" y="235" width="140" height="38" rx="6" class="ok"/>
+  <text x="475" y="258" text-anchor="middle" class="code">land</text>
+
+  <!-- Annotations -->
+  <text x="475" y="300" text-anchor="middle" class="label">all-wip, chore, style → mechanical</text>
+  <text x="475" y="314" text-anchor="middle" class="label">mixed commits → LLM runs git-squash</text>
+  <text x="475" y="328" text-anchor="middle" class="label">no retry loop</text>
+</svg>
