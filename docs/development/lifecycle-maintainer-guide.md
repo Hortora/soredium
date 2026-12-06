@@ -140,7 +140,7 @@ Steps as defined in `PIPELINES` (`*` marks a judgment step with a handler):
 | `resume` | stack_pick*, pop_stack, checkout_branches, rebase, reset_wip, sync_queue_branch, context_resume* |
 | `find` | refresh_cache, query_recommendations, present_candidates*, populate_queue |
 | `wrap` | review*, diary*, file_issues*, item_finished*, mark_done, commit_queue, handoff* |
-| `end` | review*, diary*, file_issues*, item_finished*, mark_done, commit_queue, squash_review, land, publish, publish_blog, handoff* |
+| `end` | review*, diary*, file_issues*, item_finished*, mark_done, commit_queue, auto_squash, squash_review*, land, publish, publish_blog, handoff* |
 
 `work` and `work continue` are "carry on": `work.py continue`, which resumes the active item. `work start` (no issue) and `work next` are "move on": `work.py start` / `work.py next`, which gate on active work — the user must release the current item (done, deferred, or move down) before the next one starts. `work done` marks the active item done without starting anything.
 
@@ -184,8 +184,8 @@ Errors from pre-land steps and `land`:
 
 | STEP | ERROR | Do |
 |---|---|---|
-| `promote` | `promotion_needed` | Run the `PROMOTE_COMMANDS` line it printed. Retry |
-| `squash_review` | `squash_review_needed` | Run the `git-squash` skill on the named branch(es). Retry |
+| `auto_squash` | (never fails) | Mechanically squashes trivial branches (all-WIP, one substantive + WIP, all-chore). Non-trivial branches are left for `squash_review` |
+| `squash_review` | (judgment step) | The LLM invokes `git-squash` on each branch that `auto_squash` could not handle. Skipped when `auto_squash` handled everything |
 | `land` | `land_failed` | Read `DETAIL`. Usually uncommitted changes or a rebase conflict. Nothing was landed |
 
 ---

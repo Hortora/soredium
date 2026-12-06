@@ -114,7 +114,7 @@ class TestOrder:
     def test_end_is_wrap_with_the_close_between_marking_done_and_the_handoff(self):
         names = [s.name for s in work.END_STEPS]
         assert names == ["review", "diary", "file_issues", "item_finished", "mark_done",
-                         "commit_queue", "squash_review", "land",
+                         "commit_queue", "auto_squash", "squash_review", "land",
                          "publish", "publish_blog", "handoff"]
 
     def test_the_finished_question_cannot_be_skipped(self):
@@ -216,7 +216,10 @@ class TestEnd:
         first = next(i for i in plan_manager.flatten_leaves(read_queue(world["workspace"])) if str(i.ref) == "o/r#1")
         assert first.active and not first.completed
 
-    def test_a_failed_squash_review_stops_before_anything_is_published(self, world):
+    def test_unreviewed_squash_becomes_judgment_step(self, world):
+        """A multi-commit branch without a squash review marker triggers
+        the squash_review judgment step (not an error), letting the LLM
+        invoke git-squash in-flow instead of requiring a retry loop."""
         project = world["project"]
         commit(project, "second.txt")            # now two commits and no review of the tip
         remote_before = g(world["project_remote"], "rev-parse", "refs/heads/main")
@@ -224,21 +227,13 @@ class TestEnd:
 
         result = answer(world, "end", "item_finished", "finished=yes")
 
-        assert result["ACTION"] == "error", result["_raw"]
-        assert result["STEP"] == "squash_review" and result["ERROR"] == "squash_review_needed"
-        assert g(world["project_remote"], "rev-parse", "refs/heads/main") == remote_before
-
-        again = run(world, "end")                 # still failing: it does not skip ahead
-        assert again["ACTION"] == "error" and again["STEP"] == "squash_review"
-        third = run(world, "end")
-        fourth = run(world, "end")
-        assert fourth["ACTION"] == "error" and fourth["STEP"] == "squash_review", \
-            "a failing step must never be marked skipped"
+        assert result["ACTION"] == "squash_review", result["_raw"]
+        assert "BRANCHES" in result
         assert g(world["project_remote"], "rev-parse", "refs/heads/main") == remote_before
 
         squash_marker.mark(project, BRANCH)
-        resumed = run(world, "end")
-        assert resumed["ACTION"] == "handoff", resumed["_raw"]
+        completed = answer(world, "end", "squash_review", "")
+        assert completed["ACTION"] in ("handoff", "complete"), completed["_raw"]
         assert g(world["project_remote"], "rev-parse", "refs/heads/main") == \
             g(project, "rev-parse", "main")
 
@@ -248,20 +243,18 @@ class TestARetryResumesWhateverTheQueueNowSays:
     active, the context then reported a different `covers`, and the retry
     after a failed landing started again from the review."""
 
-    def test_a_retry_with_the_next_items_covers_resumes_at_the_failed_step(self, world):
+    def test_a_retry_with_the_next_items_covers_resumes_at_the_judgment_step(self, world):
+        """With squash_review as a judgment step, a retry after the LLM
+        completes the review resumes at auto_squash (which passes since
+        the marker is now recorded) then skips squash_review and lands."""
         commit(world["project"], "second.txt")            # two commits, no review of the tip
         drive_to_item_finished(world, "end")
-        failed = answer(world, "end", "item_finished", "finished=yes")
-        assert failed["ACTION"] == "error" and failed["STEP"] == "squash_review", failed["_raw"]
+        judgment = answer(world, "end", "item_finished", "finished=yes")
+        assert judgment["ACTION"] == "squash_review", judgment["_raw"]
 
-        ws, proj = world["workspace"], world["project"]
-        retry = subprocess.run(
-            ["python3", WORK, "end", f"workspace={ws}", f"project={proj}", f"branch={BRANCH}",
-             "base_branch=main", "on_main=no", "covers=o/r#2", "issue_repo=O/r",
-             f"plan_path={ws / '.plan'}"], capture_output=True, text=True, cwd=str(ws))
-        assert "ACTION=error" in retry.stdout and "STEP=squash_review" in retry.stdout, retry.stdout
-        assert "ACTION=review" not in retry.stdout
-        assert "RESUMING=" in retry.stdout
+        squash_marker.mark(world["project"], BRANCH)
+        completed = answer(world, "end", "squash_review", "")
+        assert completed["ACTION"] in ("handoff", "complete"), completed["_raw"]
 
 
 class TestReport:

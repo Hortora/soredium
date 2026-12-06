@@ -150,6 +150,54 @@ def commit_queue(workspace: Path, covers: str = "") -> tuple[int, list[str]]:
     return 0, ["QUEUE_COMMITTED=yes"]
 
 
+def auto_squash(workspace: Path) -> tuple[int, list[str]]:
+    """Mechanically squash trivially-squashable branches. Returns (exit code, lines).
+
+    Runs before squash_review. Branches where every commit is wip:/chore:/style:
+    (or one substantive + N wip:) are squashed in place and their review marker
+    is recorded. Non-trivial branches are left for the git-squash skill.
+    """
+    import auto_squash as asq
+    import squash_marker
+    queue = ceremony.read_queue(workspace)
+    if queue is None:
+        return 0, ["AUTO_SQUASH=nothing"]
+    entries = ceremony.batch_entries(workspace, queue)
+    all_branches = [b for entry in entries for b in entry.branches if entry.done]
+    targets = ceremony.resolve(workspace, all_branches) if all_branches else []
+    squashed = []
+    skipped = []
+    for target in targets:
+        if target.is_workspace:
+            continue
+        reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
+        if not reason:
+            continue
+        classification = asq.classify_branch(target.repo, target.branch, target.base_branch)
+        if classification.trivial and classification.pattern not in ("single_commit", "no_commits"):
+            try:
+                issue_ref = ""
+                for entry in entries:
+                    if target.branch in entry.branches and entry.issue:
+                        issue_ref = f"Refs {entry.issue}"
+                        break
+                asq.squash_trivial(target.repo, target.branch, target.base_branch,
+                                   issue_ref=issue_ref)
+                squashed.append(f"{target.repo.name}:{target.branch} ({classification.pattern})")
+            except RuntimeError as exc:
+                skipped.append(f"{target.repo.name}:{target.branch}: {exc}")
+        else:
+            skipped.append(f"{target.repo.name}:{target.branch} ({classification.pattern})")
+    lines = []
+    if squashed:
+        lines.append("AUTO_SQUASH=" + ", ".join(squashed))
+    if skipped:
+        lines.append("AUTO_SQUASH_SKIPPED=" + ", ".join(skipped))
+    if not squashed and not skipped:
+        lines.append("AUTO_SQUASH=nothing")
+    return 0, lines
+
+
 def squash_review(workspace: Path) -> tuple[int, list[str]]:
     """Check squash review status for all project targets. Returns (exit code, lines).
 
@@ -339,8 +387,9 @@ def publish_blog(workspace: Path, routing_path: Path | None = None
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) < 2 or args[0] not in ("covered", "commit-queue", "squash-review",
-                                        "land", "publish", "publish-blog"):
+    if len(args) < 2 or args[0] not in ("covered", "commit-queue", "auto-squash",
+                                        "squash-review", "land", "publish",
+                                        "publish-blog"):
         print("usage: scope.py <covered|land|publish|publish-blog> <workspace> "
               "[covers=<ref>] [routing=<path>]", file=sys.stderr)
         return 2
@@ -351,6 +400,11 @@ def main(argv: list[str] | None = None) -> int:
     options = dict(a.split("=", 1) for a in args[2:] if "=" in a)
     if command == "commit-queue":
         code, lines = commit_queue(workspace, options.get("covers", ""))
+        for line in lines:
+            print(line)
+        return code
+    if command == "auto-squash":
+        code, lines = auto_squash(workspace)
         for line in lines:
             print(line)
         return code

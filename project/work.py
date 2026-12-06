@@ -1146,9 +1146,58 @@ _WRAP_OPENING: list[StepDef] = [
             script_fn=_scope("commit-queue", with_covers=True)),
 ]
 
+def _skip_squash_all_clear(ctx) -> bool:
+    """Skip squash_review when auto_squash handled everything."""
+    work_end = str(_WORK_END_DIR)
+    if work_end not in sys.path:
+        sys.path.insert(0, work_end)
+    import squash_marker
+    import close as ceremony
+    queue = ceremony.read_queue(ctx.workspace)
+    if queue is None:
+        return True
+    entries = ceremony.batch_entries(ctx.workspace, queue)
+    all_branches = [b for entry in entries for b in entry.branches if entry.done]
+    targets = ceremony.resolve(ctx.workspace, all_branches) if all_branches else []
+    for target in targets:
+        if target.is_workspace:
+            continue
+        reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
+        if reason:
+            return False
+    return True
+
+
+def _squash_review_context(ctx) -> dict:
+    work_end = str(_WORK_END_DIR)
+    if work_end not in sys.path:
+        sys.path.insert(0, work_end)
+    import squash_marker
+    import close as ceremony
+    queue = ceremony.read_queue(ctx.workspace)
+    entries = ceremony.batch_entries(ctx.workspace, queue) if queue else []
+    all_branches = [b for entry in entries for b in entry.branches if entry.done]
+    targets = ceremony.resolve(ctx.workspace, all_branches) if all_branches else []
+    branches_needing_review = []
+    for target in targets:
+        if target.is_workspace:
+            continue
+        reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
+        if reason:
+            branches_needing_review.append(f"{target.repo.name}:{target.branch}")
+    return {"CONTEXT": "squash_review",
+            "BRANCHES": ", ".join(branches_needing_review)}
+
+
 _CLOSE_STEPS: list[StepDef] = [
-    StepDef("squash_review", "close", StepType.MECHANICAL, script_fn=_scope("squash-review"),
+    StepDef("auto_squash", "close", StepType.MECHANICAL,
+            script_fn=_scope("auto-squash"),
             requires=(ITEM_FINISHED,)),
+    StepDef("squash_review", "close", StepType.JUDGMENT,
+            skip_fn=_skip_squash_all_clear,
+            action_context_fn=_squash_review_context,
+            handler="handlers/squash-review.md",
+            requires=("auto_squash",)),
     StepDef("land", "close", StepType.MECHANICAL, script_fn=_scope("land"),
             requires=("squash_review",)),
     StepDef("publish", "close", StepType.MECHANICAL, script_fn=_scope("publish"),
@@ -1167,7 +1216,7 @@ END_STEPS: list[StepDef] = _WRAP_OPENING + _CLOSE_STEPS + _WRAP_CLOSING
 # What each mechanical step printed that the final report repeats.
 _REPORTED = ("LANDED", "CLOSED_ITEM", "NOT_LANDED", "CARRIED",
              "PUBLISHED_COUNT", "NOT_PUBLISHED", "BLOG_PUBLISHED_COUNT", "BLOG_HELD",
-             "UNPUBLISHED", "WARN", "MARKED_DONE")
+             "UNPUBLISHED", "WARN", "MARKED_DONE", "AUTO_SQUASH", "AUTO_SQUASH_SKIPPED")
 
 
 def _preflight_blockers(workspace: Path) -> list[str]:
