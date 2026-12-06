@@ -452,8 +452,9 @@ def preflight(targets: list[CloseTarget]) -> dict:
 
 # --- land ---
 
-def _checkout(repo: Path, branch: str) -> None:
-    _git(repo, "checkout", branch)
+def _checkout(repo: Path, branch: str) -> bool:
+    result = _git(repo, "checkout", branch)
+    return result.returncode == 0
 
 
 
@@ -994,7 +995,7 @@ def elevate_queue(workspace: Path, slot_root: Optional[Path]) -> None:
 
 def checkout_all(targets: list[CloseTarget],
                  topology: Optional[list[tuple]] = None,
-                 closed_branches: Optional[set[str]] = None) -> None:
+                 closed_branches: Optional[set[str]] = None) -> list[str]:
     """Move the session's own checkouts off the closed branch, onto the base branch.
 
     Only a repo that is sitting on the branch just closed is moved; a repo that is
@@ -1004,12 +1005,19 @@ def checkout_all(targets: list[CloseTarget],
     a closed branch but had no commits (e.g. a workspace whose queue was committed
     on main before the branch was created) are covered by ``topology`` +
     ``closed_branches`` (#634).
+
+    Returns a list of warnings for repos where checkout failed (#664).
     """
+    warnings: list[str] = []
     checked_out: set[Path] = set()
     for target in targets:
         if _current_branch(target.repo) == target.branch:
-            _checkout(target.repo, target.base_branch)
-            checked_out.add(target.repo.resolve())
+            if _checkout(target.repo, target.base_branch):
+                checked_out.add(target.repo.resolve())
+            else:
+                warnings.append(
+                    f"{target.repo.name}: checkout to {target.base_branch} failed — "
+                    f"repo may still be on {target.branch}")
 
     if topology and closed_branches:
         for repo, base, *_ in topology:
@@ -1017,7 +1025,14 @@ def checkout_all(targets: list[CloseTarget],
                 continue
             current = _current_branch(repo)
             if current in closed_branches:
-                _checkout(repo, base)
+                if _checkout(repo, base):
+                    checked_out.add(repo.resolve())
+                else:
+                    warnings.append(
+                        f"{repo.name}: checkout to {base} failed — "
+                        f"repo may still be on {current}")
+
+    return warnings
 
 
 # --- close-state ---
@@ -1285,17 +1300,13 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
         if slot_root:
             next_item = finish_queue()
             if (slot_root / ".permanent").exists() and (workspace / ".git").exists():
-                # A permanent clone's workspace holds the repo's own queue, which
-                # travels with its base branch: the completion is committed here
-                # and reaches canonical when the workspace's commits are carried.
-                # No second copy is kept at the clone root (#563).
                 commit_and_push_queue(workspace, ", ".join(closed) or closing_issue,
                                       closed[-1] if closed else covers_issue)
             else:
                 elevate_queue(workspace, slot_root)
-            checkout_all(targets, topology, all_closed_branches)
+            warnings.extend(checkout_all(targets, topology, all_closed_branches))
         else:
-            checkout_all(targets, topology, all_closed_branches)
+            warnings.extend(checkout_all(targets, topology, all_closed_branches))
             next_item = finish_queue()
             commit_and_push_queue(workspace, ", ".join(closed) or closing_issue,
                                   closed[-1] if closed else covers_issue)

@@ -954,6 +954,29 @@ class TestStaleRecordWithLandedParent:
         assert len(ordered) == 1
 
 
+class TestCheckoutWarnsOnFailure:
+    """Refs #664: _checkout failure must produce a warning, not be silently swallowed."""
+
+    def test_dirty_worktree_produces_warning(self, tmp_path: Path) -> None:
+        from close import checkout_all, CloseTarget
+
+        repo = tmp_path / "project"
+        _init_repo(repo)
+        _create_branch_with_commit(repo, "issue-1-feat")
+        # Make worktree dirty so checkout fails
+        (repo / "issue-1-feat-file.txt").write_text("dirty change")
+
+        target = CloseTarget(
+            repo=repo, branch="issue-1-feat", base_branch="main",
+            transport="direct", canonical=None,
+            push_target="origin", mirror_target="",
+            is_workspace=False,
+        )
+        warnings = checkout_all([target])
+        assert len(warnings) == 1
+        assert "checkout to main failed" in warnings[0]
+
+
 class TestCheckoutAllCoversNonTargetRepos:
     """Refs #634: workspace on working branch with no commits ahead is not in
     targets — checkout_all must still move it to the base branch."""
