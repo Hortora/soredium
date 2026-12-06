@@ -398,18 +398,18 @@ class TestNoLostWork:
 class TestItemFinishedGuard:
     """item_finished must not be re-asked on retry (#599)."""
 
-    def test_retry_after_land_failure_does_not_re_ask_item_finished(self, world):
+    def test_retry_after_squash_judgment_does_not_re_ask_item_finished(self, world):
         project = world["project"]
-        commit(project, "second.txt")  # two commits, no review → squash_review fails
+        commit(project, "second.txt")  # two commits, no review → squash_review judgment
         drive_to_item_finished(world, "end")
-        failed = answer(world, "end", "item_finished", "finished=yes")
-        assert failed["ACTION"] == "error" and failed["STEP"] == "squash_review"
+        judgment = answer(world, "end", "item_finished", "finished=yes")
+        assert judgment["ACTION"] == "squash_review"
 
         squash_marker.mark(project, BRANCH)
-        resumed = run(world, "end")
-        assert "ITEM_FINISHED_REUSED=yes" in resumed["_raw"]
-        assert resumed["ACTION"] != "item_finished", \
-            "item_finished must not be re-asked on retry"
+        completed = answer(world, "end", "squash_review", "")
+        assert "ITEM_FINISHED_REUSED=yes" in completed["_raw"]
+        assert completed["ACTION"] != "item_finished", \
+            "item_finished must not be re-asked after squash review"
 
     def test_first_run_does_ask_item_finished(self, world):
         drive_to_item_finished(world, "end")
