@@ -992,15 +992,32 @@ def elevate_queue(workspace: Path, slot_root: Optional[Path]) -> None:
 
 # --- checkout ---
 
-def checkout_all(targets: list[CloseTarget]) -> None:
+def checkout_all(targets: list[CloseTarget],
+                 topology: Optional[list[tuple]] = None,
+                 closed_branches: Optional[set[str]] = None) -> None:
     """Move the session's own checkouts off the closed branch, onto the base branch.
 
     Only a repo that is sitting on the branch just closed is moved; a repo that is
     on anything else is someone's work in progress and is left where it is.
+
+    Repos that had commits to land are covered by ``targets``. Repos that are on
+    a closed branch but had no commits (e.g. a workspace whose queue was committed
+    on main before the branch was created) are covered by ``topology`` +
+    ``closed_branches`` (#634).
     """
+    checked_out: set[Path] = set()
     for target in targets:
         if _current_branch(target.repo) == target.branch:
             _checkout(target.repo, target.base_branch)
+            checked_out.add(target.repo.resolve())
+
+    if topology and closed_branches:
+        for repo, base, *_ in topology:
+            if repo.resolve() in checked_out:
+                continue
+            current = _current_branch(repo)
+            if current in closed_branches:
+                _checkout(repo, base)
 
 
 # --- close-state ---
@@ -1127,7 +1144,8 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
 
     queue = read_queue(workspace)
     entries = batch_entries(workspace, queue) if queue else []
-    repos = [repo for repo, *_ in discover_repo_topology(workspace)]
+    topology = discover_repo_topology(workspace)
+    repos = [repo for repo, *_ in topology]
 
     slot_root = _slot_dir_of(workspace)
     missing = []
@@ -1152,6 +1170,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
         return CloseResult(success=False, errors=order_errors)
 
     targets = [t for entry in entries for t in entry.targets]
+    all_closed_branches = {b for entry in entries for b in entry.branches}
     done_entries = [e for e in entries if e.done]
 
     if not targets and not done_entries:
@@ -1274,9 +1293,9 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                                       closed[-1] if closed else covers_issue)
             else:
                 elevate_queue(workspace, slot_root)
-            checkout_all(targets)
+            checkout_all(targets, topology, all_closed_branches)
         else:
-            checkout_all(targets)
+            checkout_all(targets, topology, all_closed_branches)
             next_item = finish_queue()
             commit_and_push_queue(workspace, ", ".join(closed) or closing_issue,
                                   closed[-1] if closed else covers_issue)

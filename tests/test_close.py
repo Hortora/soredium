@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-end"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "project"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 
-from queue_io import read_queue, Queue, QueueItem
+from queue_io import read_queue, Queue, QueueItem, QueueState
 from queue_test_helpers import write_queue
 from plan_manager import flatten_leaves
 
@@ -952,4 +952,56 @@ class TestStaleRecordWithLandedParent:
         ordered, errors = order_entries([entry_b])
         assert not errors, f"should not error when parent landed: {errors}"
         assert len(ordered) == 1
+
+
+class TestCheckoutAllCoversNonTargetRepos:
+    """Refs #634: workspace on working branch with no commits ahead is not in
+    targets — checkout_all must still move it to the base branch."""
+
+    def test_workspace_on_branch_no_commits_checked_out_to_main(self, tmp_path: Path) -> None:
+        """Project has commits on the branch (lands normally). Workspace is on
+        the same branch but has NO commits ahead of main — the queue was
+        committed on main before the branch was created, so the branch point
+        is identical to main. After close(), both repos should be on main."""
+        from close import close
+
+        proj = tmp_path / "project"
+        _init_repo(proj)
+        _create_branch_with_commit(proj, "issue-1-feat")
+
+        ws = tmp_path / "workspace"
+        _init_repo(ws)
+        # Queue committed on main BEFORE the branch is created
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="First", completed=False, active=True),
+            ],
+            state=QueueState(branch="issue-1-feat", issue_repo="test/repo", status="active"),
+        ))
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
+                       capture_output=True, check=True)
+        # Branch created at same point as main — zero commits ahead
+        subprocess.run(["git", "-C", str(ws), "checkout", "-b", "issue-1-feat"],
+                       capture_output=True, check=True)
+
+        with patch("close.discover_repo_topology") as mock_topo, \
+             patch("close._detect_slot_root", return_value=None):
+            mock_topo.return_value = [
+                (proj, "main", "direct", None, "origin", ""),
+                (ws, "main", "direct", None, "origin", ""),
+            ]
+            result = close(ws)
+
+        assert result.success is True
+
+        current_proj = subprocess.run(
+            ["git", "-C", str(proj), "branch", "--show-current"],
+            capture_output=True, text=True).stdout.strip()
+        current_ws = subprocess.run(
+            ["git", "-C", str(ws), "branch", "--show-current"],
+            capture_output=True, text=True).stdout.strip()
+        assert current_proj == "main", f"project should be on main, got {current_proj}"
+        assert current_ws == "main", f"workspace should be on main, got {current_ws}"
 
