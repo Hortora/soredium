@@ -185,20 +185,22 @@ class Progress:
         tmp = workspace / PROGRESS_TMP
         lock = workspace / ".work-progress.lock"
         lines = [f"{k}={v}" for k, v in self._data.items()]
+        fd = -1
         try:
             fd = os.open(str(lock), os.O_CREAT | os.O_WRONLY)
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX)
             tmp.write_text("\n".join(lines) + "\n")
             os.replace(tmp, path)
-        except BlockingIOError:
+        except OSError:
             tmp.write_text("\n".join(lines) + "\n")
             os.replace(tmp, path)
         finally:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-                os.close(fd)
-            except Exception:
-                pass
+            if fd >= 0:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                    os.close(fd)
+                except Exception:
+                    pass
         _ensure_excluded(workspace)
 
     @classmethod

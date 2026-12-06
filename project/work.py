@@ -461,9 +461,12 @@ def apply_move_on_gate(args: dict[str, str]) -> tuple[dict[str, str], list[str],
 
     if choice == "done":
         branch = args.get("branch", "")
-        done = run_script(["python3", str(_PLAN_MANAGER), "mark-done",
-                           str(queue_file), f"branch={branch}"],
-                          workspace=queue_file.parent)
+        project = args.get("project", "")
+        mark_done_cmd = ["python3", str(_PLAN_MANAGER), "mark-done",
+                         str(queue_file), f"branch={branch}"]
+        if project:
+            mark_done_cmd.append(f"repo={project}")
+        done = run_script(mark_done_cmd, workspace=queue_file.parent)
         lines.append("GATE_CHOICE=done")
         if done.get("ERROR"):
             lines += ["ACTION=error", "ERROR=mark_done_failed",
@@ -1191,7 +1194,7 @@ def _finish_active_command(ctx) -> list[str] | None:
         return None
     if ctx.branch and ctx.branch != ctx.base_branch:
         return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
-                f"branch={ctx.branch}"]
+                f"branch={ctx.branch}", f"repo={ctx.project}"]
     return ["python3", str(_PLAN_MANAGER), "advance", str(ctx.plan_path)]
 
 

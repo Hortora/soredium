@@ -814,9 +814,7 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
 
     done_leaf = leaves[active_idx]
 
-    if on_main:
-        _mark_completed(tree.queue, done_leaf.ref)
-        next_leaf = _next_open_leaf(leaves, active_idx)
+    def _settle(tree, next_leaf, leaves, active_idx):
         if next_leaf:
             _mark_active(tree.queue, next_leaf.ref)
         tree.current_issue = next_leaf.ref if next_leaf else None
@@ -825,6 +823,11 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
             tree.state["status"] = "drained"
         if "covers" in tree.state or next_leaf:
             tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
+
+    if on_main:
+        _mark_completed(tree.queue, done_leaf.ref)
+        next_leaf = _next_open_leaf(leaves, active_idx)
+        _settle(tree, next_leaf, leaves, active_idx)
         rewrite_plan(plan_path, tree)
         pending = sum(1 for leaf in flatten_leaves(parse_plan(plan_path)) if leaf.done_branch)
         return {"done": done_leaf.ref, "branch": "",
@@ -848,14 +851,7 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
         _reject_stamped_branch(repo_path, branch, done_leaf.ref)
     _set_done(tree.queue, done_leaf.ref, branch)
     next_leaf = _next_open_leaf(leaves, active_idx)
-    if next_leaf:
-        _mark_active(tree.queue, next_leaf.ref)
-    tree.current_issue = next_leaf.ref if next_leaf else None
-    tree.state["branch"] = ""
-    if not next_leaf:
-        tree.state["status"] = "drained"
-    if "covers" in tree.state or next_leaf:
-        tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
+    _settle(tree, next_leaf, leaves, active_idx)
     rewrite_plan(plan_path, tree)
 
     pending = sum(1 for leaf in flatten_leaves(parse_plan(plan_path)) if leaf.done_branch)
