@@ -14,7 +14,7 @@ or platform-specific content removed by design (Codex/Pi/Antigravity).
 
 | Category | Count | Examples |
 |----------|-------|---------|
-| Brand rename | ~30 | `superpowers:` → bare names, `.superpowers/` → `.hortora/`, `docs/superpowers/` → `docs/` |
+| Brand rename | ~30 | `superpowers:` → bare names, `.superpowers/` → `.hortora/`, `docs/superpowers/` → `docs/` *(completed: #670)* |
 | Content → CLAUDE.md | ~8 | writing-skills SDO, naming, frontmatter, directory structure, flowchart conventions |
 | Redundancy removal | ~6 | SDD example workflow, dispatching "Key Benefits"/"Real-World Impact", executing-plans "REQUIRED SUB-SKILL" labels |
 | Platform removal | 4 | using-superpowers Codex/Pi/Antigravity references + 3 reference files |

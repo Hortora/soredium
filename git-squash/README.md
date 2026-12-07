@@ -64,4 +64,4 @@ The plan document is the approval artifact. Execution never happens without it. 
 
 - `squash-policy.md` — classification rules (KEEP / SQUASH / MERGE / DROP)
 - `hooks/pre-push` — pre-push hook source
-- `~/claude/cc-praxis/docs/superpowers/specs/git-squash-improvements-v2.md` — pending improvements and known limitations
+- `docs/specs/git-squash-improvements-v2.md` — pending improvements and known limitations

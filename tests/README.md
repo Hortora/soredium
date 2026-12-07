@@ -81,7 +81,7 @@ Regression tests prevent known issues from recurring.
   "date_fixed": "2026-01-15",
 
   "original_violation": {
-    "skill": "superpowers:execute-plan",
+    "skill": "executing-plans",
     "description": "Use when executing plans - dispatches subagent per task with code review between tasks"
   },
 

@@ -302,7 +302,7 @@ FILE MOVES  (copied to workspace, then git rm'd and committed in project)
 ├──────────┼──────────────────────────────────┼──────────────────────────────┼────────┤
 │ work     │ HANDOFF.md                       │ work/HANDOFF.md              │ 1      │
 │ work     │ blog/                            │ work/blog/                   │ 17     │
-│ work     │ docs/superpowers/plans/          │ work/plans/                  │ 13     │
+│ work     │ docs/plans/                      │ work/plans/                  │ 13     │
 │ ledger   │ HANDOFF.md                       │ ledger/HANDOFF.md            │ 1      │
 │ ledger   │ IDEAS.md                         │ ledger/IDEAS.md              │ 1      │
 │ ledger   │ blog/                            │ ledger/blog/                 │ 20     │
@@ -472,7 +472,7 @@ Run: `python3 ~/.claude/skills/workspace-init/workspace_create.py create-indexes
 
 Read `CREATED=<count>` from output. If `ERROR=` appears, stop and report the error.
 
-(`specs/`, `plans/`, and `design/` need no INDEX.md — superpowers and design skills manage them directly.)
+(`specs/`, `plans/`, and `design/` need no INDEX.md — brainstorming and design skills manage them directly.)
 
 `work-start` creates `JOURNAL.md` and `.plan` at workspace root when a work branch begins.
 
@@ -536,8 +536,8 @@ reaches the project repo; `wksp/` in the project repo reaches the workspace.
 
 - `HANDOFF.md` — session handover (single file, overwritten each session)
 - `IDEAS.md` — idea log (single file)
-- `specs/` — brainstorming / design specs (superpowers output)
-- `plans/` — implementation plans (superpowers output)
+- `specs/` — brainstorming / design specs
+- `plans/` — implementation plans
 - `snapshots/` — design snapshots with INDEX.md (auto-pruned, max 10)
 - `adr/` — architecture decision records with INDEX.md
 - `blog/` — project diary entries with INDEX.md
@@ -1032,7 +1032,7 @@ Scan for existing methodology artifacts across the project:
 Run: `python3 ~/.claude/skills/workspace-init/artifact_migrate.py scan <project-path>`
 
 Read `FOUND=<json-array>` from output. The array contains relative paths of detected
-artifacts (e.g. `["HANDOFF.md", "blog/", "docs/superpowers/plans/"]`).
+artifacts (e.g. `["HANDOFF.md", "blog/", "docs/plans/"]`).
 
 Note: `adr/` and `specs/` are excluded from scanning — they are project knowledge,
 not workspace artifacts. `docs/adr/` and `docs/specs/` are also excluded.
@@ -1060,7 +1060,7 @@ If YES (or after selection is confirmed), copy the selected artifacts:
 Run: `python3 ~/.claude/skills/workspace-init/artifact_migrate.py migrate <project-path> <BASE> paths=HANDOFF.md,blog/,plans/`
 
 (Pass the selected paths as a comma-separated list. The script handles path remapping —
-e.g. `docs/superpowers/plans/` maps to `plans/`, `docs/_posts/` maps to `blog/`.)
+e.g. `docs/plans/` maps to `plans/`, `docs/_posts/` maps to `blog/`.)
 
 Read `MIGRATED=<count>` from output. If `ERROR=` appears, stop and report the error.
 
@@ -1109,36 +1109,6 @@ If `ISSUES_STATUS` is `absent`, ask:
 If YES → invoke the `issue-workflow` skill (Phase 0 runs automatically).
 If n → skip. Do not ask again this session.
 
-### Step 10c — Offer superpowers installation
-
-Check if superpowers is already installed:
-
-```bash
-python3 -c 'import json,os; s=json.load(open(os.path.expanduser("~/.claude/settings.json"))); print("installed" if "superpowers@claude-plugins-official" in s.get("enabledPlugins",{}) else "not installed")'
-```
-
-If already installed → skip silently.
-
-If not installed, ask:
-
-> **Install superpowers? (YES / n)**
->
-> Superpowers adds structured workflows for TDD, debugging, brainstorming,
-> code review, and more — loaded automatically when relevant.
->
-> Default: **YES** — type **YES** to install, type **n** to skip.
-
-If YES:
-
-> To install superpowers, run this slash command in Claude Code:
-> ```
-> /plugin install superpowers
-> ```
-> This installs from the official Claude Code plugin marketplace. Once installed,
-> superpowers skills are available immediately — no restart needed.
-
-If n → skip. Do not ask again this session.
-
 ---
 
 ## Success Criteria
@@ -1165,7 +1135,6 @@ If n → skip. Do not ask again this session.
 - [ ] Remote set and pushed (if URL provided)
 - [ ] Git hooks offered (Step 7c): `pre-push` (git-squash) and/or `commit-msg` (issue-workflow, if Work Tracking enabled) copied to `.githooks/`, committed in one commit, `core.hooksPath` set; skipped silently if skills absent or hooks already present
 - [ ] Issue tracking offered; configured via `issue-workflow` Phase 0 if accepted
-- [ ] Superpowers offered; install command shown if not already installed
 
 ---
 
@@ -1174,7 +1143,7 @@ If n → skip. Do not ask again this session.
 **Invoked by:** User directly at project setup time; `project` when workspace
 missing and user accepts; session-start hook when no workspace is detected
 
-**Invokes (optional):** `issue-workflow` Phase 0 — if user accepts the offer in Step 10b; superpowers install command shown (user must run `/plugin install superpowers` manually) — if user accepts the offer in Step 10c
+**Invokes (optional):** `issue-workflow` Phase 0 — if user accepts the offer in Step 10b
 
 **Complements:** `using-git-worktrees` — different concept. workspace-init
 creates the companion methodology workspace (one-time). using-git-worktrees

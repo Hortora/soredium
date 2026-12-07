@@ -44,8 +44,7 @@ ARTIFACT_CANDIDATES = [
     ("docs/_posts/", True),
     ("docs/handoffs/", True),
     ("docs/ideas/IDEAS.md", False),
-    ("docs/superpowers/plans/", True),
-    (".superpowers/brainstorm/", True),
+    ("docs/plans/", True),
 ]
 
 
@@ -98,7 +97,7 @@ def cmd_migrate(project: Path, workspace: Path, params: dict[str, str]) -> int:
 
         # Determine destination — strip docs/ prefix for workspace layout
         dest_rel = rel_path
-        if dest_rel.startswith("docs/superpowers/plans/"):
+        if dest_rel.startswith("docs/plans/"):
             dest_rel = "plans/"
         elif dest_rel.startswith("docs/_posts/"):
             dest_rel = "blog/"
@@ -108,8 +107,6 @@ def cmd_migrate(project: Path, workspace: Path, params: dict[str, str]) -> int:
             dest_rel = "handoffs/"
         elif dest_rel.startswith("docs/ideas/"):
             dest_rel = dest_rel.replace("docs/ideas/", "")
-        elif dest_rel.startswith(".superpowers/brainstorm/"):
-            dest_rel = "specs/"
 
         dest = workspace / dest_rel.rstrip("/")
 

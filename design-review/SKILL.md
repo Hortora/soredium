@@ -5,7 +5,7 @@ description: >
   "design review", "tear this spec apart", "pre-review this", or invokes /design-review.
   Supports multiple review phases: pre-review (approach validation), spec review
   (detailed adversarial review). NOT for code review (use code-review).
-  NOT for brainstorming (use superpowers:brainstorming).
+  NOT for brainstorming (use brainstorming).
 ---
 
 # Adversarial Design Review
