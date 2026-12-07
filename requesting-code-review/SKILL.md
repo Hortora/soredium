@@ -118,6 +118,13 @@ You: [Fix progress indicators]
 
 See template at: [code-reviewer.md](code-reviewer.md)
 
+## Common Rationalizations
+
+| Excuse | Why it's wrong |
+|--------|---------|
+| "It's a small change, skip review" | Small changes break things. Review takes minutes. The change that doesn't need review is the one that introduces the bug. |
+| "I'll review my own code carefully" | You cannot see your own blind spots. Fresh eyes find what you normalized during implementation. |
+
 ## Skill Chaining
 
 **Invoked by:**

@@ -12,10 +12,29 @@ verification, report when complete.
 this plan."
 
 This is the direct-execution path — you implement the tasks yourself in
-this session. Use when the plan is sequential and the overhead of
-subagent dispatch and inter-task review isn't justified. For plans with
-3+ independent tasks or when review between tasks adds value, use
-subagent-driven-development instead.
+this session as the implementer. Use when the plan is sequential and
+the overhead of subagent dispatch and inter-task review isn't justified.
+For plans with 3+ independent tasks or when review between tasks adds
+value, use subagent-driven-development instead.
+
+**Rulings, not stalls.** A running plan does not wait on a human.
+Conflicts, ambiguities, plan defects, a cap you would have asked to
+exceed — decide with the spec as binding authority, record `Ruling:
+<what you decided and why; cost if wrong>` in the ledger, and continue.
+Every ruling is a decision on your human partner's behalf: the ledger
+is how they learn what you decided, and rework whatever you got wrong.
+
+**Four things stop you:**
+1. The next action is irreversible or destructive
+2. The task requires credentials, secrets, or security-sensitive access
+3. The action has side effects outside the working tree
+4. The plan is too broken to interpret — every path forward is a guess
+
+Everything else gets a ruling and execution continues.
+
+**Continuous execution.** Do not pause to check in with your human partner
+between tasks. Execute all tasks from the plan without stopping. "Should I
+continue?" prompts waste their time — they asked you to execute the plan.
 
 ## The Process
 
@@ -67,7 +86,10 @@ Plans are organized into **batches** (`## Batch N:` sections). Each batch
 contains 1-3 tasks and ends at a safe wrap point.
 
 **For each task within a batch:**
-1. Mark as in_progress
+1. Start the task — run `bash scripts/task-start PLAN_FILE TASK_NUMBER`
+   (by absolute path, from the working tree). Read `brief:` and `base:`
+   from output. The brief file is your specification; BASE marks the
+   commit range for review.
 2. Follow TDD: write failing test, verify it fails, write minimal code
    to pass, verify all green. See test-driven-development for the full
    red-green-refactor cycle.
@@ -76,10 +98,10 @@ contains 1-3 tasks and ends at a safe wrap point.
    semantic refactoring (`ide_refactor_rename`, `ide_move_file`) for
    cross-cutting changes, text edits (Edit tool) for non-structural
    files.
-4. Run evidence-before-claims: execute the verification command,
-   read the full output, confirm it supports the claim that the task is
-   complete.
-5. Mark as completed
+4. Complete the task — run `bash scripts/task-done PLAN_FILE TASK_NUMBER BASE -- TEST_COMMAND [ARGS]`
+   where BASE is from step 1 and TEST_COMMAND runs the covering tests.
+   The script records `Task N: complete` in the ledger only if tests pass.
+5. Mark as completed in the queue
 
 **After completing each task**, check it off in the unified `.queue`.
 Use the `QUEUE_PATH` from the `detect` output at the start of this skill:
@@ -241,16 +263,20 @@ switches mid-task, respect the switch. The only recommendation: suggest
 Opus at session start if the plan has complex tasks (same guidance as
 the design-implementation norms).
 
-## Remember
+## Common Rationalizations
 
-- Review plan critically first
-- Follow plan steps exactly
-- Follow TDD for every implementation task
-- Use ide-tooling for code operations
-- Run evidence-before-claims after each task
-- Stop when blocked, don't guess
-- Never start implementation on main/master branch without explicit
-  user consent
+| Excuse | Why it's wrong |
+|--------|---------|
+| "Should I continue?" | They asked you to execute the plan. Execute it. |
+| "Let me check in after this task" | The only check-ins are the four stops. Everything else continues. |
+| "I'll ask about this ambiguity" | Rule on it, ledger it, continue. The ruling is how they learn. |
+| "This seems wrong but the plan says..." | The spec is binding authority, not the plan. Rule on it. |
+| "I'll skip the test for this trivial change" | TDD is not optional. Write the failing test. |
+| "I'll clean up the tests later" | Tests ship with the implementation. There is no later. |
+| "Let me refactor while I'm here" | Only refactor what the current task touches. Stay in scope. |
+| "I need to understand the whole codebase" | Understand what the task touches. The brief scopes your work. |
+| "I'll commit everything at the end" | Commit after each task. The ledger records commit ranges per task. |
+| "This finding is minor, I'll fix it quickly" | Minor findings go to the ledger for final review. Don't extend the loop. |
 
 ## Success Criteria
 
