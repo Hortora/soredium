@@ -142,8 +142,16 @@ def main():
                         _print(apply, f"  SKIP {ref} (state unknown)", q)
 
                 if to_merge and apply:
-                    items = [QueueItem(ref=str(l.ref), title=l.title or str(l.ref))
-                             for l in to_merge]
+                    from plan_manager import IssueRef
+                    items = []
+                    for l in to_merge:
+                        ref_str = str(l.ref)
+                        m = re.match(r'(.+)#(\d+)$', ref_str)
+                        if m:
+                            ref = IssueRef(repo=m.group(1), number=int(m.group(2)))
+                        else:
+                            ref = IssueRef(repo="", number=0)
+                        items.append(QueueItem(ref=ref, title=l.title or ref_str))
                     append_to_queue(plan_sibling, items, skip_state_check=True)
 
                 summary = f"{len(to_merge)} merged, {len(orphaned) - len(to_merge)} skipped"
