@@ -1040,34 +1040,37 @@ def main(argv: Optional[list[str]] = None) -> int:
         return _run_backup(repo, "offsite=yes" in args[2:])
     try:
         canon = locate(repo)
-        print(f"CANONICAL={canon.repo}")
-        print(f"BASE={canon.base}")
-        print(f"REMOTE={canon.blessed or 'none'}")
-        print(f"MIRROR={canon.mirror or 'none'}")
         if command == "status":
-            print(f"UNPUBLISHED={unpublished(canon)}")
-            print(f"BACKUP_REMOTE={backup_remote(canon) or 'none'}")
-            hook = push_hook(canon.repo)
-            print(f"PUSH_HOOK={hook or 'none'}")
-            if retired_push_hook(canon.repo) is not None:
-                print("PUSH_HOOK_RETIRED=yes")
+            n = unpublished(canon)
+            remote = canon.blessed or "none"
+            if n > 0:
+                print(f"{canon.repo.name}: {n} unpublished commit(s) on {canon.base} (remote: {remote})")
+            else:
+                print(f"{canon.repo.name}: up to date on {canon.base} (remote: {remote})")
+            br = backup_remote(canon)
+            if br:
+                print(f"  backup remote: {br}")
             marker = _backup_marker(repo)
             if marker.exists():
-                print(f"BACKUP_FAILED={marker.read_text().strip()}")
+                print(f"  backup failed: {marker.read_text().strip()}")
             return 0
         result = publish_base(repo)
-        print(f"PUBLISHED={result.published}")
-        print(f"PUSHED={result.pushed}")
-        print(f"REBASED={result.rebased}")
-        print(f"STAGED={result.staged}")
-        print(f"MIRRORED={result.mirrored}")
-        print(f"SHA={result.sha}")
+        repo_name = canon.repo.name
+        if result.pushed:
+            print(f"Published {repo_name}: {result.pushed} commit(s) pushed to {result.published}")
+        else:
+            print(f"Published {repo_name}: already up to date on {result.published}")
+        if result.rebased:
+            print(f"  rebased {result.rebased} commit(s) onto remote")
+        if result.staged and result.staged != "none":
+            print(f"  staged to fork as {result.staged}")
+        if result.mirrored and result.mirrored != "none":
+            print(f"  mirrored to {result.mirrored}")
         for warning in result.warnings:
-            print(f"WARN={warning}")
+            print(f"  warning: {warning}")
         return 0
     except SyncError as error:
-        print(f"ERROR={error.code}")
-        print(f"ERROR_DETAIL={error.detail}")
+        print(f"Error ({error.code}): {error.detail}")
         return 1
 
 

@@ -202,7 +202,7 @@ After `ACTION=complete`:
 
    On no, say the commits stay on disk and can be published later with the
    same command.
-   `canonical_sync.py status <repo>` prints `UNPUBLISHED=<N>` at any time.
+   `canonical_sync.py status <repo>` shows unpublished commit count at any time.
    Never push with `git push` from a slot or a feature branch.
 
 ---
