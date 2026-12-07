@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif">
+  <style>
+    .title { font-size: 15px; font-weight: 600; fill: #1a1a2e; }
+    .col-head { font-size: 13px; font-weight: 600; fill: #fff; }
+    .item { font-size: 11.5px; fill: #2d2d3a; }
+    .item-sub { font-size: 10px; fill: #6b7280; }
+    .label { font-size: 10px; fill: #6b7280; font-style: italic; }
+    .arrow { fill: none; stroke: #9ca3af; stroke-width: 1.5; }
+    .arrow-head { fill: #9ca3af; }
+  </style>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" class="title">Upstream Sync: Adopted vs Preserved</text>
+  <line x1="120" y1="38" x2="600" y2="38" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Left column: Adopted from upstream -->
+  <rect x="30" y="55" width="310" height="30" rx="4" fill="#3b82f6"/>
+  <text x="185" y="75" text-anchor="middle" class="col-head">Adopted from Upstream</text>
+
+  <!-- Adopted items -->
+  <rect x="30" y="95" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="113" class="item">Rulings, not stalls</text>
+  <text x="45" y="127" class="item-sub">Decide with spec authority, ledger the ruling, continue</text>
+
+  <rect x="30" y="145" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="163" class="item">Fix-loop breaker (5 rounds)</text>
+  <text x="45" y="177" class="item-sub">3 resumes → escalate to fresh implementer on stronger model</text>
+
+  <rect x="30" y="195" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="213" class="item">"Name the Break" + "Exercise the Real Thing"</text>
+  <text x="45" y="227" class="item-sub">TDD rewrite: name what should fail, assert real behaviour</text>
+
+  <rect x="30" y="245" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="263" class="item">Triage · Look Before You Ask · Size the Work</text>
+  <text x="45" y="277" class="item-sub">Brainstorming gates: early exit, context-first, scale the process</text>
+
+  <rect x="30" y="295" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="313" class="item">SDD reference extraction (7 files)</text>
+  <text x="45" y="327" class="item-sub">Heavy protocol content out of SKILL.md into standalone refs</text>
+
+  <rect x="30" y="345" width="310" height="42" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="45" y="363" class="item">Proportion check · Spec field · Red flags table</text>
+  <text x="45" y="377" class="item-sub">Writing-plans self-review and rationalization detection</text>
+
+  <!-- Right column: Preserved (ours) -->
+  <rect x="380" y="55" width="310" height="30" rx="4" fill="#059669"/>
+  <text x="535" y="75" text-anchor="middle" class="col-head">Preserved (Soredium)</text>
+
+  <!-- Preserved items -->
+  <rect x="380" y="95" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="113" class="item">Garden integration</text>
+  <text x="395" y="127" class="item-sub">forage SEARCH, provenance recording, retrieval feedback</text>
+
+  <rect x="380" y="145" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="163" class="item">Decision capture + review gates</text>
+  <text x="395" y="177" class="item-sub">Structured decisions.md, design-review validation cycles</text>
+
+  <rect x="380" y="195" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="213" class="item">Pipeline state management</text>
+  <text x="395" y="227" class="item-sub">Crash recovery, external tool observation, state transitions</text>
+
+  <rect x="380" y="245" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="263" class="item">IntelliJ-first editing</text>
+  <text x="395" y="277" class="item-sub">Structural edits, refactor tools, type hierarchy navigation</text>
+
+  <rect x="380" y="295" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="313" class="item">Approach exploration depth (3 levels)</text>
+  <text x="395" y="327" class="item-sub">Quick pick → deep analysis → multi-agent debate</text>
+
+  <rect x="380" y="345" width="310" height="42" rx="3" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="395" y="363" class="item">Work lifecycle integration</text>
+  <text x="395" y="377" class="item-sub">Branch context, .plan guards, batch grouping, queue injection</text>
+
+  <!-- Footer -->
+  <text x="360" y="410" text-anchor="middle" class="label">Upstream optimises for breadth · Soredium optimises for depth</text>
+</svg>
