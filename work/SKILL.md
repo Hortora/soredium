@@ -86,7 +86,13 @@ instead.
 
 ## Reading the output
 
-The script prints KEY=VALUE lines in two phases.
+The script prints KEY=VALUE lines. **Never echo these to the user.**
+Translate every KEY=VALUE into plain English. "NEXT_ITEM=org/repo#42"
+becomes "next up is #42." "DONE_WAITING=2" becomes "2 items waiting to
+land." "PUSHED=4" becomes "4 commits pushed." If you catch yourself
+writing a KEY= name in user-facing text, stop and rephrase.
+
+The tables below are a decode reference for you, not output format.
 
 ### Alignment output
 
@@ -244,20 +250,21 @@ When the active issue's work is complete, run:
 python3 ~/.claude/skills/project/work.py done
 ```
 
-It marks the item done on its branch and prints `OFFER=wrap_or_continue`.
+It marks the item done on its branch and offers wrap-vs-continue.
 
 **Done is not closed.** `done` on a feature branch marks the active item
 *done on its branch* and activates the next one. Nothing is landed and
 the GitHub issue stays open. Never close an issue, tick a checkbox or run
 work-end to move to the next issue: `work end`, once, lands and closes
-every done item in queue order. `DONE_ITEMS` lists what is waiting.
+every done item in queue order.
 
 **After done, "Continue" means** `work.py continue` on the next item.
 Where its branch starts is decided by the queue, not by you:
 `create-branches` stacks it on the branch just finished, in every repo,
-unless the item is marked `(from main)`. Relay `STACKED=`, `STACKED_ON=`,
-`START_REASON=` and `CUT_FROM=` from the output; never pick a start
-point or run `git checkout -b` yourself.
+unless the item is marked `(from main)`. Tell the user whether the new
+branch was stacked on the previous one or cut from main, and what
+issue it's for — never pick a start point or run `git checkout -b`
+yourself.
 
 ---
 
@@ -274,10 +281,9 @@ version with git and re-run the pipeline.
 
 ## Wrap-vs-continue decision
 
-The pipeline prints `NEXT_ITEM=`, `NEXT_TITLE=`, `NEXT_SCALE=`,
-`NEXT_COMPLEXITY=`, and `DONE_WAITING=` alongside `OFFER=wrap_or_continue`.
-Use these to make the recommendation — do not search for or request
-the data separately.
+The pipeline output includes the next item's title, scale, complexity,
+and how many done items are waiting. Use these to make the recommendation
+— do not search for or request the data separately.
 
 Present four things, then recommend:
 
@@ -287,8 +293,8 @@ Present four things, then recommend:
    consumes roughly 10-20% of the window. A session that has completed
    3+ issues is likely past 50%. If you can't recall specifics from
    early in the session without re-reading, compression has happened.
-2. **Next task** — from the pipeline output: `NEXT_ITEM`, `NEXT_SCALE`,
-   `NEXT_COMPLEXITY`. If scale is "unknown", estimate from the title.
+2. **Next task** — the issue number, title, scale and complexity from the
+   pipeline output. If scale is "unknown", estimate from the title.
 3. **Relevance to current context** — does the next task build on what
    this session worked on, or is it a topic change?
 4. **Recommendation with reasoning** — one of:
