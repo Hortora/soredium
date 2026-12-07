@@ -141,10 +141,11 @@ and write the scan table to the ledger. Rule on everything you find
 before execution begins — the spec is the binding authority — and record
 each ruling. If the scan is clean, proceed without comment.
 
-## Model Selection
+## Model Selection (Subagent Dispatch)
 
 Use the least powerful model that can handle each role to conserve cost
-and increase speed.
+and increase speed. This section governs subagent dispatch only —
+session-level model guidance is in `design-implementation.md`.
 
 **Mechanical implementation tasks** (isolated functions, clear specs,
 1-2 files): use a fast, cheap model. Most implementation tasks are
