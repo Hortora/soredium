@@ -22,11 +22,24 @@ This also preserves your own context for coordination work.
 ledger and the tool results carry the record.
 
 **Continuous execution:** Do not pause to check in with your human partner
-between tasks. Execute all tasks from the plan without stopping. The only
-reasons to stop are: BLOCKED status you cannot resolve, ambiguity that
-genuinely prevents progress, or all tasks complete. "Should I continue?"
-prompts and progress summaries waste their time — they asked you to
-execute the plan, so execute it.
+between tasks. Execute all tasks from the plan without stopping. "Should I
+continue?" prompts and progress summaries waste their time — they asked you
+to execute the plan, so execute it.
+
+**Rulings, not stalls.** A running plan does not wait on a human.
+Conflicts, ambiguities, plan defects, a cap you would have asked to
+exceed — decide with the spec as binding authority, record `Ruling:
+<what you decided and why; cost if wrong>` in the ledger, and continue.
+Every ruling is a decision on your human partner's behalf: the ledger
+is how they learn what you decided, and rework whatever you got wrong.
+
+**Four things stop you:**
+1. The next action is irreversible or destructive
+2. The task requires credentials, secrets, or security-sensitive access
+3. The action has side effects outside the working tree
+4. The plan is too broken to interpret — every path forward is a guess
+
+Everything else gets a ruling and execution continues.
 
 ## When to Use
 
@@ -122,17 +135,11 @@ inform the user. Do not continue with bash fallback.
 
 ## Pre-Flight Plan Review
 
-Before dispatching Task 1, scan the plan once for conflicts:
-
-- tasks that contradict each other or the plan's Global Constraints
-- anything the plan explicitly mandates that the review rubric treats as
-  a defect (a test that asserts nothing, verbatim duplication of a logic
-  block)
-
-Present everything you find to your human partner as one batched question
-— each finding beside the plan text that mandates it, asking which
-governs — before execution begins, not one interrupt per discovery
-mid-plan. If the scan is clean, proceed without comment.
+See [references/preflight.md](references/preflight.md) for the full scan
+procedure. Before dispatching Task 1, scan the plan once for conflicts
+and write the scan table to the ledger. Rule on everything you find
+before execution begins — the spec is the binding authority — and record
+each ruling. If the scan is clean, proceed without comment.
 
 ## Model Selection
 
@@ -165,6 +172,14 @@ write, the implementation is transcription plus testing: use the cheapest
 tier for that implementer. Single-file mechanical fixes also take the
 cheapest tier.
 
+**Fix-loop escalation:** rounds 4-5 of the fix loop dispatch a fresh
+implementer one tier above the stuck implementer (see
+[references/fix-loop.md](references/fix-loop.md)). Scoped re-reviews
+of small fix diffs take a cheap-to-mid tier.
+
+**Batching:** see [references/batching.md](references/batching.md) —
+batch small same-shape edits into one dispatch instead of one per task.
+
 **Task complexity signals (implementation tasks):**
 - Touches 1-2 files with a complete spec → cheap model
 - Touches multiple files with integration concerns → standard model
@@ -189,28 +204,25 @@ correctness or scope, address them before review. If they're observations
 **NEEDS_CONTEXT:** The implementer needs information that wasn't provided.
 Provide the missing context and re-dispatch.
 
-**BLOCKED:** The implementer cannot complete the task. Assess the blocker:
-1. If it's an unexpected bug or failure, invoke `systematic-debugging`
-   to root-cause before retrying
-2. If it's a context problem, provide more context and re-dispatch with
-   the same model
-3. If the task requires more reasoning, re-dispatch with a more capable
+**BLOCKED:** See [references/handling-reports.md](references/handling-reports.md).
+Assess the blocker:
+1. If it's a context problem, provide more context and re-dispatch
+2. If the task requires more reasoning, re-dispatch with a more capable
    model
-4. If the task is too large, break it into smaller pieces
-5. If the plan itself is wrong, escalate to the human
+3. If the task is too large, break it into smaller pieces
+4. If the plan itself is wrong, rule on the correction, ledger it, and
+   re-dispatch with the ruling carried in the dispatch
 
 **Never** ignore an escalation or force the same model to retry without
 changes. If the implementer said it's stuck, something needs to change.
 
 ## Handling Reviewer Items
 
-The task reviewer may report "⚠️ Cannot verify from diff" items —
-requirements that live in unchanged code or span tasks. These do not
-block the rest of the review, but you must resolve each one yourself
-before marking the task complete: you hold the plan and cross-task
-context the reviewer lacks. If you confirm an item is a real gap, treat
-it as a failed spec review — send it back to the implementer and
-re-review.
+See [references/cannot-verify.md](references/cannot-verify.md). The task
+reviewer may report "Cannot verify from diff" items — requirements that
+live in unchanged code or span tasks. Resolve each one yourself before
+marking the task complete. If you confirm a real gap, it enters the fix
+loop.
 
 ## Verification Gate
 
@@ -288,24 +300,22 @@ at the final whole-branch review. When you fill a reviewer template:
   session's dispatch hit 42k chars of which 99% was pasted history. A
   fresh subagent needs its task, the interfaces it touches, and the
   global constraints. Nothing else.
-- Dispatch fix subagents for Critical and Important findings. Record
-  Minor findings in the progress ledger as you go, and point the final
+- Dispatch fix subagents for Critical and Important findings via the
+  five-round fix loop — see [references/fix-loop.md](references/fix-loop.md).
+  Record Minor findings in the progress ledger, and point the final
   whole-branch review at that list so it can triage which must be fixed
-  before merge. A roll-up nobody reads is a silent discard.
+  before merge.
 - A finding labeled plan-mandated — or any finding that conflicts with
-  what the plan's text requires — is the human's decision: present the
-  finding and the plan text, ask which governs. Do not dismiss the
-  finding because the plan mandates it, and do not dispatch a fix that
-  contradicts the plan without asking.
+  what the plan's text requires — is yours to rule on: weigh the finding
+  against the plan text, decide with the spec as binding authority, and
+  ledger the ruling before you act on it.
 - Every fix dispatch carries the implementer contract: the fix subagent
   re-runs the tests covering its change and reports the results. Name
-  the covering test files in the dispatch. Before re-dispatching the
-  reviewer, confirm the fix report contains the covering tests, the
-  command run, and the output.
-- If the final whole-branch review returns findings, dispatch ONE fix
-  subagent with the complete findings list — not one fixer per finding.
-  Per-finding fixers each rebuild context and re-run suites; a real
-  session's final-review fix wave cost more than all its tasks combined.
+  the covering test files in the dispatch. Use
+  [re-review-prompt.md](re-review-prompt.md) for scoped re-reviews.
+- Final review: see [references/final-review.md](references/final-review.md).
+  Dispatch ONE fix subagent with the complete findings list — not one
+  fixer per finding.
 
 ## File Handoffs
 
@@ -343,10 +353,10 @@ controllers that lost their place have re-dispatched entire completed
 task sequences — the single most expensive failure observed. Track
 progress in a ledger file, not only in todos.
 
-- At skill start, check for a ledger:
-  `cat "$(git rev-parse --show-toplevel)/.hortora/sdd/progress.md"`.
-  Tasks listed there as complete are DONE — do not re-dispatch them;
-  resume at the first task not marked complete.
+- At skill start, check for an existing ledger — see
+  [references/resuming.md](references/resuming.md). Tasks listed as
+  complete are DONE — do not re-dispatch them; resume at the first task
+  not marked complete.
 - When a task's review comes back clean and VBC passes, append one line
   to the ledger:
   `Task N: complete (commits <base7>..<head7>, review clean, VBC pass)`.
