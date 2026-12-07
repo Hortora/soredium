@@ -132,7 +132,7 @@ def commit_queue(workspace: Path, covers: str = "") -> tuple[int, list[str]]:
         # At the area root, or in the notes store (which commits its own writes):
         # there is no queue file tracked in this workspace to commit.
         return 0, ["QUEUE_COMMITTED=not_tracked_here"]
-    plan_name = ".plan" if (workspace / ".plan").exists() else ".queue"
+    plan_name = ".plan"
     changed = subprocess.run(["git", "-C", str(workspace), "status", "--porcelain", "--", plan_name],
                              capture_output=True, text=True).stdout.strip()
     if not changed:

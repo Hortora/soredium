@@ -1436,15 +1436,10 @@ def detect(workspace_path: Path) -> dict | None:
         _sys.path.insert(0, _project_dir)
     from queue_path import queue_dir as _queue_dir
     decided = _queue_dir(workspace_path)
-    queue_path = decided / ".queue"
-    if queue_path.exists() and not (decided / ".plan").exists():
-        return _detect_from_queue(queue_path, workspace_path)
     if decided != Path(workspace_path) and not (decided / ".plan").exists():
         return None
 
-    plan_path = workspace_path / ".plan"
-    if not plan_path.exists():
-        plan_path = workspace_path / ".queue"
+    plan_path = decided / ".plan" if decided != Path(workspace_path) else workspace_path / ".plan"
     if not plan_path.exists():
         plan_path = workspace_path / "design" / ".plan"
     if not plan_path.exists():

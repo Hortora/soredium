@@ -875,11 +875,8 @@ def stamp(target: CloseTarget, landed_sha: str, issue: str = "") -> None:
 def _plan_path(workspace: Path) -> Optional[Path]:
     """Resolve the .plan file path for a workspace."""
     qdir = queue_dir(workspace)
-    for name in (".plan", ".queue"):
-        p = qdir / name
-        if p.exists():
-            return p
-    return None
+    p = qdir / ".plan"
+    return p if p.exists() else None
 
 
 
@@ -961,7 +958,7 @@ def settle_queue(workspace: Path):
 def commit_and_push_queue(workspace: Path, closing_issue: str, refs_issue: str = "") -> None:
     if queue_dir(workspace) != workspace:
         return      # the queue is at the area root or in the notes store: not a file tracked here
-    plan_name = ".plan" if (workspace / ".plan").exists() else ".queue"
+    plan_name = ".plan"
     if not (workspace / plan_name).exists():
         return
     _git(workspace, "add", plan_name)
@@ -980,8 +977,6 @@ def elevate_queue(workspace: Path, slot_root: Optional[Path]) -> None:
     if queue_dir(workspace) != workspace:
         return      # the slot already uses its root queue (#577): nothing is copied up
     ws_plan = workspace / ".plan"
-    if not ws_plan.exists():
-        ws_plan = workspace / ".queue"
     slot_plan = slot_root / ".plan"
     if not ws_plan.exists():
         return

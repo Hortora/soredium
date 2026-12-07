@@ -83,10 +83,10 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
 
     from queue_io import queue_dir
     qdir = queue_dir(workspace)
-    queue_path = qdir / ".queue"
+    queue_path = qdir / ".plan"
     plan_path = workspace / ".plan"
     journal_path = workspace / "JOURNAL.md"
-    if qdir != workspace and not queue_path.exists() and not (qdir / ".plan").exists():
+    if qdir != workspace and not queue_path.exists():
         # A slot or clone using its root queue, or a workspace using its notes
         # store, with no queue yet (#577/#580): the queue starts there.
         if plan_content:
@@ -124,11 +124,14 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
     if not force and queue_path.exists():
         queue = read_queue(workspace)
         if queue:
-            plan_file = qdir / ".plan" if (qdir / ".plan").exists() else queue_path
+            plan_file = qdir / ".plan"
             if queue.state.get("branch", "") != branch:
                 write_field(plan_file, "branch", branch)
             if covers and queue.state.get("covers", "") and covers != queue.state.get("covers", ""):
                 write_field(plan_file, "covers", covers)
+            content = plan_file.read_text()
+            if "## State" in content and "\nstate:" not in content:
+                write_field(plan_file, "state", "active")
             return ScaffoldResult(
                 plan_path=str(queue_path),
                 journal_path=str(journal_path) if journal_path.exists() else "",

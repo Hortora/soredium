@@ -47,28 +47,33 @@ def migrate(project: Path, dry_run: bool = False) -> list[str]:
     clone_root = project.parent
     queue_sources = []
     if (clone_root / ROOT_QUEUE_MARKER).exists():
-        queue_sources.append(clone_root / ".queue")
+        for name in (".plan", ".queue"):
+            if (clone_root / name).exists():
+                queue_sources.append(clone_root / name)
+                break
     wksp_sym = project / "wksp"
     if wksp_sym.is_symlink() and wksp_sym.exists():
         ws = wksp_sym.resolve()
-        if (ws / ".queue").exists():
-            queue_sources.append(ws / ".queue")
         if (ws / ".plan").exists():
             queue_sources.append(ws / ".plan")
-    if (project / ".queue").exists():
+        elif (ws / ".queue").exists():
+            queue_sources.append(ws / ".queue")
+    if (project / ".plan").exists():
+        queue_sources.append(project / ".plan")
+    elif (project / ".queue").exists():
         queue_sources.append(project / ".queue")
 
-    notes_queue = store.path / ".queue" if store.available else project / ".notes" / ".queue"
-    if notes_queue.exists():
-        actions.append(f"queue already in notes store at {notes_queue}")
+    notes_plan = store.path / ".plan" if store.available else project / ".notes" / ".plan"
+    if notes_plan.exists():
+        actions.append(f"queue already in notes store at {notes_plan}")
     elif queue_sources:
         source = queue_sources[0]
         content = source.read_text()
         if dry_run:
-            actions.append(f"WOULD copy queue from {source} to .notes/.queue ({len(content)} bytes)")
+            actions.append(f"WOULD copy queue from {source} to .notes/.plan ({len(content)} bytes)")
         else:
-            store.write(".queue", content, "migrate queue to notes store")
-            actions.append(f"copied queue from {source} to .notes/.queue")
+            store.write(".plan", content, "migrate queue to notes store")
+            actions.append(f"copied queue from {source} to .notes/.plan")
     else:
         actions.append("no queue found to migrate")
 
