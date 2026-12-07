@@ -118,6 +118,16 @@ for wrap-point detection.
 - "Run the tests and make sure they pass" — step
 - "Commit" — step
 
+**Too coarse** (split these):
+- "Implement the service and write tests" — two steps collapsed
+- "Set up the module with config, models, and tests" — three concerns
+- "Refactor and verify" — refactor is one step, verify is another
+
+**Too fine** (merge these):
+- "Create the file" then "Add the import" then "Add the function
+  signature" — one step: write the function
+- "Run the test" then "Read the output" — one step: run and verify
+
 ## Plan Document Header
 
 **Every plan MUST start with this header:**
@@ -131,6 +141,7 @@ for wrap-point detection.
 > (test-driven-development) and uses ide-tooling for structural
 > editing. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Spec:** [path/to/spec.md] (the design spec this plan implements)
 **Focal issue:** #[N] — [title]
 **Issue group:** #[N1], #[N2], ... (if branch covers multiple issues)
 
@@ -238,18 +249,29 @@ After writing the complete plan, look at the spec with fresh eyes and
 check the plan against it. This is a checklist you run yourself — not
 a subagent dispatch.
 
-**1. Spec coverage:** Skim each section/requirement in the spec. Can
+**Review focus:** The spec is the authority. Check the plan against the
+spec, not against the plan's own internal aesthetics. A beautifully
+structured plan that misses a spec requirement is a failure. A rough
+plan that covers every requirement is a success.
+
+**1. Proportion check:** Compare the plan's weight to the issue's scale.
+An XS issue with 10 tasks across 4 batches is over-engineered. An L
+issue with 2 tasks is under-specified. If disproportionate, re-read the
+spec — either the scale estimate was wrong (update it) or the plan has
+scope creep (trim it).
+
+**2. Spec coverage:** Skim each section/requirement in the spec. Can
 you point to a task that implements it? List any gaps.
 
-**2. Placeholder scan:** Search your plan for red flags — any of the
+**3. Placeholder scan:** Search your plan for red flags — any of the
 patterns from the "No Placeholders" section above. Fix them.
 
-**3. Type consistency:** Do the types, method signatures, and property
+**4. Type consistency:** Do the types, method signatures, and property
 names you used in later tasks match what you defined in earlier tasks?
 A function called `clearLayers()` in Task 3 but `clearFullLayers()` in
 Task 7 is a bug.
 
-**4. Tooling safety scan:** Search every task for bash file operations on
+**5. Tooling safety scan:** Search every task for bash file operations on
 source files. Any `cp`, `rm`, `mv`, `mkdir` targeting `.java`, `.ts`,
 `.tsx`, `.py`, `.kt` files is a plan failure. Replace with:
 - File moves → `ide_move_file`
