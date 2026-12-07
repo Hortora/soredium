@@ -51,11 +51,6 @@ NAMING_PATTERNS = {
         'description': 'Workflow skills (e.g., git-commit, update-design)',
         'examples': ['git-commit', 'update-readme']
     },
-    'superpowers': {
-        'pattern': r'^superpowers:[a-z-]+$',
-        'description': 'Superpowers namespace',
-        'examples': ['superpowers:brainstorming', 'superpowers:test-driven-development']
-    },
     'external': {
         'pattern': r'^[a-z-]+:[a-z-]+$',
         'description': 'External namespace (org:skill-name)',

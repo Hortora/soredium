@@ -530,7 +530,7 @@ spec must be coherent with them."""
 _SPECS_AND_ADRS = """\
 Prior specs, ADRs, and research are in the docs/ folder of each source
 directory listed in context.md, and in ~/claude/casehub/parent/docs/.
-Check docs/specs/, docs/adr/, docs/superpowers/specs/, and any other
+Check docs/specs/, docs/adr/, and any other
 .md files under docs/ — relevant context can be anywhere. Check all
 source directories for cross-cutting decisions."""
 

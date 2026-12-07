@@ -6,7 +6,7 @@ scope: repo
 applies_to: "any taxonomy value additions or renames in soredium blog/note schema"
 severity: important
 refs:
-  - docs/superpowers/specs/2026-05-22-diary-to-log-sweep-design.md
+  - docs/specs/2026-05-22-diary-to-log-sweep-design.md
 violation_hint: "A value that sounds more 'technical' or 'tidy' but doesn't match the actual character of the content — e.g. renaming 'diary' to 'log' for personal narrative writing because 'log' feels more consistent"
 created: 2026-05-22
 ---

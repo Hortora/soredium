@@ -89,11 +89,6 @@ class TestCategorizeSkill:
         _category, matches = categorize_skill("random-thing-that-fits-no-pattern")
         assert matches is False
 
-    def test_superpowers_namespace(self):
-        category, matches = categorize_skill("superpowers:brainstorming")
-        assert matches is True
-        assert category == "superpowers"
-
     def test_external_namespace(self):
         category, matches = categorize_skill("frontend-design:frontend-design")
         assert matches is True
