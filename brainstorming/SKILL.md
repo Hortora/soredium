@@ -19,6 +19,42 @@ user has approved it. This applies to EVERY project regardless of perceived
 simplicity.
 </HARD-GATE>
 
+## First: What Do You Actually Know?
+
+Before you reply, assess what you know about what they want and why:
+
+- **Everything that matters is in the request** ("make the icon cornflower
+  blue"). This is a quick, clear task. Do it. Brainstorming is done.
+- **Something non-trivial is missing.** Start the conversation — continue
+  with the full process below.
+
+## Look Before You Ask
+
+In an existing project, or when context is available (a spec, a plan,
+a handoff, files they pointed at, earlier conversation), dig in before
+your first message. Read what they referred to and the code it connects
+to until you can explain how the relevant parts work today and what
+this change would touch. Never ask what the project or their context
+already answers, or reopen what they've already decided.
+
+## Size the Work
+
+Once you understand what they want, pick a size. They can override it.
+
+| Size | Design artifact | Then |
+|------|----------------|------|
+| A quick, clear task | the request itself | do it |
+| A small change | short design in chat | build it |
+| A project with a written design | full spec document | invoke writing-plans |
+
+If it grows mid-task, stop, say so, and step up a size. If it is really
+several independent projects, say so, agree on an order, and brainstorm
+them one at a time.
+
+**Small changes** still need a presented design and user approval (the
+HARD-GATE applies), but skip pipeline state, decision capture, and
+review gates. The design can be a few sentences in chat.
+
 ## Anti-Pattern: "This Is Too Simple To Need A Design"
 
 Every project goes through this process. A todo list, a single-function
@@ -87,13 +123,14 @@ dirty-tree failures in work-end. The commit is the save.
 
 You MUST create a task for each of these items and complete them in order:
 
-1. **Gather context** — check files, docs, recent commits. If work-start
-   has run, read `$WORKSPACE/.plan`'s `## State` for `covers` (the
-   issue group). Run forage SEARCH and protocol SEARCH with keywords from
-   the idea to surface relevant garden entries (gotchas, techniques, prior
-   decisions) and project protocols (standing conventions, architectural
-   constraints) before asking design questions. Reference SOURCES.md for
-   platform coherence ("does this already exist?").
+1. **Gather context** — Look Before You Ask. Check files, docs, recent
+   commits. Read what they referred to and the code it connects to. If
+   work-start has run, read `$WORKSPACE/.plan`'s `## State` for `covers`
+   (the issue group). Run forage SEARCH and protocol SEARCH with keywords
+   from the idea to surface relevant garden entries (gotchas, techniques,
+   prior decisions) and project protocols (standing conventions,
+   architectural constraints) before asking design questions. Reference
+   SOURCES.md for platform coherence ("does this already exist?").
 2. **Ask clarifying questions** — one at a time, understand purpose,
    constraints, success criteria
 3. **Propose 2-3 approaches** — with trade-offs and your recommendation.
@@ -552,6 +589,16 @@ next step from here.
 - **Explore alternatives** — always propose 2-3 approaches before settling
 - **Incremental validation** — present design, get approval before moving on
 - **Be flexible** — go back and clarify when something doesn't make sense
+
+## Red Flags
+
+| Thought | Reality |
+|---------|---------|
+| "I'll offer options to save them effort" | Options steer. Ask them to describe it first. |
+| "I'll fill in sensible defaults" | Good — but say them out loud. A default they never heard is one they couldn't reject. |
+| "I should explain the process first" | Ask your question. The process shows itself. |
+| "They said 'sounds good' to the idea" | Approval covers what you showed them. A description you haven't written isn't approved. |
+| "The spike works, I'll keep building on it" | Keeping it is a new request. Back through the gate. |
 
 ## Visual Companion
 
