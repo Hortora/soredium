@@ -108,6 +108,10 @@ Run the test. Confirm:
 **New test fails?** Fix the production code, not the test.
 **Existing tests break?** Fix them now — don't defer.
 
+**Run the project's full test suite**, not just the file you wrote.
+Scope bounds the deliverable, not the verification — a change that
+passes its own test but breaks another is not green.
+
 ### REFACTOR — Clean Up
 
 After green only:
@@ -130,55 +134,32 @@ Next failing test for the next behaviour.
 | **Shows intent** | Demonstrates desired API | Obscures what code should do |
 | **Real** | Tests real implementation | Tests mock existence or mock behaviour |
 
-## Why Order Matters
+## Writing Good Tests
 
-**"I'll write tests after to verify it works"**
+Read [writing-good-tests.md](writing-good-tests.md) for the full
+reference. The two governing principles:
 
-Tests written after code pass immediately. Passing immediately proves
-nothing: might test the wrong thing, might test implementation not
-behaviour, might miss edge cases. You never saw it catch the bug.
-
-Test-first forces you to see the test fail, proving it actually tests
-something.
-
-**"I already manually tested all the edge cases"**
-
-Manual testing is ad-hoc. No record, can't re-run, easy to forget
-cases under pressure. Automated tests are systematic — they run the
-same way every time.
-
-**"Deleting X hours of work is wasteful"**
-
-Sunk cost fallacy. The time is already gone. Working code without real
-tests is technical debt. Delete and rewrite with TDD.
-
-**"TDD is dogmatic, being pragmatic means adapting"**
-
-TDD IS pragmatic. Finds bugs before commit, prevents regressions,
-documents behaviour, enables safe refactoring. "Pragmatic" shortcuts
-= debugging in production = slower.
-
-**"Tests after achieve the same goals — it's spirit not ritual"**
-
-No. Tests-after answer "what does this do?" Tests-first answer "what
-should this do?" Tests-after are biased by your implementation. You
-test what you built, not what's required.
+- **Name the Break** — before writing the body, name the production
+  change that should fail the test. Cannot name one? Redesign.
+- **Exercise the Real Thing** — assert real behavior, not mock existence.
+  Mock at the slow/external level, never the layer the test depends on.
+- **Mutation Check** — mentally mutate production code; at least one test
+  should fail for each realistic mutation.
 
 ## Common Rationalizations
 
-| Excuse | Reality |
+| Excuse | Why it's wrong |
 |--------|---------|
-| "Too simple to test" | Simple code breaks. Test takes 30 seconds. |
-| "I'll test after" | Tests passing immediately prove nothing. |
-| "Tests after achieve same goals" | Tests-after = "what does this do?" Tests-first = "what should this do?" |
-| "Already manually tested" | Ad-hoc ≠ systematic. No record, can't re-run. |
-| "Deleting X hours is wasteful" | Sunk cost fallacy. Keeping unverified code is technical debt. |
-| "Keep as reference, write tests first" | You'll adapt it. That's testing after. Delete means delete. |
-| "Need to explore first" | Fine. Throw away exploration, start with TDD. |
-| "Test hard = design unclear" | Listen to test. Hard to test = hard to use. |
-| "TDD will slow me down" | TDD faster than debugging. |
-| "Manual test faster" | Manual doesn't prove edge cases. You'll re-test every change. |
-| "Existing code has no tests" | You're improving it. Add tests for what you change. |
+| "Too simple to test" | Simple code breaks. Test takes 30 seconds. The simplest functions accumulate the most callers. |
+| "I'll test after" | You never saw the test fail. A test that passes immediately proves nothing — it might test the wrong thing, miss edge cases, or test implementation instead of behavior. |
+| "Tests after achieve same goals" | Tests-after answer "what does this do?" Tests-first answer "what should this do?" Tests-after are biased by your implementation — you test what you built, not what's required. |
+| "Already manually tested" | Manual testing is ad-hoc: no record, can't re-run, easy to forget cases under pressure. Automated tests are systematic and run the same way every time. |
+| "Deleting X hours is wasteful" | Sunk cost fallacy. The time is already gone. Working code without real tests is technical debt that compounds. Delete and rewrite with TDD. |
+| "Keep as reference, write tests first" | You'll adapt it. That's testing after with extra steps. Delete means delete. |
+| "Need to explore first" | Fine. Throw away exploration completely, then start with TDD. Exploration that survives IS the implementation — untested. |
+| "Test hard = design unclear" | Listen to the test. Hard to test = hard to use. The test is telling you the interface needs rethinking. |
+| "TDD will slow me down" | TDD is faster than debugging. The time you "save" skipping tests you spend finding bugs later, with less context. |
+| "Existing code has no tests" | You're improving it. Add tests for what you change. Leave what you don't touch alone. |
 
 ## Red Flags — STOP and Start Over
 
@@ -236,14 +217,6 @@ Can't check all boxes? You skipped TDD. Start over.
 | Test too complicated | Design too complicated. Simplify interface. |
 | Must mock everything | Code too coupled. Use dependency injection. |
 | Test setup huge | Extract helpers. Still complex? Simplify design. |
-
-## Testing Anti-Patterns
-
-When adding mocks or test utilities, read [testing-anti-patterns.md](testing-anti-patterns.md) to avoid common pitfalls:
-- Testing mock behaviour instead of real behaviour
-- Adding test-only methods to production classes
-- Mocking without understanding dependencies
-- Incomplete mocks that hide structural assumptions
 
 ## Final Rule
 
