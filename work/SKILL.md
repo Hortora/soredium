@@ -363,6 +363,31 @@ wrap early enough for the handoff to capture context while it is fresh.
 
 ---
 
+## Issue listing format
+
+When presenting the queue, listing issues, or showing upcoming work,
+always use this table format:
+
+| Column | Always show |
+|--------|------------|
+| `#` | Issue number |
+| Title | Issue title |
+| Scale | XS / S / M / L / XL |
+| Complexity | Low / Med / High |
+| Blocked by | Issues or cross-repo deps that gate this |
+| Blocks | Issues waiting on this one |
+| Notes | Status, branch, key context |
+
+Infer Scale, Complexity, Blocked by, and Blocks from issue labels,
+body, and cross-references. If not determinable, show `—`. Never
+omit columns to save space.
+
+This applies to: load-context queue display, wrap-vs-continue next
+item, present-candidates, and any ad-hoc issue listing the user
+requests.
+
+---
+
 ## Close / Sync
 
 `work end` runs `project/work.py end` (see Wrap and end above); the atomic
