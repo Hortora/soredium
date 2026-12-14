@@ -1355,8 +1355,9 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                 slot_ready = str(slot_dir)
 
         base = _get_base_branch(workspace)
+        branch_landed = {t.branch: sha for t, sha in landed.items() if not t.is_workspace}
         for issue_ref, branch in closed_branches.items():
-            landed_sha = _rev_parse(workspace, base) or ""
+            landed_sha = branch_landed.get(branch) or _rev_parse(workspace, base) or ""
             closure_refs.record(workspace, branch,
                                 landed_sha=landed_sha,
                                 base_branch=base,

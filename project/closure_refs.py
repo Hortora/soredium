@@ -3,7 +3,7 @@
 Records what happened when a branch closed — the complement of branch_base.py's
 creation-time refs.  Stored as git refs in the workspace repo:
 
-  refs/soredium/closed/<branch>       last real commit (pre-stamp)
+  refs/soredium/closed/<branch>       SHA the branch landed as on the base branch
   refs/soredium/closed-meta/<branch>  blob with structured metadata
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def read(workspace: Path, branch: str) -> Optional[dict[str, str]]:
 
 
 def closed_sha(workspace: Path, branch: str) -> str:
-    """The last real commit (pre-stamp) of a closed branch, "" if not recorded."""
+    """The SHA the branch landed as on the base branch, "" if not recorded."""
     return _out(workspace, "rev-parse", "--verify", "-q", f"{CLOSED_REF}/{branch}")
 
 
