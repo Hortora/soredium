@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from datetime import datetime
@@ -10,6 +11,26 @@ from typing import Final
 
 SKILL_DIR: Final = Path(__file__).parent
 TEMPLATES_DIR: Final = SKILL_DIR / "templates"
+
+
+def resolve_default_model() -> str:
+    """Derive the review subagent model from ~/.claude/settings.json.
+
+    Reads the configured model (e.g. ``claude-opus-4-6[1m]``), extracts the
+    version family (``4-6``), and returns the Sonnet equivalent
+    (``claude-sonnet-4-6``).  Falls back to ``sonnet`` if settings can't be
+    read or parsed — callers still get a usable short name.
+    """
+    settings_path = Path.home() / ".claude" / "settings.json"
+    try:
+        data = json.loads(settings_path.read_text())
+        model_id: str = data.get("model", "")
+        m = re.search(r"claude-\w+-(\d+-\d+)", model_id)
+        if m:
+            return f"claude-sonnet-{m.group(1)}"
+    except (OSError, json.JSONDecodeError, KeyError):
+        pass
+    return "sonnet"
 
 _HEADING_RE = re.compile(r"^(#{2,3})\s+(.+)$", re.MULTILINE)
 _ALREADY_ANNOTATED_RE = re.compile(r"^S\d+(?:\.\d+)?:\s")

@@ -45,7 +45,7 @@ from adversarial_design_review.prompts import (
     build_reviewer_prompt,
     build_sweep_prompt,
 )
-from adversarial_design_review.setup import build_claude_command, setup_review
+from adversarial_design_review.setup import build_claude_command, resolve_default_model, setup_review
 from adversarial_design_review.tracker import Tracker, IssueStatus, EvidenceResult, verify_evidence_against_diff
 
 SESSION_TIMEOUT: Final = 600
@@ -524,7 +524,7 @@ def main() -> int:
         _log(f"Spec: {spec_path}")
 
     tracker = Tracker(project_name=args.title)
-    model = args.model
+    model = args.model or resolve_default_model()
     budget = args.budget_per_session
     effort = "high"
     skip_reviewer_this_round = reviewer_only if args.workspace else False
@@ -1691,7 +1691,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-rounds", type=int, default=None,
                         help="Minimum rounds before APPROVED is accepted")
     parser.add_argument("--session-window", type=int, default=5)
-    parser.add_argument("--model", default="opus")
+    parser.add_argument("--model", default=None)
     parser.add_argument("--budget-per-session", type=float, default=None)
     parser.add_argument("--fresh-sessions", action="store_true")
     parser.add_argument("--workspace", default=None,
