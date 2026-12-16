@@ -132,3 +132,68 @@ class TestClear:
         assert closure_refs.read(ws, "feat") is None
         assert closure_refs.closed_sha(ws, "feat") == ""
         assert closure_refs.list_closed(ws) == []
+
+
+class TestRemap:
+    def test_updates_closed_ref_when_sha_is_in_mapping(self, tmp_path):
+        ws = init(tmp_path)
+        old_sha = g(ws, "rev-parse", "main")
+        closure_refs.record(ws, "feat", landed_sha=old_sha, base_branch="main")
+
+        new_sha = g(ws, "rev-parse", "feat")
+        updated = closure_refs.remap(ws, {old_sha: new_sha})
+
+        assert closure_refs.closed_sha(ws, "feat") == new_sha
+        assert updated == ["feat"]
+
+    def test_updates_meta_blob_landed_sha(self, tmp_path):
+        ws = init(tmp_path)
+        old_sha = g(ws, "rev-parse", "main")
+        closure_refs.record(ws, "feat", landed_sha=old_sha, base_branch="main",
+                            issue="o/r#99")
+
+        new_sha = g(ws, "rev-parse", "feat")
+        closure_refs.remap(ws, {old_sha: new_sha})
+
+        meta = closure_refs.read(ws, "feat")
+        assert meta["landed_sha"] == new_sha
+        assert meta["issue"] == "o/r#99"
+
+    def test_ignores_branches_not_in_mapping(self, tmp_path):
+        ws = init(tmp_path)
+        old_sha = g(ws, "rev-parse", "main")
+        closure_refs.record(ws, "feat", landed_sha=old_sha, base_branch="main")
+
+        unrelated = "0" * 40
+        updated = closure_refs.remap(ws, {unrelated: g(ws, "rev-parse", "feat")})
+
+        assert closure_refs.closed_sha(ws, "feat") == old_sha
+        assert updated == []
+
+    def test_remaps_multiple_branches(self, tmp_path):
+        ws = init(tmp_path)
+        sha_a = g(ws, "rev-parse", "main")
+        g(ws, "checkout", "-q", "-b", "fix")
+        (ws / "fix.md").write_text("fix\n")
+        g(ws, "add", "-A")
+        g(ws, "commit", "-q", "-m", "fix")
+        sha_b = g(ws, "rev-parse", "fix")
+        closure_refs.record(ws, "feat", landed_sha=sha_a, base_branch="main")
+        closure_refs.record(ws, "fix", landed_sha=sha_b, base_branch="main")
+
+        # Remap: swap the two SHAs (both are valid git objects)
+        updated = closure_refs.remap(ws, {sha_a: sha_b, sha_b: sha_a})
+
+        assert sorted(updated) == ["feat", "fix"]
+        assert closure_refs.closed_sha(ws, "feat") == sha_b
+        assert closure_refs.closed_sha(ws, "fix") == sha_a
+
+    def test_empty_mapping_is_a_no_op(self, tmp_path):
+        ws = init(tmp_path)
+        old_sha = g(ws, "rev-parse", "main")
+        closure_refs.record(ws, "feat", landed_sha=old_sha, base_branch="main")
+
+        updated = closure_refs.remap(ws, {})
+
+        assert updated == []
+        assert closure_refs.closed_sha(ws, "feat") == old_sha

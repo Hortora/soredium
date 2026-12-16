@@ -81,6 +81,36 @@ def list_closed(workspace: Path) -> list[str]:
     return [name for name in output.splitlines() if name]
 
 
+def remap(workspace: Path, mapping: dict[str, str]) -> list[str]:
+    """Update closure refs whose landed SHA appears in `mapping` (old→new).
+
+    Returns the branch names that were updated. Also rewrites the meta blob's
+    landed_sha field so `read()` stays consistent with `closed_sha()`.
+    """
+    if not mapping:
+        return []
+    updated: list[str] = []
+    for branch in list_closed(workspace):
+        old = closed_sha(workspace, branch)
+        if old not in mapping:
+            continue
+        new = mapping[old]
+        git(workspace, "update-ref", f"{CLOSED_REF}/{branch}", new)
+        meta = read(workspace, branch)
+        if meta and meta.get("landed_sha") == old:
+            meta["landed_sha"] = new
+            lines = [f"{k}: {v}" for k, v in meta.items()]
+            blob_content = "\n".join(lines) + "\n"
+            result = subprocess.run(
+                ["git", "-C", str(workspace), "hash-object", "-w", "--stdin"],
+                input=blob_content, capture_output=True, text=True)
+            blob_sha = result.stdout.strip()
+            if result.returncode == 0 and blob_sha:
+                git(workspace, "update-ref", f"{META_REF}/{branch}", blob_sha)
+        updated.append(branch)
+    return updated
+
+
 def clear(workspace: Path, branch: str) -> None:
     """Remove closure refs for a branch."""
     git(workspace, "update-ref", "-d", f"{CLOSED_REF}/{branch}")

@@ -103,9 +103,16 @@ def publish(workspace: Path) -> tuple[dict[str, int], dict[str, str]]:
     Returns ({repo: commits pushed}, {repo: why it was not published}). One
     repo failing does not stop the others. A repo with no remote, or with
     nothing to publish, appears in neither.
+
+    When settle_base rebases unpublished commits onto a remote that moved,
+    the old landing SHAs in closure refs become unreachable. This function
+    remaps affected closure refs after each publish.
     """
+    import closure_refs
+
     pushed: dict[str, int] = {}
     failed: dict[str, str] = {}
+    combined_map: dict[str, str] = {}
     for repo in covered(workspace):
         try:
             canon = canonical_sync.locate(repo)
@@ -113,8 +120,12 @@ def publish(workspace: Path) -> tuple[dict[str, int], dict[str, str]]:
                 continue
             result = canonical_sync.publish_base(repo)
             pushed[str(repo)] = result.pushed
+            if result.rebase_map:
+                combined_map.update(result.rebase_map)
         except SyncError as error:
             failed[str(repo)] = f"{error.code}: {error.detail}"
+    if combined_map:
+        closure_refs.remap(workspace, combined_map)
     return pushed, failed
 
 

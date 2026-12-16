@@ -568,6 +568,29 @@ class TestPublish:
         assert (fam.canon / "e.txt").read_text() == "e1\n"
         assert g(fam.canon, "status", "--porcelain") == ""
 
+    def test_publish_returns_rebase_map_when_remote_moved(self, fam):
+        cs.land(fam.slot, "feat")
+        pre_shas = g(fam.canon, "log", "--format=%H", "-2", "main").splitlines()
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+
+        result = cs.publish_base(fam.canon)
+
+        assert result.rebased == 2
+        assert len(result.rebase_map) == 2
+        for old in pre_shas:
+            assert old in result.rebase_map
+            new = result.rebase_map[old]
+            assert new != old
+            g(fam.blessed, "merge-base", "--is-ancestor", new, "main")
+
+    def test_publish_returns_empty_rebase_map_when_no_rebase_needed(self, fam):
+        cs.land(fam.slot, "feat")
+
+        result = cs.publish_base(fam.canon)
+
+        assert result.rebased == 0
+        assert result.rebase_map == {}
+
     def test_rebase_at_publish_leaves_a_canonical_checkout_on_another_branch_alone(self, fam):
         cs.land(fam.slot, "feat")
         fam.someone_else_pushes({"e.txt": "e1\n"})
@@ -724,6 +747,28 @@ class TestPublish:
 
         assert cs.main(["publish", str(fam.canon)]) == 1
         assert "ERROR=rebase_conflict" in capsys.readouterr().out
+
+
+class TestPublishRemapsClosureRefs:
+    def test_closure_refs_updated_after_settle_base_rebase(self, fam):
+        """When publish rebases landed commits, closure refs must track the new SHAs."""
+        import closure_refs
+
+        result = cs.land(fam.slot, "feat")
+        pre_sha = result.sha
+        closure_refs.record(fam.slot, "feat", landed_sha=pre_sha, base_branch="main")
+        assert closure_refs.closed_sha(fam.slot, "feat") == pre_sha
+
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+
+        pub = cs.publish_base(fam.canon)
+        assert pub.rebased == 2
+        assert pre_sha in pub.rebase_map
+        closure_refs.remap(fam.slot, pub.rebase_map)
+
+        new_sha = closure_refs.closed_sha(fam.slot, "feat")
+        assert new_sha != pre_sha
+        g(fam.canon, "merge-base", "--is-ancestor", new_sha, "main")
 
 
 class TestLandAll:

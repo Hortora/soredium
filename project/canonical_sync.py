@@ -97,6 +97,7 @@ class PublishResult:
     published: str = "none"     # blessed remote name, or "none" when the repo has no remote
     staged: str = "none"        # "<fork>/publish/<base>", "none", or "failed"
     mirrored: str = "none"      # mirror remote name, "none", or "failed"
+    rebase_map: dict[str, str] = field(default_factory=dict)  # old SHA → new SHA from settle
     warnings: list[str] = field(default_factory=list)
 
 
@@ -328,7 +329,7 @@ def sync_base(canon: Canonical) -> str:
     return remote
 
 
-def settle_base(canon: Canonical) -> int:
+def settle_base(canon: Canonical) -> tuple[int, dict[str, str]]:
     """Make canonical's base branch sit on top of the blessed remote's. Publishing only.
 
     Fast-forwards when canonical has nothing of its own. When it has, and the
@@ -336,22 +337,34 @@ def settle_base(canon: Canonical) -> int:
     count is returned. Only commits no remote holds are rewritten. Refuses, with
     nothing changed, on a conflict or when the base branch's checkout has
     uncommitted changes to tracked files.
+
+    Returns (count, mapping) where mapping is old_sha→new_sha for rebased commits.
     """
     remote = _fetch_blessed(canon)
     local = _sha(canon.repo, f"refs/heads/{canon.base}")
     if not remote or remote == local or _is_ancestor(canon.repo, remote, local):
-        return 0
+        return 0, {}
     remote_ref = f"refs/remotes/{canon.blessed}/{canon.base}"
     if _is_ancestor(canon.repo, local, remote):
         advance(canon, remote_ref)
-        return 0
+        return 0, {}
     busy = _base_being_rebased(canon)
     if busy:
         raise SyncError(
             "base_busy", f"{canon.repo.name}: {canon.base} is being rebased in {busy}")
-    count = _out(canon.repo, "rev-list", "--count", f"{remote}..{local}")
+    count_str = _out(canon.repo, "rev-list", "--count", f"{remote}..{local}")
+    old_shas = _out(canon.repo, "rev-list", "--reverse", f"{remote}..{local}").splitlines()
     _rebase_where_checked_out(canon.repo, canon.base, remote, f"{canon.blessed}/{canon.base}")
-    return int(count) if count.isdigit() else 0
+    new_tip = _sha(canon.repo, f"refs/heads/{canon.base}")
+    count = int(count_str) if count_str.isdigit() else 0
+    mapping: dict[str, str] = {}
+    if count and old_shas:
+        new_shas = _out(canon.repo, "rev-list", "--reverse",
+                        f"{new_tip}~{count}..{new_tip}").splitlines()
+        for old, new in zip(old_shas, new_shas):
+            if old != new:
+                mapping[old] = new
+    return count, mapping
 
 
 def _onto(repo: Path, canon: Canonical) -> str:
@@ -744,7 +757,9 @@ def _publish_base(repo: Path | str, lock_timeout: float = LOCK_TIMEOUT) -> Publi
                 f"nothing was pushed. Replace it with the linear-history hook: "
                 f"python3 {setup} {canon.repo} --apply")
         for attempt in range(1, PUBLISH_ATTEMPTS + 1):
-            result.rebased += settle_base(canon)
+            count, mapping = settle_base(canon)
+            result.rebased += count
+            result.rebase_map.update(mapping)
             result.pushed = unpublished(canon)
             result.staged = _stage_on_fork(canon)
             try:
