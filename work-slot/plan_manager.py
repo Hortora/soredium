@@ -1101,6 +1101,34 @@ def _mark_active(items: list[QueueItem], ref: IssueRef) -> bool:
     return False
 
 
+def _clear_active(items: list[QueueItem], ref: IssueRef) -> bool:
+    for item in items:
+        if item.ref == ref and item.active:
+            item.active = False
+            return True
+        if item.is_epic and item.children:
+            if _clear_active(item.children, ref):
+                return True
+    return False
+
+
+def deactivate(plan_path: Path, ref: IssueRef, reason: str = "") -> bool:
+    """Clear the active marker from an item. Repair operation — requires a reason.
+
+    Returns True if the item was active and is now deactivated, False if
+    the item was not found or was not active.
+    """
+    if not reason or not reason.strip():
+        raise ValueError("reason is required for deactivate (audit trail)")
+    tree = parse_plan(plan_path)
+    changed = _clear_active(tree.queue, ref)
+    if changed:
+        if tree.current_issue == ref:
+            tree.current_issue = None
+        rewrite_plan(plan_path, tree)
+    return changed
+
+
 def _mark_parent_epics_if_done(items: list[QueueItem]) -> None:
     for item in items:
         if item.is_epic and item.children:
@@ -1650,6 +1678,41 @@ def main() -> int:
     plan_path = Path(_sys.argv[2])
     opts = _parse_cli_args(_sys.argv[3:])
 
+    if command == "help":
+        print("""\
+plan_manager.py <command> <plan_path> [key=value ...]
+
+Commands:
+  append        Add issues to the queue
+  activate      Make an open item active
+  mark-done     Mark active item done on its branch
+  advance       Mark active done and activate next
+  set-state     Update a state field
+  set-scale     Set scale/complexity on an item
+  set-base      Set stack/main base for an item
+  defer         Add to deferred section
+  defer-active  Defer the active item
+  move-down     Move active item down in queue
+  remove        Remove an item from the queue
+  reorder       Reorder queue items
+  inject-tasks  Add task breakdown to active issue
+  check-task    Mark a task complete
+  check         Mark an item completed [x]
+  annotate-done Annotate an item as done on a branch
+  build-next    Build data for the next open item
+  detect        Detect plan file and queue state
+
+Repair commands (require reason= for audit trail):
+  uncheck       Mark a completed item as incomplete [ ]
+  deactivate    Clear the active marker from an item
+
+  These are repair tools for inconsistent queue state, not shortcuts
+  to skip work. Every use is recorded. The reason= must explain what
+  went wrong — "wrongly marked done by failed ceremony", not "don't
+  want to do this".
+""", file=_sys.stderr)
+        return 0
+
     if command not in ("detect",) and plan_path.exists() and _is_slot_file(plan_path):
         print(f"ERROR=slot_file_rejected", file=_sys.stderr)
         print(f"ERROR_DETAIL='{plan_path.name}' is a .slot file, not a .plan. "
@@ -2010,8 +2073,12 @@ def main() -> int:
 
     elif command == "uncheck":
         issues_str = opts.get("issues", "")
+        reason = opts.get("reason", "")
         if not issues_str:
             print("ERROR=issues is required (format: owner/repo#N)", file=_sys.stderr)
+            return 1
+        if not reason.strip():
+            print("ERROR=reason is required — why is this item being unchecked?", file=_sys.stderr)
             return 1
         for ref_str in issues_str.split(","):
             ref_str = ref_str.strip()
@@ -2022,8 +2089,31 @@ def main() -> int:
             ref = IssueRef(m.group(1), int(m.group(2)))
             if uncheck_item(plan_path, ref):
                 print(f"UNCHECKED={ref}")
+                print(f"REASON={reason}")
             else:
                 print(f"SKIP={ref} (not found or already unchecked)")
+        return 0
+
+    elif command == "deactivate":
+        ref_str = opts.get("ref", "")
+        reason = opts.get("reason", "")
+        if not ref_str:
+            print("ERROR=ref is required (format: owner/repo#N)", file=_sys.stderr)
+            return 1
+        if not reason.strip():
+            print("ERROR=reason is required — why is this item being deactivated?", file=_sys.stderr)
+            return 1
+        try:
+            ref = IssueRef.parse(ref_str)
+            changed = deactivate(plan_path, ref, reason=reason)
+        except ValueError as e:
+            print(f"ERROR={e}", file=_sys.stderr)
+            return 1
+        if changed:
+            print(f"DEACTIVATED={ref}")
+            print(f"REASON={reason}")
+        else:
+            print(f"SKIP={ref} (not found or not active)")
         return 0
 
     elif command == "annotate-done":

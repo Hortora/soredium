@@ -2238,13 +2238,114 @@ class TestUncheckCommand:
         import subprocess
         result = subprocess.run(
             [sys.executable, str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
-             "uncheck", str(plan), "issues=test/repo#42"],
+             "uncheck", str(plan), "issues=test/repo#42",
+             "reason=item was not actually completed"],
             capture_output=True, text=True,
         )
         assert result.returncode == 0
         assert "UNCHECKED=test/repo#42" in result.stdout
         content = plan.read_text()
         assert "- [ ] test/repo#42" in content
+
+
+PLAN_WITH_ACTIVE_ITEM = """\
+# Work Plan — issue-875-test
+
+## State
+branch: issue-875-test
+state: active
+status: active
+
+## Queue
+- [x] test/repo#841 — Completed task
+- [ ] test/repo#875 — Active task ← active
+- [ ] test/repo#900 — Waiting task
+"""
+
+
+class TestDeactivateCommand:
+    """Refs #672: deactivate clears the active marker for queue repair."""
+
+    def test_deactivate_clears_active_marker(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        from plan_manager import deactivate, IssueRef
+        result = deactivate(plan, IssueRef("test/repo", 875), reason="wrongly active")
+        assert result is True
+        content = plan.read_text()
+        assert "← active" not in content
+        assert "- [ ] test/repo#875 — Active task" in content
+
+    def test_deactivate_nonactive_item_returns_false(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        from plan_manager import deactivate, IssueRef
+        result = deactivate(plan, IssueRef("test/repo", 900), reason="test")
+        assert result is False
+
+    def test_deactivate_nonexistent_item_returns_false(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        from plan_manager import deactivate, IssueRef
+        result = deactivate(plan, IssueRef("test/repo", 999), reason="test")
+        assert result is False
+
+    def test_deactivate_requires_reason(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        from plan_manager import deactivate, IssueRef
+        with pytest.raises(ValueError, match="reason"):
+            deactivate(plan, IssueRef("test/repo", 875), reason="")
+
+    def test_deactivate_cli(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "deactivate", str(plan),
+             "ref=test/repo#875", "reason=wrongly active after failed ceremony"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        assert "DEACTIVATED=test/repo#875" in result.stdout
+        assert "REASON=wrongly active" in result.stdout
+        content = plan.read_text()
+        assert "← active" not in content
+
+    def test_deactivate_cli_requires_reason(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "deactivate", str(plan), "ref=test/repo#875"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1
+        assert "reason is required" in result.stderr.lower()
+
+    def test_uncheck_cli_requires_reason(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "uncheck", str(plan), "issues=test/repo#841"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1
+        assert "reason is required" in result.stderr.lower()
+
+    def test_uncheck_cli_with_reason_succeeds(self, tmp_path):
+        plan = tmp_path / ".plan"
+        plan.write_text(PLAN_WITH_ACTIVE_ITEM)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).parent.parent / "work-slot" / "plan_manager.py"),
+             "uncheck", str(plan), "issues=test/repo#841",
+             "reason=was not actually completed"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        assert "UNCHECKED=test/repo#841" in result.stdout
+        assert "REASON=was not actually completed" in result.stdout
 
 
 class TestAppendClearsLanded:
