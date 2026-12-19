@@ -1028,3 +1028,117 @@ class TestCheckoutAllCoversNonTargetRepos:
         assert current_proj == "main", f"project should be on main, got {current_proj}"
         assert current_ws == "main", f"workspace should be on main, got {current_ws}"
 
+
+class TestSilentCloseGuard:
+    """Refs #673: done items with no landable targets must error, not silently close."""
+
+    def test_done_item_with_no_targets_errors(self, tmp_path: Path) -> None:
+        """When topology returns no repos, a done item should not silently close."""
+        from close import close
+
+        ws = tmp_path / "workspace"
+        _init_repo(ws)
+        _create_branch_with_commit(ws, "issue-1-feat")
+
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="Done task", completed=True, active=False,
+                          done_branch="issue-1-feat"),
+            ],
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
+        ))
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
+                       capture_output=True, check=True)
+        _checkout(ws, "issue-1-feat")
+
+        with patch("close.discover_repo_topology") as mock_topo, \
+             patch("close._detect_slot_root", return_value=None):
+            mock_topo.return_value = []
+            result = close(ws)
+
+        assert result.success is False
+        assert any("no landable" in e.lower() or "no targets" in e.lower()
+                    for e in result.errors)
+
+    def test_done_item_branch_exists_but_resolve_finds_no_targets_errors(self, tmp_path: Path) -> None:
+        """Done item (done_branch set) but resolve returns no targets — the
+        branch exists somewhere so the existing guard passes, but no repo in
+        topology has commits ahead of base on that branch.
+        This is the casehub slot 236 failure: .slot missing, topology only
+        sees the slot root (a git repo for queue management), branch exists
+        there but with no code commits ahead."""
+        from close import close
+
+        # Slot root is a git repo (for queue management)
+        slot_root = tmp_path / "slot"
+        _init_repo(slot_root)
+        # Branch exists in slot root but with no code commits
+        subprocess.run(["git", "-C", str(slot_root), "branch", "issue-1-feat"],
+                       capture_output=True, check=True)
+
+        # Project repo has the actual work
+        proj = slot_root / "platform"
+        _init_repo(proj)
+        _create_branch_with_commit(proj, "issue-1-feat")
+
+        ws = slot_root
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="Done task", completed=False, active=False,
+                          done_branch="issue-1-feat"),
+            ],
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
+        ))
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
+                       capture_output=True, check=True)
+
+        # Topology only sees slot root (because .slot is missing, so project
+        # repos are invisible). Branch exists there but has no commits ahead.
+        with patch("close.discover_repo_topology") as mock_topo, \
+             patch("close._detect_slot_root", return_value=None):
+            mock_topo.return_value = [(slot_root, "main", "direct", None, "origin", "")]
+            result = close(ws)
+
+        assert result.success is False, (
+            f"ceremony should have refused: done item with no landable targets "
+            f"but closed_items={result.closed_items}")
+        assert not result.closed_items
+
+    def test_slot_missing_slot_file_errors_in_preflight(self, tmp_path: Path) -> None:
+        """When workspace is under a slots/ parent with no .slot file, error early."""
+        from close import close
+
+        slots_dir = tmp_path / "slots"
+        slot = slots_dir / "236"
+        slot.mkdir(parents=True)
+        # No .slot file — this is the bug scenario
+
+        proj = slot / "platform"
+        _init_repo(proj)
+        _create_branch_with_commit(proj, "issue-1-feat")
+
+        ws = proj
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="Feat", completed=False, active=True),
+            ],
+            state={"branch": "issue-1-feat", "issue-repo": "test/repo", "status": "active"},
+        ))
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
+                       capture_output=True, check=True)
+        _checkout(ws, "issue-1-feat")
+
+        with patch("close.discover_repo_topology") as mock_topo, \
+             patch("close._detect_slot_root", return_value=None):
+            mock_topo.return_value = [(proj, "main", "direct", None, "origin", "")]
+            result = close(ws)
+
+        assert result.success is False
+        assert any(".slot" in e for e in result.errors)
+

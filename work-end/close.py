@@ -1061,10 +1061,7 @@ def _read_close_state(workspace: Path) -> Optional[dict]:
 
 
 def _detect_slot_root(workspace: Path) -> Optional[Path]:
-    slot_dir = workspace.parent
-    if (slot_dir / ".slot").exists():
-        return slot_dir
-    return None
+    return _slot_dir_of(workspace)
 
 
 def _slot_dir_of(workspace: Path) -> Optional[Path]:
@@ -1158,6 +1155,17 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     repos = [repo for repo, *_ in topology]
 
     slot_root = _slot_dir_of(workspace)
+
+    if not slot_root:
+        for ancestor in (workspace, workspace.parent, workspace.parent.parent):
+            if ancestor.parent.name == "slots":
+                return CloseResult(
+                    success=False,
+                    errors=[f"workspace is under slots/{ancestor.name} "
+                            f"which looks like a slot directory, but no .slot file exists. "
+                            f"The ceremony cannot discover project repos without it. "
+                            f"Restore the .slot file before retrying."])
+
     missing = []
     for entry in entries:
         if not entry.done and not land_active:
@@ -1172,6 +1180,12 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                 missing.append(
                     f"{entry.issue} is marked done on branch '{entry.branches[0]}', which exists "
                     f"in no repo — nothing was landed. Restore the branch or correct the queue.")
+            else:
+                missing.append(
+                    f"{entry.issue} is marked done but has no landable targets — "
+                    f"branch '{entry.branches[0]}' exists but no repo in the topology "
+                    f"has commits ahead of its base branch to land. "
+                    f"Check that the .slot file exists and project repos are visible.")
     if missing:
         return CloseResult(success=False, errors=missing)
 
@@ -1232,6 +1246,8 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
         for entry in entries:
             if not entry.done and not entry.targets:
                 continue  # the active item was never started: it stays active
+            if entry.done and not entry.targets:
+                continue
             issue = entry.issue or covers_issue
             for target in entry.targets:
                 current = _current_branch(target.repo)
