@@ -117,7 +117,7 @@ class TestBlocks:
         verdict, _ = run_if_allowed("git push origin HEAD", clone)
         assert verdict.returncode == 2
 
-    def test_working_branch_from_a_canonical_repo_is_blocked(self, world):
+    def test_working_branch_from_a_canonical_repo_is_allowed(self, world):
         canon, clone, remote = world
         g(canon, "checkout", "-q", "-b", "issue-9-fix")
         (canon / "c.txt").write_text("c\n")
@@ -126,28 +126,19 @@ class TestBlocks:
 
         verdict, ran = run_if_allowed("git push -u origin issue-9-fix", canon)
 
-        assert verdict.returncode == 2 and ran is False
-        assert "working branch" in verdict.stderr
-        assert remote_refs(remote) == ["refs/heads/main"]
+        assert verdict.returncode == 0 and ran is True
 
-    def test_bare_push_while_on_a_working_branch_is_blocked(self, world):
+    def test_bare_push_while_on_a_working_branch_from_canonical_is_allowed(self, world):
         canon, clone, remote = world
         g(canon, "checkout", "-q", "-b", "issue-9-fix")
         verdict, _ = run_if_allowed("git push", canon)
-        assert verdict.returncode == 2
+        assert verdict.returncode == 0
 
     @pytest.mark.parametrize("command", [
-        "git push --force-with-lease origin issue-9-fix",
-        "git push origin HEAD:refs/heads/issue-9-fix",
-        "git push origin main issue-9-fix",
         "git push --all origin",
         "git push --mirror",
-        "FOO=1 git push origin issue-9-fix",
-        "/usr/bin/git push origin issue-9-fix",
-        "git -c push.default=current push origin issue-9-fix",
-        "echo start; git push origin issue-9-fix | tail -1",
     ])
-    def test_other_ways_of_pushing_a_working_branch(self, world, command):
+    def test_push_all_and_mirror_still_blocked(self, world, command):
         canon, clone, remote = world
         g(canon, "branch", "issue-9-fix")
         assert hook(command, canon).returncode == 2

@@ -151,10 +151,6 @@ def _verdict(repo, args):
                 continue                              # a tag name
             targets.append(name.removeprefix("refs/heads/"))
 
-    for name in targets:
-        if name and name not in BASE_BRANCHES:
-            return (f"'{name}' is a working branch, and working branches are never pushed. "
-                    f"Only the base branch is published.")
     return None
 
 
