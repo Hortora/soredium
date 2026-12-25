@@ -78,6 +78,9 @@ def queue_dir(workspace: Path) -> Path:
     workspace = _workspace_of(Path(workspace))
     area = root_queue_area(workspace)
     if area is not None:
+        area_notes = area / ".notes"
+        if (area_notes / ".plan").is_file() and _has_notes_store(area):
+            return area_notes
         return area
     notes = workspace / ".notes"
     # .queue checks are migration fallbacks — read_queue() cleans them up on contact

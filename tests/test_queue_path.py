@@ -67,6 +67,24 @@ def test_queue_dir_in_plan_root_slot(tmp_path):
     assert queue_dir(repo) == slot
 
 
+def test_queue_dir_in_plan_root_slot_prefers_notes(tmp_path):
+    """#676: when .plan-root slot has .notes with a queue, prefer .notes."""
+    from queue_path import queue_dir, ROOT_QUEUE_MARKER
+    from unittest.mock import patch
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    (slot / ROOT_QUEUE_MARKER).touch()
+    (slot / ".plan").write_text("# corrupted plan\n## State\nstatus: drained\n")
+    notes = slot / ".notes"
+    notes.mkdir()
+    (notes / ".plan").write_text("# real plan\n## State\nstatus: active\n")
+    repo = slot / "myrepo"
+    repo.mkdir()
+    with patch("queue_path._has_notes_store", return_value=True):
+        assert queue_dir(repo) == notes
+
+
 def test_queue_dir_fallback_to_workspace(tmp_path):
     from queue_path import queue_dir
     assert queue_dir(tmp_path) == tmp_path
