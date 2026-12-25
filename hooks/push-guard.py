@@ -151,6 +151,12 @@ def _verdict(repo, args):
                 continue                              # a tag name
             targets.append(name.removeprefix("refs/heads/"))
 
+    for name in targets:
+        if name == "notes":
+            return ("the 'notes' branch is a local-only orphan branch for workspace state "
+                    "(queue, handover, work notes). It is never pushed — .notes/ is a "
+                    "worktree that shares the repo's remotes but its content is local.")
+
     return None
 
 

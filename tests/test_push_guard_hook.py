@@ -117,6 +117,22 @@ class TestBlocks:
         verdict, _ = run_if_allowed("git push origin HEAD", clone)
         assert verdict.returncode == 2
 
+    def test_notes_branch_is_blocked(self, world):
+        canon, clone, remote = world
+        g(canon, "checkout", "--orphan", "notes")
+        g(canon, "commit", "-q", "--allow-empty", "-m", "init notes")
+        verdict = hook("git push origin notes", canon)
+        assert verdict.returncode == 2
+        assert "local-only" in verdict.stderr
+
+    def test_notes_branch_via_refspec_is_blocked(self, world):
+        canon, clone, remote = world
+        g(canon, "checkout", "--orphan", "notes")
+        g(canon, "commit", "-q", "--allow-empty", "-m", "init notes")
+        g(canon, "checkout", "-q", "main")
+        verdict = hook("git push fork notes:notes", canon)
+        assert verdict.returncode == 2
+
     def test_working_branch_from_a_canonical_repo_is_allowed(self, world):
         canon, clone, remote = world
         g(canon, "checkout", "-q", "-b", "issue-9-fix")
