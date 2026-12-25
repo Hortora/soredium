@@ -1317,3 +1317,61 @@ class TestPartialLandingRecovery:
         assert r2.already_landed is True
         assert r3.already_landed is False
         assert (fam.canon / "f3.txt").read_text() == "three\n"
+
+
+class TestPlanAutoResolve:
+    """Auto-resolve .plan conflicts during rebase (#676).
+
+    .plan is lifecycle state that the ceremony manages independently.
+    When it conflicts during rebase, the upstream version wins.
+    """
+
+    def test_plan_conflict_auto_resolved_on_land(self, fam):
+        """Branch and main both modify .plan — landing succeeds."""
+        commit(fam.slot, {".plan": "branch: feat\nstatus: active\n"}, "branch .plan")
+        commit(fam.slot, {"feature.txt": "work\n"}, "feat: real work")
+        canon_moves(fam, {".plan": "branch: main\nstatus: idle\n"})
+
+        result = cs.land(fam.slot, "feat")
+
+        assert result.sha is not None
+        assert not result.already_landed
+        assert (fam.canon / "feature.txt").read_text() == "work\n"
+        plan = (fam.canon / ".plan").read_text()
+        assert "main" in plan
+
+    def test_plan_conflict_with_real_code_conflict_still_fails(self, fam):
+        """When .plan AND code files conflict, the rebase aborts."""
+        commit(fam.slot, {".plan": "branch: feat\n", "a.txt": "branch\n"}, "branch changes")
+        canon_moves(fam, {".plan": "branch: main\n", "a.txt": "theirs\n"})
+
+        with pytest.raises(SyncError) as raised:
+            cs.land(fam.slot, "feat")
+
+        assert raised.value.code == "rebase_conflict"
+        assert "a.txt" in raised.value.detail
+
+    def test_plan_only_commit_becomes_empty_after_resolve(self, fam):
+        """A commit that only changes .plan becomes empty and is skipped."""
+        commit(fam.slot, {".plan": "branch: feat\nstatus: active\n"}, "update .plan only")
+        commit(fam.slot, {"feature.txt": "work\n"}, "feat: real work")
+        canon_moves(fam, {".plan": "branch: main\nstatus: active\n"})
+
+        result = cs.land(fam.slot, "feat")
+
+        assert result.sha is not None
+        assert (fam.canon / "feature.txt").read_text() == "work\n"
+
+    def test_multiple_plan_conflicts_across_commits(self, fam):
+        """Several commits modify .plan — all auto-resolved."""
+        commit(fam.slot, {".plan": "v1\n"}, "plan v1")
+        commit(fam.slot, {"f1.txt": "one\n"}, "feat: f1")
+        commit(fam.slot, {".plan": "v2\n"}, "plan v2")
+        commit(fam.slot, {"f2.txt": "two\n"}, "feat: f2")
+        canon_moves(fam, {".plan": "main version\n"})
+
+        result = cs.land(fam.slot, "feat")
+
+        assert result.sha is not None
+        assert (fam.canon / "f1.txt").read_text() == "one\n"
+        assert (fam.canon / "f2.txt").read_text() == "two\n"

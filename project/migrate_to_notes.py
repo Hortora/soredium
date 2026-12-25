@@ -21,6 +21,58 @@ if str(_project_dir) not in sys.path:
     sys.path.insert(0, str(_project_dir))
 
 
+def _untrack_plan(project: Path, dry_run: bool) -> list[str]:
+    """Untrack .plan from git and ensure .gitignore coverage."""
+    import subprocess
+    actions: list[str] = []
+
+    tracked = subprocess.run(
+        ["git", "-C", str(project), "ls-files", ".plan"],
+        capture_output=True, text=True,
+    )
+    if tracked.returncode == 0 and tracked.stdout.strip():
+        if dry_run:
+            actions.append("WOULD untrack .plan from git index (git rm --cached)")
+        else:
+            result = subprocess.run(
+                ["git", "-C", str(project), "rm", "--cached", "-q", ".plan"],
+                capture_output=True, text=True,
+            )
+            if result.returncode == 0:
+                subprocess.run(
+                    ["git", "-C", str(project), "commit", "-m",
+                     "chore: untrack .plan — queue lives on notes branch"],
+                    capture_output=True, text=True,
+                )
+                actions.append("untracked .plan from git index")
+            else:
+                actions.append(f"WARNING: git rm --cached .plan failed: {result.stderr.strip()}")
+    else:
+        actions.append(".plan not tracked in git (already clean)")
+
+    gitignore = project / ".gitignore"
+    gitignore_has_plan = False
+    if gitignore.exists():
+        for line in gitignore.read_text().splitlines():
+            if line.strip() == ".plan":
+                gitignore_has_plan = True
+                break
+    if not gitignore_has_plan:
+        if dry_run:
+            actions.append("WOULD add .plan to .gitignore")
+        else:
+            existing = gitignore.read_text() if gitignore.exists() else ""
+            with open(gitignore, "a") as f:
+                if existing and not existing.endswith("\n"):
+                    f.write("\n")
+                f.write(".plan\n")
+            actions.append("added .plan to .gitignore")
+    else:
+        actions.append(".plan already in .gitignore")
+
+    return actions
+
+
 def migrate(project: Path, dry_run: bool = False) -> list[str]:
     """Migrate project to notes store model. Returns list of actions taken."""
     from notes_store import NotesStore
@@ -76,6 +128,9 @@ def migrate(project: Path, dry_run: bool = False) -> list[str]:
             actions.append(f"copied queue from {source} to .notes/.plan")
     else:
         actions.append("no queue found to migrate")
+
+    # Step 2b: untrack .plan from git index (prevents rebase conflicts on code branches)
+    actions.extend(_untrack_plan(project, dry_run))
 
     # Step 3: remove wksp symlink
     wksp_sym = project / "wksp"

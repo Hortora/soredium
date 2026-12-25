@@ -363,12 +363,14 @@ def commit_pipeline_files(repo: Path, issue: str) -> list[str]:
     """Commit tracked lifecycle-ignored files that are modified, so rebase can proceed.
 
     Only tracked and modified files from _LIFECYCLE_IGNORE are touched. Untracked
-    files and non-lifecycle files are never committed. In a slot using its root
-    queue, inherited .queue and .plan are skipped (they belong to the repo that
-    owns the queue, not to this clone).
+    files and non-lifecycle files are never committed. .plan is never committed
+    on a code branch — queue state belongs on the notes branch or main, not on
+    feature branches where it causes rebase conflicts.
     """
     candidates = []
     for name in sorted(_LIFECYCLE_IGNORE):
+        if name == ".plan":
+            continue
         result = _git(repo, "status", "--porcelain", "--", name)
         if result.returncode != 0 or not result.stdout.strip():
             continue
@@ -376,17 +378,6 @@ def commit_pipeline_files(repo: Path, issue: str) -> list[str]:
         if status_code.strip() == "??":
             continue
         candidates.append(name)
-
-    if not candidates:
-        return []
-
-    from queue_io import queue_dir
-    parent = repo.parent
-    is_slot = (parent / ".slot").exists() or (parent / ".plan-root").exists() or (parent / ".queue-root").exists()
-    if is_slot and ((parent / ".plan-root").exists() or (parent / ".queue-root").exists()):
-        qdir = queue_dir(repo)
-        if qdir != repo:
-            candidates = [c for c in candidates if c not in (".queue", ".plan")]
 
     if not candidates:
         return []

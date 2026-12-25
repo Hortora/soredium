@@ -132,3 +132,77 @@ class TestMigrate:
         importlib.reload(queue_io)
         qdir = queue_io.queue_dir(project)
         assert qdir == project / ".notes"
+
+
+class TestUntrackPlan:
+    """migrate_to_notes must untrack .plan from git (#676)."""
+
+    def _make_repo_with_tracked_plan(self, tmp_path):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git(repo, "init", "-b", "main")
+        _git(repo, "config", "user.email", "test@test.com")
+        _git(repo, "config", "user.name", "Test")
+        (repo / ".plan").write_text("branch: main\nstatus: active\n")
+        _git(repo, "add", ".plan")
+        _git(repo, "commit", "-m", "init with .plan")
+        return repo
+
+    def test_untrack_plan_removes_from_index(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        actions = _untrack_plan(repo, dry_run=False)
+        tracked = _git(repo, "ls-files", ".plan").stdout.strip()
+        assert tracked == "", "should be untracked"
+        assert any("untracked" in a for a in actions)
+
+    def test_untrack_plan_adds_gitignore(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(repo, dry_run=False)
+        assert (repo / ".gitignore").exists()
+        assert ".plan" in (repo / ".gitignore").read_text()
+
+    def test_untrack_plan_preserves_existing_gitignore(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        (repo / ".gitignore").write_text("*.log\n")
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(repo, dry_run=False)
+        content = (repo / ".gitignore").read_text()
+        assert "*.log" in content
+        assert ".plan" in content
+
+    def test_untrack_plan_idempotent(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(repo, dry_run=False)
+        actions = _untrack_plan(repo, dry_run=False)
+        assert any("not tracked" in a or "already clean" in a for a in actions)
+        assert any("already in .gitignore" in a for a in actions)
+
+    def test_untrack_plan_dry_run(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        actions = _untrack_plan(repo, dry_run=True)
+        tracked = _git(repo, "ls-files", ".plan").stdout.strip()
+        assert tracked == ".plan", "dry run should not change anything"
+        assert any("WOULD" in a for a in actions)
+
+    def test_untrack_plan_file_stays_on_disk(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(repo, dry_run=False)
+        assert (repo / ".plan").exists(), "file should remain on disk"
+
+    def test_full_migration_untracks_plan(self, tmp_path):
+        """End-to-end: migrate() with a tracked .plan leaves it untracked."""
+        clone_root, project, workspace = _make_clone(tmp_path)
+        (project / ".plan").write_text("branch: main\nstatus: active\n")
+        _git(project, "add", ".plan")
+        _git(project, "commit", "-m", "add tracked .plan")
+
+        from migrate_to_notes import migrate
+        migrate(project)
+
+        tracked = _git(project, "ls-files", ".plan").stdout.strip()
+        assert tracked == "", ".plan should be untracked after migration"

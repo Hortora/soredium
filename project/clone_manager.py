@@ -96,6 +96,8 @@ def create_clone(family_root: Path, repo: str) -> dict[str, str]:
         if inherited_plan.exists():
             store.write(".plan", inherited_plan.read_text(),
                         "migrate inherited plan to notes store")
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(clone_project, dry_run=False)
         queue = "notes_store"
     except Exception as error:
         queue = f"notes_store_failed: {error}"

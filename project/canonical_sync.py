@@ -424,6 +424,47 @@ def checked_out(repo: Path | str, branch: str) -> Iterator[Path]:
         git(repo, "worktree", "prune")
 
 
+_LIFECYCLE_STATE_FILES = frozenset({".plan"})
+
+
+def _auto_resolve_lifecycle_conflicts(worktree: Path) -> bool:
+    """Auto-resolve conflicts on lifecycle-state files during rebase.
+
+    When ALL conflicted files are lifecycle-state files (.plan), resolve
+    by taking the upstream version (--ours in rebase terms = the branch
+    being rebased onto) and continue. The ceremony manages queue state
+    independently after landing — the branch's .plan changes are noise.
+
+    Returns True if the rebase completed successfully.
+    """
+    max_rounds = 50
+    for _ in range(max_rounds):
+        if _rebasein_progress(worktree) is None:
+            return True
+        files = _conflicted(worktree)
+        if not files:
+            result = git(worktree, "rebase", "--skip")
+            if result.returncode == 0 and _rebasein_progress(worktree) is None:
+                return True
+            continue
+        non_lifecycle = [f for f in files if f not in _LIFECYCLE_STATE_FILES]
+        if non_lifecycle:
+            return False
+        for f in files:
+            git(worktree, "checkout", "--ours", "--", f)
+            git(worktree, "add", "--", f)
+        result = git(worktree, "rebase", "--continue")
+        if result.returncode == 0:
+            if _rebasein_progress(worktree) is None:
+                return True
+            continue
+        if _rebasein_progress(worktree) is not None and not _conflicted(worktree):
+            skip = git(worktree, "rebase", "--skip")
+            if skip.returncode == 0 and _rebasein_progress(worktree) is None:
+                return True
+    return False
+
+
 def _rebase_where_checked_out(repo: Path, branch: str, onto: str, onto_name: str,
                               own_base: str = "") -> None:
     """Rebase `branch` onto `onto` without switching any existing checkout.
@@ -438,7 +479,10 @@ def _rebase_where_checked_out(repo: Path, branch: str, onto: str, onto_name: str
         if result.returncode != 0:
             if _rebasein_progress(worktree) is not None:
                 files = _conflicted(worktree)
-                git(worktree, "rebase", "--abort")      # the rebase this call started
+                if files and all(f in _LIFECYCLE_STATE_FILES for f in files):
+                    if _auto_resolve_lifecycle_conflicts(worktree):
+                        return
+                git(worktree, "rebase", "--abort")
                 raise SyncError(
                     "rebase_conflict",
                     f"{repo.name}: {branch} conflicts with {onto_name} in "
