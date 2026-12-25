@@ -27,6 +27,9 @@ implementation plan."
 **Save plans to:** `$WORKSPACE/plans/YYYY-MM-DD-<feature-name>.md`
 (if no workspace, fall back to `docs/plans/` in the project)
 
+**Resolving `$WORKSPACE`:** use `NOTES_PATH` from ctx.py when set
+(`.notes/` worktree), fall back to `WORKSPACE` when empty.
+
 ## Scope Check
 
 If the spec covers multiple independent subsystems, it should have been

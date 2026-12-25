@@ -72,6 +72,18 @@ Build flow (`writing-plans → executing-plans`) will fail at the `.plan`
 guard in `executing-plans` Step 0. If you proceed on main, you will
 need to run `work start` before execution can begin.
 
+## Artifact Directory
+
+`$WORKSPACE` in this skill means the directory for workspace artifacts
+(specs, plans, pipeline state). Resolve it from ctx.py output:
+
+- Use `NOTES_PATH` when set (`.notes/` worktree — the current model)
+- Fall back to `WORKSPACE` when `NOTES_PATH` is empty (legacy layout)
+
+All `$WORKSPACE/specs/` and `$WORKSPACE/plans/` paths below use this
+resolved value. Commit with `git -C "$WORKSPACE" ...` — `.notes/` is
+a separate worktree and accepts commits independently.
+
 ## Pipeline State
 
 Brainstorming manages a pipeline state file at
