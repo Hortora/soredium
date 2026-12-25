@@ -127,6 +127,18 @@ class TestCommitPipelineFiles:
         assert ".plan" not in committed
         assert (repo / ".plan").read_text() == original_content
 
+    def test_never_commits_plan_on_code_branch(self, tmp_path):
+        """#676: .plan is never committed on code branches — it causes rebase conflicts."""
+        repo = _init_repo(tmp_path / "repo")
+        _git(repo, "checkout", "-b", "feat")
+        (repo / ".plan").write_text("branch: feat\nstatus: active\n")
+        _git(repo, "add", ".plan")
+        _git(repo, "commit", "-m", "add .plan")
+        (repo / ".plan").write_text("branch: feat\nstatus: drained\n")
+
+        committed = commit_pipeline_files(repo, "1")
+        assert ".plan" not in committed
+
     def test_returns_empty_when_nothing_dirty(self, tmp_path):
         repo = _init_repo(tmp_path / "repo")
         committed = commit_pipeline_files(repo, "1")
