@@ -367,7 +367,7 @@ def _parse_queue_lines(lines: list[str]) -> list[QueueItem]:
                 active=active,
                 is_epic=is_epic,
                 batch=current_batch,
-                done_branch=done_m.group(1) if done_m and not completed else "",
+                done_branch=done_m.group(1) if done_m else "",
                 from_main=from_main,
                 scale=scale,
                 complexity=complexity,
@@ -568,7 +568,7 @@ def _write_item(item: QueueItem, lines: list[str], indent: int) -> None:
     check = "x" if item.completed else " "
     epic_marker = " (epic)" if item.is_epic else ""
     active_marker = " ← active" if item.active else ""
-    if item.done_branch and not item.completed and not item.active:
+    if item.done_branch and not item.active:
         active_marker = f" ← done on {item.done_branch}"
     scale_str = f" ({item.scale}/{item.complexity})" if item.scale else ""
     base_marker = " (from main)" if item.from_main else ""

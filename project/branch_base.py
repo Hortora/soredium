@@ -103,7 +103,7 @@ def start_point(workspace: Path | str, issue_ref: str = "") -> StartPoint:
     carry = before.done_branch if (before.done_branch and not before.completed) else ""
     if item.from_main:
         return StartPoint(False, "", f"{item.ref} is marked (from main)", carry)
-    if before.completed:
+    if before.completed and not before.done_branch:
         return StartPoint(False, "", f"{before.ref}, the item before it, has already landed")
     if not before.done_branch:
         return StartPoint(False, "", f"{before.ref}, the item before it, has no finished branch")

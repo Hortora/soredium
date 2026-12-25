@@ -139,6 +139,28 @@ class TestStartPoint:
         queue(ws, [("o/r#1", "", True, False), ("o/r#2", "", False, False)], active="o/r#2")
         assert branch_base.start_point(ws).stacked is False
 
+    def test_stacks_on_completed_item_that_has_a_done_branch(self, pair):
+        """Refs #675: completed + done_branch means done but not yet closed by
+        the ceremony. Its branch holds the work and new items must stack on it."""
+        proj, ws = pair
+        queue(ws, [("o/r#1", "issue-1", True, False), ("o/r#2", "", False, False)], active="o/r#2")
+        where = branch_base.start_point(ws)
+        assert where.stacked is True
+        assert where.parent == "issue-1"
+
+    def test_linear_chain_across_sessions(self, pair):
+        """Refs #675: three items done across sessions form a linear chain,
+        not parallel branches from main."""
+        proj, ws = pair
+        queue(ws, [
+            ("o/r#1", "branch-1", True, False),
+            ("o/r#2", "branch-2", True, False),
+            ("o/r#3", "", False, False),
+        ], active="o/r#3")
+        where = branch_base.start_point(ws)
+        assert where.stacked is True
+        assert where.parent == "branch-2"
+
     def test_stacks_only_on_the_immediate_predecessor(self, pair):
         proj, ws = pair
         queue(ws, [("o/r#1", "issue-1", False, False), ("o/r#2", "", False, True),

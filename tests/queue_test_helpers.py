@@ -20,7 +20,7 @@ def write_queue(workspace: Path, queue: Queue) -> None:
     for i, item in enumerate(queue.items):
         check = "x" if item.completed else " "
         marker = "        ← active" if item.active else ""
-        if item.done_branch and not item.completed and not item.active:
+        if item.done_branch and not item.active:
             marker = f" ← done on {item.done_branch}"
         scale_str = f" ({item.scale}/{item.complexity})" if item.scale else ""
         base = " (from main)" if item.from_main else ""
