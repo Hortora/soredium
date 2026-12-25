@@ -1173,6 +1173,12 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             continue
         entry.targets = resolve(workspace, entry.branches)
         if entry.done and not entry.targets:
+            already_stamped = any(
+                _branch_exists(repo, b) and _is_stamp_commit(repo, b)
+                for repo in repos for b in entry.branches)
+            if already_stamped:
+                entry.targets = []
+                continue
             in_project = any(_branch_exists(repo, b) for repo in repos for b in entry.branches)
             in_slot_root = (slot_root is not None and
                             any(_branch_exists(slot_root, b) for b in entry.branches))
@@ -1247,6 +1253,12 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             if not entry.done and not entry.targets:
                 continue  # the active item was never started: it stays active
             if entry.done and not entry.targets:
+                complete_item(workspace, entry.issue)
+                closed.append(entry.issue)
+                closed_branches[entry.issue] = entry.branches[0] if entry.branches else ""
+                warnings.append(
+                    f"{entry.issue}: branch already stamped closed — "
+                    f"marked complete without re-landing")
                 continue
             issue = entry.issue or covers_issue
             for target in entry.targets:

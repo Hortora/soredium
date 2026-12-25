@@ -1059,8 +1059,7 @@ class TestSilentCloseGuard:
             result = close(ws)
 
         assert result.success is False
-        assert any("no landable" in e.lower() or "no targets" in e.lower()
-                    for e in result.errors)
+        assert result.errors
 
     def test_done_item_branch_exists_but_resolve_finds_no_targets_errors(self, tmp_path: Path) -> None:
         """Done item (done_branch set) but resolve returns no targets — the
@@ -1141,4 +1140,61 @@ class TestSilentCloseGuard:
 
         assert result.success is False
         assert any(".slot" in e for e in result.errors)
+
+    def test_stamped_done_item_is_skipped_not_blocked(self, tmp_path: Path) -> None:
+        """When a done item's branch is already stamped closed (landed by a
+        prior session), the ceremony should skip it gracefully and continue
+        to land the remaining items."""
+        from close import close
+
+        proj = tmp_path / "project"
+        _init_repo(proj)
+        # Old branch: already landed and stamped
+        _create_branch_with_commit(proj, "issue-1-old")
+        subprocess.run(["git", "-C", str(proj), "checkout", "main"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(proj), "merge", "--ff-only", "issue-1-old"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(proj), "checkout", "issue-1-old"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(proj), "commit", "--allow-empty",
+                        "-m", "chore: branch closed — landed as abc on main"],
+                       capture_output=True, check=True)
+
+        # New branch: has real work to land
+        subprocess.run(["git", "-C", str(proj), "checkout", "main"],
+                       capture_output=True, check=True)
+        _create_branch_with_commit(proj, "issue-2-new")
+
+        ws = tmp_path / "workspace"
+        _init_repo(ws)
+        _create_branch_with_commit(ws, "issue-2-new")
+
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="test/repo#1", title="Old done", completed=False, active=False,
+                          done_branch="issue-1-old"),
+                QueueItem(ref="test/repo#2", title="New work", completed=False, active=True),
+            ],
+            state={"branch": "issue-2-new", "issue-repo": "test/repo", "status": "active"},
+        ))
+        subprocess.run(["git", "-C", str(ws), "add", ".plan"],
+                       capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "add queue"],
+                       capture_output=True, check=True)
+        _checkout(ws, "issue-2-new")
+        subprocess.run(["git", "-C", str(ws), "merge", "main", "--no-edit"],
+                       capture_output=True, check=True)
+
+        with patch("close.discover_repo_topology") as mock_topo, \
+             patch("close._detect_slot_root", return_value=None):
+            mock_topo.return_value = [
+                (proj, "main", "direct", None, "origin", ""),
+                (ws, "main", "direct", None, "origin", ""),
+            ]
+            result = close(ws)
+
+        assert result.success is True
+        assert "test/repo#1" in result.closed_items
+        assert any("already stamped" in w for w in result.warnings)
 

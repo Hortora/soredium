@@ -1021,6 +1021,32 @@ def uncheck_item(plan_path: Path, ref: IssueRef) -> bool:
     return changed
 
 
+def _clear_done_branch(items: list[QueueItem], ref: IssueRef) -> bool:
+    for item in items:
+        if item.ref == ref and item.done_branch:
+            item.done_branch = ""
+            return True
+        if item.children:
+            if _clear_done_branch(item.children, ref):
+                return True
+    return False
+
+
+def clear_done_branch(plan_path: Path, ref: IssueRef, reason: str = "") -> bool:
+    """Strip the done_branch marker from an item. Repair operation — requires a reason.
+
+    Use when a branch was already landed and stamped but its done_branch marker
+    is still in the queue, causing the ceremony to try landing it again.
+    """
+    if not reason or not reason.strip():
+        raise ValueError("reason is required for clear-done-branch (audit trail)")
+    tree = parse_plan(plan_path)
+    changed = _clear_done_branch(tree.queue, ref)
+    if changed:
+        rewrite_plan(plan_path, tree)
+    return changed
+
+
 def inject_tasks(plan_path: Path, tasks: list[dict]) -> None:
     """Add task breakdown to the active issue in the plan.
 
@@ -1703,8 +1729,9 @@ Commands:
   detect        Detect plan file and queue state
 
 Repair commands (require reason= for audit trail):
-  uncheck       Mark a completed item as incomplete [ ]
-  deactivate    Clear the active marker from an item
+  uncheck          Mark a completed item as incomplete [ ]
+  deactivate       Clear the active marker from an item
+  clear-done-branch  Strip the done_branch marker from an item
 
   These are repair tools for inconsistent queue state, not shortcuts
   to skip work. Every use is recorded. The reason= must explain what
@@ -2092,6 +2119,28 @@ Repair commands (require reason= for audit trail):
                 print(f"REASON={reason}")
             else:
                 print(f"SKIP={ref} (not found or already unchecked)")
+        return 0
+
+    elif command == "clear-done-branch":
+        ref_str = opts.get("ref", "")
+        reason = opts.get("reason", "")
+        if not ref_str:
+            print("ERROR=ref is required (format: owner/repo#N)", file=_sys.stderr)
+            return 1
+        if not reason.strip():
+            print("ERROR=reason is required — why is the done_branch being cleared?", file=_sys.stderr)
+            return 1
+        try:
+            ref = IssueRef.parse(ref_str)
+            changed = clear_done_branch(plan_path, ref, reason=reason)
+        except ValueError as e:
+            print(f"ERROR={e}", file=_sys.stderr)
+            return 1
+        if changed:
+            print(f"CLEARED={ref}")
+            print(f"REASON={reason}")
+        else:
+            print(f"SKIP={ref} (not found or no done_branch)")
         return 0
 
     elif command == "deactivate":
