@@ -188,6 +188,13 @@ class TestUntrackPlan:
         assert tracked == ".plan", "dry run should not change anything"
         assert any("WOULD" in a for a in actions)
 
+    def test_untrack_plan_commits_gitignore(self, tmp_path):
+        repo = self._make_repo_with_tracked_plan(tmp_path)
+        from migrate_to_notes import _untrack_plan
+        _untrack_plan(repo, dry_run=False)
+        status = _git(repo, "status", "--porcelain", "--", ".gitignore").stdout.strip()
+        assert status == "", ".gitignore should be committed, not left dirty"
+
     def test_untrack_plan_file_stays_on_disk(self, tmp_path):
         repo = self._make_repo_with_tracked_plan(tmp_path)
         from migrate_to_notes import _untrack_plan

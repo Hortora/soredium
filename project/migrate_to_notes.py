@@ -25,12 +25,14 @@ def _untrack_plan(project: Path, dry_run: bool) -> list[str]:
     """Untrack .plan from git and ensure .gitignore coverage."""
     import subprocess
     actions: list[str] = []
+    needs_commit = False
 
     tracked = subprocess.run(
         ["git", "-C", str(project), "ls-files", ".plan"],
         capture_output=True, text=True,
     )
-    if tracked.returncode == 0 and tracked.stdout.strip():
+    is_tracked = tracked.returncode == 0 and tracked.stdout.strip()
+    if is_tracked:
         if dry_run:
             actions.append("WOULD untrack .plan from git index (git rm --cached)")
         else:
@@ -39,12 +41,8 @@ def _untrack_plan(project: Path, dry_run: bool) -> list[str]:
                 capture_output=True, text=True,
             )
             if result.returncode == 0:
-                subprocess.run(
-                    ["git", "-C", str(project), "commit", "-m",
-                     "chore: untrack .plan — queue lives on notes branch"],
-                    capture_output=True, text=True,
-                )
                 actions.append("untracked .plan from git index")
+                needs_commit = True
             else:
                 actions.append(f"WARNING: git rm --cached .plan failed: {result.stderr.strip()}")
     else:
@@ -66,9 +64,21 @@ def _untrack_plan(project: Path, dry_run: bool) -> list[str]:
                 if existing and not existing.endswith("\n"):
                     f.write("\n")
                 f.write(".plan\n")
+            subprocess.run(
+                ["git", "-C", str(project), "add", ".gitignore"],
+                capture_output=True, text=True,
+            )
             actions.append("added .plan to .gitignore")
+            needs_commit = True
     else:
         actions.append(".plan already in .gitignore")
+
+    if needs_commit and not dry_run:
+        subprocess.run(
+            ["git", "-C", str(project), "commit", "-m",
+             "chore: untrack .plan — queue lives on notes branch"],
+            capture_output=True, text=True,
+        )
 
     return actions
 
