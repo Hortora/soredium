@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 15px; font-weight: 600; }
+    .label { font-size: 11px; fill: #555; }
+    .box { rx: 6; ry: 6; stroke-width: 1.5; }
+    .branch-box { fill: #e8f0fe; stroke: #4285f4; }
+    .main-box { fill: #fef3e0; stroke: #f9a825; }
+    .conflict-box { fill: #fce4ec; stroke: #e53935; }
+    .arrow { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .conflict-arrow { stroke: #e53935; stroke-width: 2; fill: none; marker-end: url(#redarrow); }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#666"/>
+    </marker>
+    <marker id="redarrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#e53935"/>
+    </marker>
+  </defs>
+
+  <text x="360" y="28" text-anchor="middle" class="title">The .plan Conflict Chain</text>
+
+  <!-- Branch side -->
+  <text x="180" y="58" text-anchor="middle" class="label">Feature branch</text>
+  <rect x="40" y="70" width="280" height="38" class="box branch-box"/>
+  <text x="180" y="94" text-anchor="middle">scaffold.py writes .plan</text>
+
+  <path d="M180,108 L180,130" class="arrow"/>
+
+  <rect x="40" y="132" width="280" height="38" class="box branch-box"/>
+  <text x="180" y="156" text-anchor="middle">plan_manager marks item done</text>
+
+  <path d="M180,170 L180,192" class="arrow"/>
+
+  <rect x="40" y="194" width="280" height="38" class="box branch-box"/>
+  <text x="180" y="218" text-anchor="middle">commit_pipeline_files commits .plan</text>
+
+  <!-- Main side -->
+  <text x="540" y="58" text-anchor="middle" class="label">main branch</text>
+  <rect x="400" y="70" width="280" height="38" class="box main-box"/>
+  <text x="540" y="94" text-anchor="middle">Previous branch lands</text>
+
+  <path d="M540,108 L540,130" class="arrow"/>
+
+  <rect x="400" y="132" width="280" height="38" class="box main-box"/>
+  <text x="540" y="156" text-anchor="middle">commit_and_push_queue advances .plan</text>
+
+  <path d="M540,170 L540,192" class="arrow"/>
+
+  <rect x="400" y="194" width="280" height="38" class="box main-box"/>
+  <text x="540" y="218" text-anchor="middle">main's .plan diverges from branch</text>
+
+  <!-- Conflict -->
+  <path d="M180,232 L180,280 L360,310" class="conflict-arrow"/>
+  <path d="M540,232 L540,280 L360,310" class="conflict-arrow"/>
+
+  <rect x="220" y="296" width="280" height="44" class="box conflict-box"/>
+  <text x="360" y="316" text-anchor="middle" font-weight="600">canonical_sync.rebase()</text>
+  <text x="360" y="332" text-anchor="middle" fill="#e53935">.plan conflicts — hard failure</text>
+
+  <!-- Fix note -->
+  <rect x="160" y="365" width="400" height="38" rx="6" ry="6" fill="#e8f5e9" stroke="#43a047" stroke-width="1.5"/>
+  <text x="360" y="389" text-anchor="middle" fill="#2e7d32">Fix: .plan on notes branch — never on code branches</text>
+</svg>

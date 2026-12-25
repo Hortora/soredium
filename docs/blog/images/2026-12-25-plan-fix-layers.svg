@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 320">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 15px; font-weight: 600; }
+    .layer { rx: 8; ry: 8; stroke-width: 1.5; }
+    .l1 { fill: #e8f5e9; stroke: #43a047; }
+    .l2 { fill: #e3f2fd; stroke: #1976d2; }
+    .l3 { fill: #fff3e0; stroke: #ef6c00; }
+    .num { font-size: 20px; font-weight: 700; }
+    .label { font-size: 12px; fill: #555; }
+  </style>
+
+  <text x="340" y="28" text-anchor="middle" class="title">Three Layers of Defence</text>
+
+  <!-- Layer 1 -->
+  <rect x="20" y="50" width="200" height="250" class="layer l1"/>
+  <text x="120" y="80" text-anchor="middle" class="num" fill="#2e7d32">1</text>
+  <text x="120" y="100" text-anchor="middle" font-weight="600">Prevention</text>
+  <text x="120" y="125" text-anchor="middle" class="label">migrate_to_notes.py</text>
+  <line x1="50" y1="140" x2="190" y2="140" stroke="#43a047" stroke-width="1"/>
+  <text x="120" y="165" text-anchor="middle">git rm --cached .plan</text>
+  <text x="120" y="185" text-anchor="middle">Add .plan to .gitignore</text>
+  <text x="120" y="205" text-anchor="middle">Commit both changes</text>
+  <line x1="50" y1="220" x2="190" y2="220" stroke="#43a047" stroke-width="1"/>
+  <text x="120" y="245" text-anchor="middle" class="label">New branches never</text>
+  <text x="120" y="262" text-anchor="middle" class="label">carry .plan</text>
+
+  <!-- Layer 2 -->
+  <rect x="240" y="50" width="200" height="250" class="layer l2"/>
+  <text x="340" y="80" text-anchor="middle" class="num" fill="#1565c0">2</text>
+  <text x="340" y="100" text-anchor="middle" font-weight="600">Recovery</text>
+  <text x="340" y="125" text-anchor="middle" class="label">canonical_sync.py</text>
+  <line x1="270" y1="140" x2="410" y2="140" stroke="#1976d2" stroke-width="1"/>
+  <text x="340" y="165" text-anchor="middle">Detect .plan-only conflict</text>
+  <text x="340" y="185" text-anchor="middle">Take upstream version</text>
+  <text x="340" y="205" text-anchor="middle">Continue rebase, skip empties</text>
+  <line x1="270" y1="220" x2="410" y2="220" stroke="#1976d2" stroke-width="1"/>
+  <text x="340" y="245" text-anchor="middle" class="label">Old branches with .plan</text>
+  <text x="340" y="262" text-anchor="middle" class="label">commits land cleanly</text>
+
+  <!-- Layer 3 -->
+  <rect x="460" y="50" width="200" height="250" class="layer l3"/>
+  <text x="560" y="80" text-anchor="middle" class="num" fill="#e65100">3</text>
+  <text x="560" y="100" text-anchor="middle" font-weight="600">Guard</text>
+  <text x="560" y="125" text-anchor="middle" class="label">close.py</text>
+  <line x1="490" y1="140" x2="630" y2="140" stroke="#ef6c00" stroke-width="1"/>
+  <text x="560" y="165" text-anchor="middle">commit_pipeline_files</text>
+  <text x="560" y="185" text-anchor="middle">skips .plan unconditionally</text>
+  <text x="560" y="205" text-anchor="middle">Queue state ≠ code branch</text>
+  <line x1="490" y1="220" x2="630" y2="220" stroke="#ef6c00" stroke-width="1"/>
+  <text x="560" y="245" text-anchor="middle" class="label">Even if .plan is tracked,</text>
+  <text x="560" y="262" text-anchor="middle" class="label">it's never committed</text>
+</svg>
