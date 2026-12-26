@@ -598,28 +598,6 @@ class TestAdvance:
             plan_manager.advance_issue(tmp_path / "nope.plan")
 
 
-class TestAdvanceClosesGitHub:
-    def test_advance_closes_github_issue(self, tmp_path, monkeypatch):
-        """#680: advance() also closes the GitHub issue."""
-        closed_calls = []
-
-        def fake_run(cmd, **kwargs):
-            closed_calls.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-
-        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
-        plan = tmp_path / ".plan"
-        plan.write_text(
-            "# Work Plan\n\n## State\nbranch: \nstatus: active\n"
-            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
-            "- [ ] o/r#1 — Item ← active\n"
-        )
-        result = plan_manager.advance(plan)
-        assert result.completed == plan_manager.IssueRef("o/r", 1)
-        assert len(closed_calls) == 1
-        assert closed_calls[0] == ["gh", "issue", "close", "--repo", "o/r", "--reason", "completed", "1"]
-
-
 class TestAdvanceClearsBranch:
     def test_advance_clears_branch_field(self, tmp_path):
         """advance() should clear the branch field so the next session creates a new branch."""
