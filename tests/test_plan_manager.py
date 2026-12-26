@@ -564,8 +564,15 @@ class TestAdvance:
         plan_manager.advance(plan_file)
         assert not (slot_dir / ".landed").exists()
 
-    def test_advance_does_not_close_github_issues(self, tmp_path):
-        """advance() must not close GitHub issues — that happens at closing:stamped."""
+    def test_advance_closes_github_issue_at_done_time(self, tmp_path, monkeypatch):
+        """#680: advance() closes the GitHub issue immediately at done time."""
+        closed_refs = []
+
+        def fake_run(cmd, **kwargs):
+            closed_refs.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
         design = tmp_path / "design"
         design.mkdir()
         plan_file = design / ".plan"
@@ -574,12 +581,9 @@ class TestAdvance:
             "## State\nbranch: test\nissue-repo: Org/repo\ncovers: org/repo#42\n\n"
             "## Queue\n- [ ] Org/repo#42 — A ← active\n- [ ] Org/repo#43 — B\n"
         )
-        with patch("subprocess.run") as mock_run:
-            plan_manager.advance(plan_file)
-            for call in mock_run.call_args_list:
-                args = call[0][0] if call[0] else call[1].get("args", [])
-                assert "issue" not in args or "close" not in args, \
-                    f"advance() must not close issues, but called: {args}"
+        plan_manager.advance(plan_file)
+        assert len(closed_refs) == 1
+        assert closed_refs[0] == ["gh", "issue", "close", "--repo", "org/repo", "--reason", "completed", "42"]
 
     def test_dispatches_to_plan(self, tmp_path):
         design = tmp_path / "design"
@@ -592,6 +596,28 @@ class TestAdvance:
     def test_raises_when_no_files(self, tmp_path):
         with pytest.raises(plan_manager.NoQueueFile):
             plan_manager.advance_issue(tmp_path / "nope.plan")
+
+
+class TestAdvanceClosesGitHub:
+    def test_advance_closes_github_issue(self, tmp_path, monkeypatch):
+        """#680: advance() also closes the GitHub issue."""
+        closed_calls = []
+
+        def fake_run(cmd, **kwargs):
+            closed_calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: \nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        result = plan_manager.advance(plan)
+        assert result.completed == plan_manager.IssueRef("o/r", 1)
+        assert len(closed_calls) == 1
+        assert closed_calls[0] == ["gh", "issue", "close", "--repo", "o/r", "--reason", "completed", "1"]
 
 
 class TestAdvanceClearsBranch:

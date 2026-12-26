@@ -676,6 +676,8 @@ def advance(plan_path: Path,
         tree.state["status"] = "drained"
     rewrite_plan(plan_path, tree)
 
+    _close_github_issue(completed_leaf.ref)
+
     if repo_path:
         try:
             _emit_issue_events(
