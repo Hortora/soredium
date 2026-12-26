@@ -13,3 +13,4 @@
 | [2026-12-07-mdp01-rulings-not-stalls.md](2026-12-07-mdp01-rulings-not-stalls.md) | 2026-12-07 | Incorporating upstream superpowers v6.2.0-v7.0.2: the rulings-not-stalls execution protocol, TDD rewrite around two principles, fix-loop breaker, and selective adaptation |
 | [2026-12-25-mp01-plan-is-not-code.md](2026-12-25-mp01-plan-is-not-code.md) | 2026-12-25 | Root cause and three-layer fix for .plan rebase conflicts during landing |
 | [2026-12-26-mdp01-the-gap-between-done-and-closed.md](2026-12-26-mdp01-the-gap-between-done-and-closed.md) | 2026-12-26 | GitHub issues stayed open after mark-done; fixed by closing at done-time, not only at work end |
+| [2026-12-26-mdp02-the-agent-that-didnt-build-it.md](2026-12-26-mdp02-the-agent-that-didnt-build-it.md) | 2026-12-26 | Test strategy as a design decision — fresh agent, full taxonomy, documentation-quality tests across the pipeline |
