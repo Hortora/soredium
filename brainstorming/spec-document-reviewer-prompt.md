@@ -23,6 +23,7 @@ Subagent (general-purpose):
     | Clarity | Requirements ambiguous enough to cause someone to build the wrong thing |
     | Scope | Focused enough for a single plan — not covering multiple independent subsystems |
     | YAGNI | Unrequested features, over-engineering |
+    | Testability | Are requirements stated in testable terms? Can input dimensions be identified? Are boundaries and state transitions explicit enough for a test strategy agent to work with? |
 
     ## Calibration
 

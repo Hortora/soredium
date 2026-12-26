@@ -112,7 +112,7 @@ workspace_decision:
 
 States: `CONTEXT_GATHERING`, `CLARIFYING_QUESTIONS`, `APPROACH_EXPLORATION`,
 `DECISION_CAPTURE`, `DECISION_REVIEW`, `DECISION_REVISION`, `SPEC_WRITING`,
-`SPEC_SELF_REVIEW`, `POST_SPEC_REVIEW`, `PLANNING`.
+`SPEC_SELF_REVIEW`, `TEST_STRATEGY`, `POST_SPEC_REVIEW`, `PLANNING`.
 
 Overwrite the file at each transition — git history preserves the trail.
 Update `decision_count` each time a decision is captured.
@@ -158,8 +158,13 @@ You MUST create a task for each of these items and complete them in order:
    and commit (if no project path, fall back to `$WORKSPACE/specs/`)
 8. **Spec self-review** — check for placeholders, contradictions, ambiguity,
    scope, SOURCES.md coherence, and trade-off verification (see below)
-9. **User reviews written spec** — ask user to review before proceeding
-10. **Transition to implementation** — invoke writing-plans
+9. **Test strategy** — dispatch a fresh subagent to produce the test
+   strategy document (see [test-strategy-agent-prompt.md](test-strategy-agent-prompt.md)).
+   Transition pipeline state to `TEST_STRATEGY` before dispatch. If
+   agent fails, warn and continue. Commit test-strategy.md alongside
+   the spec.
+10. **User reviews written spec** — ask user to review before proceeding
+11. **Transition to implementation** — invoke writing-plans
 
 ## Process Flow
 
@@ -174,6 +179,7 @@ flowchart TD
     REVISED{"Decisions\nrevised?"}
     WRITE["SPEC_WRITING\nWrite spec from validated decisions"]
     SELFREVIEW["SPEC_SELF_REVIEW\nCoherence + trade-off check"]
+    TESTSTRAT["TEST_STRATEGY\nFresh agent produces\ntest-strategy.md"]
     POSTDEGREE["Post-spec review\ndepth prompt"]
     SELFREV{"Self-review\nselected?"}
     SKIP{"Skip?"}
@@ -191,7 +197,8 @@ flowchart TD
     REVISED -->|"yes — re-evaluate\ndependents"| EXPLORE
     REVISED -->|"no"| WRITE
     WRITE --> SELFREVIEW
-    SELFREVIEW --> POSTDEGREE
+    SELFREVIEW --> TESTSTRAT
+    TESTSTRAT --> POSTDEGREE
     POSTDEGREE --> SELFREV
     SELFREV -->|"yes"| WRITE
     SELFREV -->|"no"| SKIP
@@ -543,6 +550,34 @@ Optionally, dispatch a spec reviewer subagent using the template at
 [spec-document-reviewer-prompt.md](spec-document-reviewer-prompt.md)
 for an independent review.
 
+### Test Strategy
+
+Transition pipeline state to `TEST_STRATEGY`. Dispatch a fresh
+subagent using the template at
+[test-strategy-agent-prompt.md](test-strategy-agent-prompt.md).
+
+**Agent inputs:**
+- Spec document path
+- Decisions.md path
+- `test-driven-development/writing-good-tests.md` path
+- Project type from CLAUDE.md
+- Output path: `$WORKSPACE/specs/<branch>/test-strategy.md`
+
+The agent reads the spec cold — no access to the brainstorming
+conversation — and produces a test strategy document following the
+schema defined in the prompt template.
+
+**On success:** commit test-strategy.md, then continue to Review
+Depth Prompt.
+
+**On failure:** warn once ("Test strategy agent failed — continuing
+without test strategy. The writing-plans author will use the taxonomy
+from writing-good-tests.md directly.") and continue to Review Depth
+Prompt. The test strategy is valuable but not a gate.
+
+**Record provenance:** if garden entries were surfaced during context
+gathering, re-record provenance with test-strategy.md as the spec name.
+
 ### Review Depth Prompt → writing-plans (MANDATORY gate)
 
 **You MUST complete this step before invoking writing-plans. There is no
@@ -645,5 +680,7 @@ See [visual-companion.md](visual-companion.md) for the full guide.
   during context gathering.
 - `work-start` — if work-start has run, `.plan`'s `## State` provides the issue group
   context. If not, brainstorming gathers all context itself.
+- `test-driven-development` — `writing-good-tests.md` provides the
+  taxonomy and coverage strategy loaded by the test strategy agent
 - `design-review` — brainstorming creates the spec; design-review validates
   it (pre-review mode for approach, spec-review mode for detail)
