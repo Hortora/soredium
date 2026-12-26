@@ -197,3 +197,189 @@ test as tautological.
 - A method is called only from test files
 - Mock setup is more than half the test, or you can't explain why the mock is needed
 - Mocking "just to be safe"
+
+## Test Dimensions Taxonomy
+
+Every project selects from this taxonomy based on what the design
+reveals. Not every dimension applies to every project — trivial code
+and forwarding functions earn no tests (see §Tests Ship With the
+Implementation).
+
+| Dimension | What it proves | When it applies |
+|-----------|---------------|-----------------|
+| Unit | Individual component correctness | When component has observable behavior (not trivial forwarding, constants, or config) |
+| Behavioral | Observable behavior matches spec | When component has observable behavior |
+| Happy path | Core use cases work end-to-end | When component has observable behavior |
+| Robustness | Graceful handling of bad input, failures, edge cases | When component accepts external input or interacts with fallible dependencies |
+| Correctness | Algorithmic/logical soundness, boundary values | When logic is non-trivial |
+| Thread safety | Concurrent access doesn't corrupt state | When shared mutable state exists |
+| Macro / use-case | Larger user journeys through the system | When the system has multi-step workflows |
+| API shape | Interface design works as intended, demonstrates contract | When the system exposes an API (public, internal, or CLI) |
+| E2E | Full system integration, real dependencies | When the system has external dependencies or multi-component interaction |
+| Property-based | Invariants hold across generated inputs | When input space is large or combinatorial |
+| State transition | Valid state sequences, invalid transitions rejected | When the system has a state machine or lifecycle |
+| Boundary / edge | Limits, empty, null, overflow, off-by-one | When inputs have defined ranges or special values |
+| Error path | Specific failure modes produce correct errors | When failure modes are distinct and meaningful |
+| Contract / interface | Component boundaries honor their contracts | When the system has internal module boundaries |
+| Combinatorial | Cross-product of input dimensions | When multiple independent inputs interact |
+| Idempotency | Repeated operations produce same result | When operations have side effects |
+
+**Not a planning dimension:** Regression testing (capturing bugs as
+failing tests) is a bug-fix protocol, not a coverage dimension. TDD's
+existing bug-fix workflow handles this: "Write a failing test that
+reproduces the bug."
+
+## Tests as Documentation
+
+Tests serve two audiences: the CI system (pass/fail) and the developer
+reading them to understand the system. These principles serve the
+second audience. They apply universally to all projects.
+
+### Naming
+
+Test names are sentences a user can scan to understand the system:
+
+```python
+# Bad — cryptic, tells you nothing about behavior
+def test_enqueue_3(): ...
+def test_edge_case(): ...
+
+# Good — the test name IS the specification
+def test_enqueue_on_full_queue_blocks_until_space_available(): ...
+def test_dequeue_from_empty_queue_returns_none_immediately(): ...
+```
+
+### Hierarchy
+
+Describe/context blocks (or nested classes in Java, nested describes in
+TS/JS) create a navigable table of contents:
+
+```python
+class TestQueue:
+    """Queue operations — the core data structure."""
+
+    class TestEnqueue:
+        """Adding items to the queue."""
+        def test_enqueue_single_item_increases_size_by_one(self): ...
+        def test_enqueue_preserves_insertion_order(self): ...
+        def test_enqueue_on_full_queue_blocks_until_space_available(self): ...
+
+    class TestDequeue:
+        """Removing items from the queue."""
+        def test_dequeue_returns_oldest_item_first(self): ...
+        def test_dequeue_from_empty_queue_returns_none_immediately(self): ...
+
+    class TestConcurrency:
+        """Thread safety under concurrent access."""
+        def test_concurrent_enqueue_dequeue_preserves_all_items(self): ...
+```
+
+Reading the class and method names alone tells you what the queue does,
+how it behaves, and what edge cases exist.
+
+### Test Data
+
+Use meaningful themes that make the domain concrete:
+
+```python
+# Bad — synthetic, tells you nothing
+item_a, item_b, item_c = "foo", "bar", "baz"
+
+# Good — themed, makes the domain tangible
+book_1984 = Book("1984", author="George Orwell", year=1949)
+book_dune = Book("Dune", author="Frank Herbert", year=1965)
+book_neuromancer = Book("Neuromancer", author="William Gibson", year=1984)
+```
+
+The theme should be consistent within a test file and relate to the
+domain being tested.
+
+### File Structure
+
+Test files mirror the module structure:
+- `test_queue.py` maps to `queue.py`
+- Subdivide by capability when a module is large
+- Happy path tests come first (the tutorial), edge cases follow (the
+  reference)
+- Each test file's top-level structure reads like a table of contents
+
+### The Tutorial Test
+
+For every major component, one test method should be readable as a
+tutorial — it walks through the happy path with comments explaining
+each step:
+
+```python
+def test_complete_order_lifecycle(self):
+    # A customer places an order
+    order = Order.create(customer=self.customer, items=[self.widget])
+
+    # The warehouse confirms stock and ships
+    order.confirm()
+    order.ship(tracking="1Z999AA10123456784")
+
+    # The customer receives and the order completes
+    order.deliver()
+
+    assert order.status == OrderStatus.DELIVERED
+    assert order.tracking == "1Z999AA10123456784"
+```
+
+## Coverage Strategy
+
+Methodology for designing a test suite — applied during plan creation
+(writing-plans) or at implementation time (TDD pre-implementation
+enumeration).
+
+### Identify Input Dimensions
+
+From the spec or component interface, list every independent input:
+parameters, configuration values, environment state, ordering of
+operations. Each input is a dimension in the test space.
+
+### Enumerate Boundary Values
+
+For each dimension, identify the boundary values: minimum, maximum,
+zero, empty, one, typical, and just-outside-valid. These are the first
+test cases.
+
+### Consider the Cross-Product
+
+Not every combination matters. Focus on:
+- **Interactions** — where the value of one input changes the behavior
+  of another
+- **Failure combinations** — where two valid inputs together produce
+  invalid state
+- **State-dependent behavior** — where the same input behaves
+  differently depending on system state
+
+Use `@pytest.mark.parametrize` (Python), `@ParameterizedTest` (Java),
+or `describe.each` (TypeScript) for systematic coverage.
+
+### Map State Transitions
+
+If the component has a lifecycle or state machine:
+1. List all valid states
+2. List all valid transitions
+3. Test each valid transition
+4. Test each invalid transition (from each state, attempt each
+   disallowed transition)
+5. Test the happy-path sequence end-to-end
+
+### Identify E2E Scenarios
+
+From user journeys in the spec:
+1. List the happy path (the tutorial test)
+2. List failure variants (what happens when step N fails?)
+3. List concurrent scenarios (two users, interleaved operations)
+
+### Property-Based Testing
+
+When the input space is large or combinatorial, use property-based
+testing instead of exhaustive enumeration:
+- Define the invariant (what must always be true)
+- Define the input generator (what inputs to try)
+- Let the framework find counterexamples
+
+Use `hypothesis` (Python), `jqwik` (Java), or `fast-check`
+(TypeScript).
