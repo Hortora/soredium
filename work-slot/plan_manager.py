@@ -785,13 +785,35 @@ def activate(plan_path: Path, ref: str = "") -> dict:
     return {"ref": target.ref, "title": target.title, "already": already}
 
 
+def _run_gh_issue_close(cmd, **kwargs):
+    """Run a gh issue close command. Separated for testability."""
+    return subprocess.run(cmd, **kwargs)
+
+
+def _close_github_issue(ref: 'IssueRef') -> dict:
+    """Close a GitHub issue via gh CLI. Never raises — warns on failure."""
+    try:
+        result = _run_gh_issue_close(
+            ["gh", "issue", "close", "--repo", ref.repo,
+             "--reason", "completed", str(ref.number)],
+            capture_output=True, text=True, timeout=30,
+        )
+        if result.returncode == 0:
+            return {"gh_closed": True}
+        detail = (result.stderr or result.stdout).strip()[:200]
+        return {"gh_closed": False, "gh_close_warn": detail}
+    except FileNotFoundError:
+        return {"gh_closed": False, "gh_close_warn": "gh not installed"}
+    except subprocess.TimeoutExpired:
+        return {"gh_closed": False, "gh_close_warn": "timeout"}
+
+
 def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
               repo_path: str | None = None) -> dict:
-    """Mark the active item done on its branch without closing it, and activate the next.
+    """Mark the active item done on its branch, close the GitHub issue, and activate the next.
 
-    Nothing is landed, stamped or closed on GitHub: the close ceremony does that
-    later for every done item, in queue order. The branch is recorded on the item
-    because the State section only ever names the active item's branch.
+    The GitHub issue is closed immediately via `gh issue close`. Failure to
+    close warns but never fails the operation.
 
     When `on_main=True`, the item is completed directly (checked [x]) without
     recording a done_branch — the work is already on the base branch and there
@@ -829,11 +851,12 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
         next_leaf = _next_open_leaf(leaves, active_idx)
         _settle(tree, next_leaf, leaves, active_idx)
         rewrite_plan(plan_path, tree)
+        gh = _close_github_issue(done_leaf.ref)
         pending = sum(1 for leaf in flatten_leaves(parse_plan(plan_path)) if leaf.done_branch)
         return {"done": done_leaf.ref, "branch": "",
                 "next": next_leaf.ref if next_leaf else None,
                 "next_title": next_leaf.title if next_leaf else "",
-                "pending": pending}
+                "pending": pending, **gh}
 
     branch = branch or tree.state.get("branch", "")
     if not branch:
@@ -854,11 +877,12 @@ def mark_done(plan_path: Path, branch: str = "", on_main: bool = False,
     _settle(tree, next_leaf, leaves, active_idx)
     rewrite_plan(plan_path, tree)
 
+    gh = _close_github_issue(done_leaf.ref)
     pending = sum(1 for leaf in flatten_leaves(parse_plan(plan_path)) if leaf.done_branch)
     return {"done": done_leaf.ref, "branch": branch,
             "next": next_leaf.ref if next_leaf else None,
             "next_title": next_leaf.title if next_leaf else "",
-            "pending": pending}
+            "pending": pending, **gh}
 
 
 def _remove_ref(items: list[QueueItem], ref: IssueRef) -> bool:
@@ -2059,6 +2083,9 @@ Repair commands (require reason= for audit trail):
         if result["next_title"]:
             print(f"NEXT_TITLE={result['next_title']}")
         print(f"DONE_PENDING={result['pending']}")
+        print(f"GH_CLOSED={result.get('gh_closed', False)}")
+        if result.get("gh_close_warn"):
+            print(f"WARN=gh_issue_close_failed reason={result['gh_close_warn']}")
         print("OFFER=wrap_or_continue")
         return 0
 

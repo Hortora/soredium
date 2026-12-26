@@ -45,7 +45,11 @@ _QUALIFIED_REF = re.compile(r"^(?P<repo>[^#\s]+)#(?P<number>\d+)$")
 
 
 def close_github_issues(closed_items: list[str]) -> list[str]:
-    """Call gh issue close for each qualified ref. Never fails the ceremony."""
+    """Call gh issue close for each qualified ref. Never fails the ceremony.
+
+    Since #680, mark_done closes issues at done-time, so this is a
+    secondary safety net — closing an already-closed issue is a no-op.
+    """
     lines: list[str] = []
     for ref in closed_items:
         m = _QUALIFIED_REF.match(ref)

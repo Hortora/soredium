@@ -708,6 +708,66 @@ class TestMarkDoneHardening:
         result = plan_manager.mark_done(plan, branch="issue-1-x", repo_path=str(repo))
         assert str(result["done"]) == "o/r#1"
 
+    def test_mark_done_closes_github_issue(self, tmp_path, monkeypatch):
+        """#680: mark_done closes the GitHub issue immediately."""
+        closed_calls = []
+
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "gh" and cmd[1] == "issue" and cmd[2] == "close":
+                closed_calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return subprocess.run(cmd, **kwargs)
+
+        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        result = plan_manager.mark_done(plan, branch="issue-1-x")
+        assert str(result["done"]) == "o/r#1"
+        assert result["gh_closed"] is True
+        assert len(closed_calls) == 1
+        assert closed_calls[0] == ["gh", "issue", "close", "--repo", "o/r", "--reason", "completed", "1"]
+
+    def test_mark_done_gh_failure_warns_but_succeeds(self, tmp_path, monkeypatch):
+        """#680: gh issue close failure must not fail the mark-done operation."""
+        def fake_run(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, "", "network error")
+
+        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        result = plan_manager.mark_done(plan, branch="issue-1-x")
+        assert str(result["done"]) == "o/r#1"
+        assert result["gh_closed"] is False
+        assert "network error" in result["gh_close_warn"]
+
+    def test_mark_done_on_main_closes_github_issue(self, tmp_path, monkeypatch):
+        """#680: on_main=True also closes the GitHub issue."""
+        closed_calls = []
+
+        def fake_run(cmd, **kwargs):
+            closed_calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        monkeypatch.setattr(plan_manager, "_run_gh_issue_close", fake_run)
+        plan = tmp_path / ".plan"
+        plan.write_text(
+            "# Work Plan\n\n## State\nbranch: \nstatus: active\n"
+            "issue-repo: o/r\ncovers: o/r#1\n\n## Queue\n"
+            "- [ ] o/r#1 — Item ← active\n"
+        )
+        result = plan_manager.mark_done(plan, on_main=True)
+        assert str(result["done"]) == "o/r#1"
+        assert result["gh_closed"] is True
+        assert len(closed_calls) == 1
+
 
 class TestStatusValidation:
     """#668: rewrite_plan validates status values."""

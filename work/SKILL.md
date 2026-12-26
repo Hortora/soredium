@@ -252,11 +252,11 @@ python3 ~/.claude/skills/project/work.py done
 
 It marks the item done on its branch and offers wrap-vs-continue.
 
-**Done is not closed.** `done` on a feature branch marks the active item
-*done on its branch* and activates the next one. Nothing is landed and
-the GitHub issue stays open. Never close an issue, tick a checkbox or run
-work-end to move to the next issue: `work end`, once, lands and closes
-every done item in queue order.
+**Done closes the GitHub issue.** `done` on a feature branch marks the
+active item *done on its branch*, closes the GitHub issue immediately,
+and activates the next one. Nothing is landed — `work end` lands and
+stamps every done item in queue order. Never tick a checkbox or run
+work-end just to move to the next issue.
 
 **After done, "Continue" means** `work.py continue` on the next item.
 Where its branch starts is decided by the queue, not by you:
