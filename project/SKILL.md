@@ -64,7 +64,15 @@ Run this first. If all conditions are met, return immediately — do nothing els
 python3 ~/.claude/skills/project/ctx.py
 ```
 
-If `CLAUDE_OK=yes` AND `WORKSPACE_OK=yes` AND `ISSUES_STATUS` is not `absent` → check lifecycle state, then return.
+If `CLAUDE_OK=yes` AND `WORKSPACE_OK=yes` AND `ISSUES_STATUS` is not `absent` → check sync staleness, then check lifecycle state, then return.
+
+**Sync staleness check (always, on fast and slow path):**
+
+If `SYNC_STALE=yes` appears in the ctx.py output, warn the user:
+
+> Installed skills are **N commits behind** soredium source. Run `/sync-local` to update.
+
+where N is `SYNC_BEHIND`. This is a warning only — do not block work.
 
 **Lifecycle routing (after fast-path setup checks pass):**
 

@@ -428,6 +428,22 @@ def get_repo_root() -> Path:
     return Path(__file__).parent.parent
 
 
+SYNC_MANIFEST = SKILLS_DIR / ".sync-manifest"
+
+
+def _write_sync_manifest(repo_root: Path) -> None:
+    """Record the source repo path and git SHA so sessions can detect staleness."""
+    try:
+        sha = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        if sha:
+            SYNC_MANIFEST.write_text(f"source={repo_root}\nsha={sha}\n")
+    except Exception:
+        pass
+
+
 def cmd_sync_local(args: argparse.Namespace) -> None:
     """
     Sync skills from the local repository into ~/.claude/skills/.
@@ -536,6 +552,8 @@ def cmd_sync_local(args: argparse.Namespace) -> None:
         print("Lifecycle guards:")
         for msg in pretool_messages:
             print(msg)
+
+    _write_sync_manifest(repo_root)
 
 
 def cmd_list(args: argparse.Namespace) -> None:

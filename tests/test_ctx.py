@@ -1704,3 +1704,48 @@ class TestScanLandedNotArchived:
 
     def test_returns_empty_for_nonexistent(self, tmp_path: Path) -> None:
         assert _scan_landed_not_archived(tmp_path / "nonexistent") == []
+
+
+class TestSyncStaleness:
+    """#681: detect when installed skills are behind soredium source."""
+
+    def test_no_manifest_returns_empty(self, tmp_path, monkeypatch):
+        from ctx import _check_sync_staleness
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        result = _check_sync_staleness()
+        assert result == {}
+
+    def test_matching_sha_returns_empty(self, tmp_path, monkeypatch):
+        from ctx import _check_sync_staleness
+        skills_dir = tmp_path / ".claude" / "skills"
+        skills_dir.mkdir(parents=True)
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init"], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "init"],
+                        capture_output=True)
+        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+        (skills_dir / ".sync-manifest").write_text(f"source={repo}\nsha={sha}\n")
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        result = _check_sync_staleness()
+        assert result == {}
+
+    def test_stale_sha_returns_warning(self, tmp_path, monkeypatch):
+        from ctx import _check_sync_staleness
+        skills_dir = tmp_path / ".claude" / "skills"
+        skills_dir.mkdir(parents=True)
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init"], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "init"],
+                        capture_output=True)
+        old_sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "second"],
+                        capture_output=True)
+        (skills_dir / ".sync-manifest").write_text(f"source={repo}\nsha={old_sha}\n")
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        result = _check_sync_staleness()
+        assert result["SYNC_STALE"] == "yes"
+        assert result["SYNC_BEHIND"] == "1"

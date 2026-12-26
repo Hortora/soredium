@@ -83,6 +83,31 @@ def _check_dir(*paths: Path) -> str:
     return "yes" if any(p.is_dir() for p in paths) else "no"
 
 
+def _check_sync_staleness() -> dict[str, str]:
+    """Check if installed skills are behind soredium source."""
+    manifest = Path.home() / ".claude" / "skills" / ".sync-manifest"
+    if not manifest.is_file():
+        return {}
+    try:
+        data = {}
+        for line in manifest.read_text().splitlines():
+            if "=" in line:
+                k, _, v = line.partition("=")
+                data[k.strip()] = v.strip()
+        source = data.get("source", "")
+        recorded_sha = data.get("sha", "")
+        if not source or not recorded_sha or not Path(source).is_dir():
+            return {}
+        current_sha = _run("git", "-C", source, "rev-parse", "HEAD").strip()
+        if current_sha == recorded_sha:
+            return {}
+        ahead = _run("git", "-C", source, "rev-list", "--count",
+                      f"{recorded_sha}..{current_sha}").strip()
+        return {"SYNC_STALE": "yes", "SYNC_BEHIND": ahead}
+    except Exception:
+        return {}
+
+
 def resolve(cwd=None) -> dict[str, str]:
     """Resolve all workspace context. Returns a dict of KEY -> value strings."""
     topo = topo_resolve(cwd)
@@ -446,6 +471,7 @@ def resolve(cwd=None) -> dict[str, str]:
         **{f"CORRUPTION_{i}_DETAIL": f.detail for i, f in enumerate(corruption_findings)},
         **{f"CORRUPTION_{i}_ACTIONS": ",".join(f.actions) for i, f in enumerate(corruption_findings)},
         **{f"CORRUPTION_{i}_AUTO_ACTION": f.auto_action for i, f in enumerate(corruption_findings) if f.auto_action},
+        **_check_sync_staleness(),
     }
 
 
