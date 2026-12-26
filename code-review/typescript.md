@@ -261,6 +261,25 @@ await repo.save(testUser);
 - **Tests that test implementation, not behavior** — accessing private state (`service["_cache"]`), asserting internal method calls. Break on refactor; don't catch real bugs.
 - **No type-level tests for public API changes** — new generic functions and overloaded types should have `expectTypeOf` assertions.
 
+**Test comprehensiveness:**
+- 🔴 **CRITICAL** (when test-strategy.md exists): Test suite does not
+  cover dimensions identified in the test strategy — missing entries
+  from the coverage matrix.
+- 🟡 **WARNING** (when no test strategy): Obvious coverage gaps —
+  untested state transitions, missing boundary cases, no e2e coverage
+  for critical workflows.
+- Missing `describe.each` / `it.each` for parameterized cases with
+  combinatorial dimensions.
+- Missing `fast-check` property tests when input space is large.
+- No Istanbul/c8 coverage report configured.
+
+**Test readability** (🟡 WARNING):
+- Tests not named as sentences describing behavior.
+- Flat test structure — no nested `describe` blocks for navigability.
+- Synthetic test data ("foo", "bar") instead of meaningful themes.
+- Edge case tests before happy path tests.
+- No tutorial-style test for major components.
+
 ### 🟡 Performance (WARNING in hot paths, NOTE elsewhere)
 
 **`await` in a loop when operations are independent:**

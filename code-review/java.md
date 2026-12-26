@@ -306,6 +306,25 @@ class OrderServiceTest {
 - `@QuarkusTest` used where `@QuarkusComponentTest` would suffice
   (unnecessary full container startup).
 
+**Test comprehensiveness:**
+- 🔴 **CRITICAL** (when test-strategy.md exists): Test suite does not
+  cover dimensions identified in the test strategy — missing entries
+  from the coverage matrix.
+- 🟡 **WARNING** (when no test strategy): Obvious coverage gaps —
+  untested state transitions, missing boundary cases, no e2e coverage
+  for critical workflows.
+- Missing `@ParameterizedTest` or `@TestFactory` for data-driven cases
+  with multiple input combinations.
+- Missing `@Nested` classes for hierarchical test organization.
+- No JaCoCo or equivalent coverage report configured.
+
+**Test readability** (🟡 WARNING):
+- Tests not named as sentences describing behavior.
+- Flat test structure — no `@Nested` hierarchy for navigability.
+- Synthetic test data ("foo", "bar") instead of meaningful themes.
+- Edge case tests before happy path tests.
+- No tutorial-style test for major components.
+
 ### 🔵 Code clarity (NOTE)
 
 - Missing `final` on parameters or local variables in new code.

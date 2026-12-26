@@ -30,6 +30,13 @@ implementation plan."
 **Resolving `$WORKSPACE`:** use `NOTES_PATH` from ctx.py when set
 (`.notes/` worktree), fall back to `WORKSPACE` when empty.
 
+**Loading test strategy:** After resolving `$WORKSPACE`, look for
+`$WORKSPACE/specs/<branch>/test-strategy.md`. If found, load it as
+a reference for test case enumeration — each task's test cases come
+from the coverage matrix. If absent (bug-fix branches, legacy projects,
+quick-fixes), enumerate test cases from the taxonomy in
+`test-driven-development/writing-good-tests.md` directly.
+
 ## Scope Check
 
 If the spec covers multiple independent subsystems, it should have been
@@ -73,6 +80,14 @@ operations (rename, move), use `ide_refactor_rename` and `ide_move_file`.
 
 This structure informs the task decomposition. Each task should produce
 self-contained changes that make sense independently.
+
+**Test infrastructure:** Plan test files alongside production files.
+Include in the file listing:
+- Test file → module mapping (e.g., `test_queue.py` → `queue.py`)
+- Shared fixtures and test data files
+- Test utilities (builders, factories, custom assertions)
+- Test data theme and rationale (see `writing-good-tests.md` §Tests
+  as Documentation)
 
 ## Task Right-Sizing
 
@@ -187,18 +202,28 @@ Tasks live inside batch sections:
   and return types. A task's implementer sees only their own task; this
   block is how they learn the names and types neighboring tasks use.]
 
-- [ ] **Step 1: Write the failing test**
+**Test cases** (from test-strategy.md or taxonomy):
+1. <test name as sentence> — <dimension(s)>
+2. <test name as sentence> — <dimension(s)>
+3. ...
+
+- [ ] **Step 1: Write failing tests for cases 1-2**
 
 ```python
-def test_specific_behavior():
-    result = function(input)
-    assert result == expected
+class TestSpecificComponent:
+    def test_case_one_expected_behavior(self):
+        result = function(input_a)
+        assert result == expected_a
+
+    def test_case_two_expected_behavior(self):
+        result = function(input_b)
+        assert result == expected_b
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/path/test.py::test_name -v`
-Expected: FAIL with "function not defined"
+Run: `pytest tests/path/test.py::TestSpecificComponent -v`
+Expected: 2 FAILED
 
 - [ ] **Step 3: Write minimal implementation**
 
@@ -211,16 +236,26 @@ def function(input):
     return expected
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/path/test.py::test_name -v`
-Expected: PASS
+Run: `pytest tests/path/test.py::TestSpecificComponent -v`
+Expected: 2 PASSED
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Write failing tests for remaining cases (edge/error)**
+
+```python
+    def test_case_three_edge_behavior(self):
+        result = function(boundary_input)
+        assert result == boundary_expected
+```
+
+- [ ] **Step 6: Implement edge/error handling, verify pass**
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add tests/path/test.py src/path/file.py
-git commit -m "feat: add specific feature"
+git commit -m "feat: add specific feature with comprehensive tests"
 ```
 ````
 
@@ -285,6 +320,12 @@ source files. Any `cp`, `rm`, `mv`, `mkdir` targeting `.java`, `.ts`,
 
 Bash is only acceptable for non-code files (config, docs, scripts, test
 fixtures) and for git/build commands.
+
+**6. Test coverage check:** If a test strategy exists, verify every
+entry in the coverage matrix maps to a test case in at least one task.
+If no test strategy, verify each task has tests covering more than just
+the happy path — at minimum, one edge case and one error path per task
+with non-trivial logic.
 
 If you find issues, fix them inline. No need to re-review — just fix
 and move on. If you find a spec requirement with no task, add the task.

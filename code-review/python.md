@@ -239,6 +239,25 @@ repo.save(User(id="1", email="a@b.com"))
 - **Hardcoded paths in file tests** — use the `tmp_path` fixture; hardcoded paths cause interference between parallel test runs.
 - **Test files excluded from mypy** — test code calls public APIs; excluding it from type checking misses type errors on API changes.
 
+**Test comprehensiveness:**
+- 🔴 **CRITICAL** (when test-strategy.md exists): Test suite does not
+  cover dimensions identified in the test strategy — missing entries
+  from the coverage matrix.
+- 🟡 **WARNING** (when no test strategy): Obvious coverage gaps —
+  untested state transitions, missing boundary cases, no e2e coverage
+  for critical workflows.
+- Missing `@pytest.mark.parametrize` for multi-input cases with
+  combinatorial dimensions.
+- Missing `hypothesis` property tests when input space is large.
+- No `pytest-cov` or `--cov-report` in CI configuration.
+
+**Test readability** (🟡 WARNING):
+- Tests not named as sentences describing behavior.
+- Flat test structure — no nested classes for navigability.
+- Synthetic test data ("foo", "bar") instead of meaningful themes.
+- Edge case tests before happy path tests.
+- No tutorial-style test for major components.
+
 ### 🟡 Performance (WARNING in hot paths, NOTE elsewhere)
 
 **Blocking I/O in async code not run via executor:**

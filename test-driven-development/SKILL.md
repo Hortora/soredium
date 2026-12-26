@@ -191,6 +191,39 @@ reference. The two governing principles:
 
 Never fix bugs without a test.
 
+## Pre-Implementation Enumeration
+
+Before writing the first test for a task, enumerate all test cases
+it needs. This is the work — the red-green-refactor cycle implements
+each case.
+
+```
+BEFORE writing the first test:
+  1. If test-strategy.md exists (resolve $WORKSPACE via ctx.py,
+     look for specs/<branch>/test-strategy.md):
+     Read the coverage matrix for this task's component and extract
+     the test case list.
+  2. If no test strategy:
+     Identify applicable dimensions from the taxonomy in
+     writing-good-tests.md. For this task's scope, list test cases
+     across all applicable dimensions.
+  3. Write the enumeration as a comment block at the top of the test
+     file — this persists it across session crashes:
+
+     # Test cases for <component>:
+     # 1. <test name> — <dimension>  [ ]
+     # 2. <test name> — <dimension>  [ ]
+     # ...
+
+  4. Order: happy path first, then edge cases, then failure modes.
+  5. Implement each case via red-green-refactor. Check off each
+     case in the comment as you complete it.
+```
+
+The enumeration is NOT a replacement for the Verification Checklist
+below — the enumeration decides WHAT to test, the verification
+confirms EACH test was done correctly. Both are needed.
+
 ## Verification Checklist
 
 Before marking work complete:
@@ -213,6 +246,25 @@ Before marking work complete:
   - Concurrency (if thread-safe by design, prove it)
 
 Can't check all boxes? You skipped TDD. Start over.
+
+## Suite Review
+
+After all tests for a task pass and the Verification Checklist is
+complete, review the test file as documentation:
+
+- [ ] Can you understand the task's behavior by reading test names
+      alone?
+- [ ] Are test names sentences describing behavior, not method-name
+      echoes?
+- [ ] Is the hierarchy navigable (nested classes/describes group
+      related tests)?
+- [ ] Does test data use meaningful themes, not "foo"/"bar"/"test1"?
+- [ ] Are happy path tests first, edge cases after?
+- [ ] Is there a tutorial-style test that walks through the main
+      use case with explanatory comments?
+
+See `writing-good-tests.md` §Tests as Documentation for the full
+principles.
 
 ## When Stuck
 
@@ -261,4 +313,6 @@ the red-green-refactor cycle:
   bug fix workflow) → then apply root-cause methodology.
 - `dispatching-parallel-agents` — concurrent investigation uses TDD per agent
 - `writing-plans` — plans reference TDD as the implementation methodology
+- `brainstorming` — test-strategy.md produced during brainstorming
+  feeds the pre-implementation enumeration
 - `writing-skills` — skill testing follows the same red-green-refactor cycle
