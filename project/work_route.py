@@ -118,7 +118,16 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
                            issue=str(active.ref), title=active.title, done_waiting=n_done,
                            detail=f"{active.ref} is active; release it before moving on")
         elif on_base or on_finished_branch or on_completed_branch:
-            if on_completed_branch and not on_base:
+            if (on_completed_branch or on_finished_branch) and not on_base and command == "continue":
+                if not state_branch:
+                    result = Route(run="start", reason="completed_branch_auto_advance",
+                                   issue=str(active.ref), title=active.title,
+                                   done_waiting=n_done)
+                else:
+                    result = Route(run="continue", reason="completed_branch_auto_advance",
+                                   issue=str(active.ref), title=active.title,
+                                   done_waiting=n_done)
+            elif on_completed_branch and not on_base:
                 result = Route(stop="decision", reason="on_completed_branch",
                                issue=str(active.ref), done_waiting=n_done,
                                detail=f"checked out on {branch} which belongs to a completed "
@@ -137,7 +146,17 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
     else:
         open_items = _open(leaves)
 
-        if on_completed_branch and not on_base:
+        if (on_completed_branch or on_finished_branch) and not on_base and command == "continue":
+            if open_items:
+                item = open_items[0]
+                result = Route(run="start", reason="completed_branch_auto_advance",
+                               activate=str(item.ref), issue=str(item.ref),
+                               title=item.title, done_waiting=n_done)
+            else:
+                result = Route(stop="end", reason="queue_drained",
+                               done_waiting=n_done,
+                               detail="all items complete — run work end to close")
+        elif on_completed_branch and not on_base:
             result = Route(stop="decision", reason="on_completed_branch",
                            done_waiting=n_done,
                            detail=f"checked out on {branch} which belongs to a completed "

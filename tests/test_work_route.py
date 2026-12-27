@@ -53,11 +53,11 @@ class TestActiveItem:
         assert route("done", q, "main", "main") == route("continue", q, "main", "main")
 
     def test_active_item_with_no_branch_yet_is_started(self):
-        """After `done`, the following item is active but has no branch."""
+        """After `done`, the following item is active but has no branch.
+        When on a finished branch, `continue` auto-advances."""
         q = queue(item(1, done_branch="issue-1-x"), active(2))
         r = route("continue", q, "issue-1-x", "main")
-        assert (r.run, r.reason, r.issue) == ("start", "active_item_not_started", "o/r#2")
-        assert not r.activate
+        assert (r.run, r.issue) == ("start", "o/r#2")
         assert route("continue", queue(active(2)), "main", "main").run == "start"
 
     def test_active_item_whose_branch_is_not_checked_out_is_a_decision(self):
@@ -89,11 +89,20 @@ class TestNothingActiveOnWorkingBranch:
         r = route("continue", queue(item(2), item(3)), "wip-experiment", "main")
         assert (r.stop, r.run, r.activate) == ("decision", "", "")
 
-    def test_branch_of_closed_item_is_a_decision(self):
+    def test_branch_of_closed_item_auto_advances_to_next(self):
+        """On a closed item's branch with open items remaining, `continue`
+        auto-advances to the next item instead of asking."""
         r = route("continue", queue(closed(1), item(2)), "issue-1-x", "main")
+        assert r.run == "start"
+        assert r.reason == "completed_branch_auto_advance"
+        assert r.activate == "o/r#2"
+
+    def test_branch_of_closed_item_is_decision_for_non_continue(self):
+        """Non-continue commands (start, next) still get a decision on a
+        completed branch — only continue auto-advances."""
+        r = route("start", queue(closed(1), item(2)), "issue-1-x", "main")
         assert r.stop == "decision"
         assert r.reason == "on_completed_branch"
-        assert "completed" in r.detail
 
     def test_same_number_in_two_repos_is_a_decision(self):
         q = PlanTree(heading="", queue=[
@@ -111,11 +120,12 @@ class TestNothingActiveOnWorkingBranch:
         assert not r.offer
         assert r.done_waiting == 1
 
-    def test_on_a_finished_branch_with_nothing_open_is_informational(self):
+    def test_on_a_finished_branch_with_nothing_open_signals_drained(self):
+        """On a finished branch with no open items, `continue` signals
+        queue drained — run work end to close."""
         q = queue(item(1, done_branch="issue-1-x"))
         r = route("continue", q, "issue-1-x", "main")
-        assert (r.stop, r.reason) == ("nothing", "done_items_informational")
-        assert not r.offer
+        assert (r.stop, r.reason) == ("end", "queue_drained")
         assert r.done_waiting == 1
 
 
