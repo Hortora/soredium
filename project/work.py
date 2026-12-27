@@ -800,14 +800,16 @@ def run_key(args: dict[str, str]) -> str:
 
 
 def begin_run(args: dict[str, str]) -> bool:
-    """Step progress belongs to one run of one pipeline for one issue (#562).
+    """Step progress belongs to one run of one pipeline for one issue (#562, #685).
 
-    A first call (no `step_done`) starts clean unless it repeats a run that has
-    not finished, which is resumed. Without this a second `start` found every
-    step of the first already done and created no branch. Returns True when
-    the progress was started afresh.
+    Clears progress when the run key changes (new issue or command). Resumes
+    when the key matches an incomplete run. Previously a `step_done` arg
+    bypassed this entirely, which meant stale progress from a completed run
+    survived when routing transitioned from one item to another via decision
+    responses — the new start saw create_branches=done from the old item
+    and skipped branch creation.
     """
-    if args.get("step_done") or args.get("command", "") not in PIPELINES:
+    if args.get("command", "") not in PIPELINES:
         return False
     from progress import Progress
     workspace = Path(args.get("workspace", "."))
