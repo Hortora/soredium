@@ -2,8 +2,9 @@
 
 Pure detection — changes nothing.
 
-States: on_base, aligned, workspace_behind, workspace_dirty, workspace_other,
-project_behind, unrecorded_branch, queue_mismatch, detached, unreadable.
+States: on_base, aligned, workspace_behind, workspace_dirty, workspace_stale,
+workspace_other, project_behind, unrecorded_branch, queue_mismatch, detached,
+unreadable.
 A caller may repair only workspace_behind and unrecorded_branch; every other
 state but on_base and aligned is a decision for the user. Used by work-start, work-resume, and the
 work router to decide what to do when repos disagree about which branch is active.
@@ -108,5 +109,8 @@ def detect(project: Path, workspace: Path, base_branch: str = "main") -> Alignme
         return Alignment("project_behind", proj_br, wksp_br, q_br,
                          f"workspace on {wksp_br}, project still on {base_branch}")
 
+    if not _is_dirty(workspace) and q_br and proj_br == q_br:
+        return Alignment("workspace_stale", proj_br, wksp_br, q_br,
+                         f"project on {proj_br}, workspace on stale {wksp_br}")
     return Alignment("workspace_other", proj_br, wksp_br, q_br,
                      f"project on {proj_br}, workspace on {wksp_br}")

@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
 from alignment import detect  # noqa: E402
 from alignment_repair import adoptable_base, repair  # noqa: E402
 from branch_base import base_of, parent_of, record  # noqa: E402
+from queue_io import Queue, QueueItem, QueueState  # noqa: E402
+from queue_test_helpers import write_queue  # noqa: E402
 
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@t",
@@ -217,6 +219,87 @@ class TestRefusals:
         result = repair(found, project, workspace)
         assert not result.ok and result.reason == "not_repairable"
         assert (snapshot(project), snapshot(workspace)) == before
+
+
+class TestWorkspaceStale:
+    """workspace_stale = project on the queue's branch, workspace on a stale
+    feature branch from prior work (clean). The workspace silently checks out
+    the project's branch — no decision prompt needed."""
+
+    def test_workspace_checked_out_to_project_branch(self, repos):
+        project, workspace = repos
+        fork = g(project, "rev-parse", "HEAD")
+        g(project, "checkout", "-q", "-b", "current-work")
+        commit(project, "work.txt")
+        record(project, "current-work", fork)
+        g(workspace, "checkout", "-q", "-b", "old-work")
+        commit(workspace, "old-notes.txt")
+        g(workspace, "checkout", "-q", "-b", "current-work")
+        ws_fork = g(workspace, "rev-parse", "HEAD")
+        record(workspace, "current-work", ws_fork)
+        g(workspace, "checkout", "-q", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        g(workspace, "add", ".plan")
+        g(workspace, "commit", "-q", "-m", "queue")
+        found = detect(project, workspace)
+        assert found.state == "workspace_stale"
+
+        result = repair(found, project, workspace)
+
+        assert result.ok, result.detail
+        assert g(workspace, "branch", "--show-current") == "current-work"
+        assert "stale" in result.actions[0]
+
+    def test_stale_branch_preserved_after_repair(self, repos):
+        project, workspace = repos
+        g(project, "checkout", "-q", "-b", "current-work")
+        commit(project, "work.txt")
+        record(project, "current-work", g(project, "rev-parse", "main"))
+        g(workspace, "checkout", "-q", "-b", "old-work")
+        commit(workspace, "old-notes.txt")
+        g(workspace, "checkout", "-q", "-b", "current-work")
+        record(workspace, "current-work", g(workspace, "rev-parse", "main"))
+        g(workspace, "checkout", "-q", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        g(workspace, "add", ".plan")
+        g(workspace, "commit", "-q", "-m", "queue")
+        old_tip = g(workspace, "rev-parse", "old-work")
+
+        repair(detect(project, workspace), project, workspace)
+
+        branches = g(workspace, "branch", "--list", "old-work")
+        assert "old-work" in branches
+        assert g(workspace, "rev-parse", "old-work") == old_tip
+
+    def test_branch_created_in_workspace_when_missing(self, repos):
+        project, workspace = repos
+        fork = g(project, "rev-parse", "HEAD")
+        g(project, "checkout", "-q", "-b", "current-work")
+        commit(project, "work.txt")
+        record(project, "current-work", fork)
+        g(workspace, "checkout", "-q", "-b", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        g(workspace, "add", ".plan")
+        g(workspace, "commit", "-q", "-m", "queue")
+        found = detect(project, workspace)
+        assert found.state == "workspace_stale"
+
+        result = repair(found, project, workspace)
+
+        assert result.ok, result.detail
+        assert g(workspace, "branch", "--show-current") == "current-work"
 
 
 class TestProjectBehind:

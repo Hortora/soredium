@@ -2,6 +2,9 @@
 
   workspace_behind   the project is on a working branch and the workspace is
                      still, cleanly, on the base branch: the workspace joins it.
+  workspace_stale    the project is on the queue's branch and the workspace is
+                     on a different stale feature branch (clean): the workspace
+                     checks out the project's branch. Same fix as workspace_behind.
   unrecorded_branch  both repos are on the branch but no base was recorded for
                      it, because it was made by hand: the base is recorded.
   project_behind     the workspace is on a branch and the project is on the base
@@ -23,7 +26,7 @@ import branch_base
 from alignment import Alignment, _is_dirty
 from git_util import git
 
-REPAIRABLE = ("workspace_behind", "unrecorded_branch", "project_behind")
+REPAIRABLE = ("workspace_behind", "workspace_stale", "unrecorded_branch", "project_behind")
 
 
 @dataclass(frozen=True)
@@ -99,13 +102,15 @@ def repair(found: Alignment, project: Path, workspace: Path, base_branch: str = 
         if not sha:
             return Repair(False, reason="origin_unclear", detail=why)
 
-    if found.state == "workspace_behind":
+    if found.state in ("workspace_behind", "workspace_stale"):
         if workspace_has_branch:
             result = git(workspace, "checkout", "-q", branch)
             if result.returncode != 0:
                 return Repair(False, reason="checkout_refused",
                               detail=" ".join((result.stderr or result.stdout).split()))
-            actions.append(f"checked out {branch} in {workspace.name}")
+            actions.append(f"checked out {branch} in {workspace.name}"
+                           + (f" (was on stale {found.workspace_branch})"
+                              if found.state == "workspace_stale" else ""))
         else:
             ok, detail = branch_base.cut(workspace, branch, base_branch)
             if not ok:

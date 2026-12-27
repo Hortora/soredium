@@ -199,15 +199,68 @@ class TestWorkspaceDirty:
         assert result.state == "workspace_behind"
 
 
-class TestWorkspaceOther:
-    def test_different_working_branches(self, repos):
+class TestWorkspaceStale:
+    """Workspace on a stale feature branch from prior work, project on the
+    queue's branch and workspace is clean — auto-repairable."""
+
+    def test_project_on_queue_branch_workspace_on_stale_branch(self, repos):
+        project, workspace = repos
+        _git(project, "checkout", "-b", "current-work")
+        _git(workspace, "checkout", "-b", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        _git(workspace, "add", ".plan")
+        _git(workspace, "commit", "-m", "queue")
+        result = detect(project, workspace)
+        assert result.state == "workspace_stale"
+        assert result.project_branch == "current-work"
+        assert result.workspace_branch == "old-work"
+        assert result.queue_branch == "current-work"
+
+    def test_dirty_workspace_stays_workspace_other(self, repos):
+        """When workspace has uncommitted changes, we can't silently switch —
+        it stays workspace_other so the user decides."""
+        project, workspace = repos
+        _git(project, "checkout", "-b", "current-work")
+        _git(workspace, "checkout", "-b", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        _git(workspace, "add", ".plan")
+        _git(workspace, "commit", "-m", "queue")
+        (workspace / "dirty.txt").write_text("uncommitted changes")
+        result = detect(project, workspace)
+        assert result.state == "workspace_other"
+
+    def test_no_queue_branch_stays_workspace_other(self, repos):
+        """Without a queue to confirm which branch is correct, we can't
+        auto-repair — it stays workspace_other."""
         project, workspace = repos
         _git(project, "checkout", "-b", "feature-a")
         _git(workspace, "checkout", "-b", "feature-b")
         result = detect(project, workspace)
         assert result.state == "workspace_other"
-        assert result.project_branch == "feature-a"
-        assert result.workspace_branch == "feature-b"
+
+    def test_project_not_on_queue_branch_stays_workspace_other(self, repos):
+        """If the project isn't on the queue's branch either, both repos
+        disagree with the queue — that's a decision, not a repair."""
+        project, workspace = repos
+        _git(project, "checkout", "-b", "feature-a")
+        _git(workspace, "checkout", "-b", "feature-b")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="feature-c", status="active"),
+        )
+        write_queue(workspace, q)
+        _git(workspace, "add", ".plan")
+        _git(workspace, "commit", "-m", "queue")
+        result = detect(project, workspace)
+        assert result.state == "workspace_other"
 
 
 class TestProjectBehind:
@@ -257,7 +310,8 @@ class TestReadOnly:
 
     @pytest.fixture(params=[
         "on_base", "aligned", "workspace_behind", "workspace_dirty",
-        "workspace_other", "project_behind", "unrecorded_branch", "queue_mismatch",
+        "workspace_stale", "workspace_other", "project_behind",
+        "unrecorded_branch", "queue_mismatch",
     ])
     def state_repos(self, request, tmp_path):
         name = request.param
@@ -284,6 +338,16 @@ class TestReadOnly:
             _git(project, "commit", "--allow-empty", "-m", "work")
             bb_record(project, "feature-x", base_sha)
             (workspace / "dirty.txt").write_text("uncommitted")
+        elif name == "workspace_stale":
+            _git(project, "checkout", "-b", "current-work")
+            _git(workspace, "checkout", "-b", "old-work")
+            q = Queue(
+                items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+                state=QueueState(branch="current-work", status="active"),
+            )
+            write_queue(workspace, q)
+            _git(workspace, "add", ".plan")
+            _git(workspace, "commit", "-m", "queue")
         elif name == "workspace_other":
             _git(project, "checkout", "-b", "feature-a")
             _git(workspace, "checkout", "-b", "feature-b")
