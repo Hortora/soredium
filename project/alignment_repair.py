@@ -103,9 +103,15 @@ def repair(found: Alignment, project: Path, workspace: Path, base_branch: str = 
             return Repair(False, reason="origin_unclear", detail=why)
 
     if found.state in ("workspace_behind", "workspace_stale"):
+        stashed = False
+        if found.state == "workspace_stale":
+            stash_result = git(workspace, "stash", "push", "-q", "-m", "alignment-repair-stale")
+            stashed = stash_result.returncode == 0 and "No local changes" not in stash_result.stdout
         if workspace_has_branch:
             result = git(workspace, "checkout", "-q", branch)
             if result.returncode != 0:
+                if stashed:
+                    git(workspace, "stash", "pop", "-q")
                 return Repair(False, reason="checkout_refused",
                               detail=" ".join((result.stderr or result.stdout).split()))
             actions.append(f"checked out {branch} in {workspace.name}"
@@ -114,8 +120,12 @@ def repair(found: Alignment, project: Path, workspace: Path, base_branch: str = 
         else:
             ok, detail = branch_base.cut(workspace, branch, base_branch)
             if not ok:
+                if stashed:
+                    git(workspace, "stash", "pop", "-q")
                 return Repair(False, reason="cut_refused", detail=detail)
             actions.append(f"created {branch} in {workspace.name} from {detail}")
+        if stashed:
+            git(workspace, "stash", "drop", "-q")
 
     for repo in (project, workspace):
         ok, detail = _adopt(repo, branch, base_branch)

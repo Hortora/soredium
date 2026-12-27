@@ -220,8 +220,26 @@ class TestWorkspaceStale:
         assert result.workspace_branch == "old-work"
         assert result.queue_branch == "current-work"
 
-    def test_dirty_workspace_stays_workspace_other(self, repos):
-        """When workspace has uncommitted changes, we can't silently switch —
+    def test_lifecycle_noise_does_not_block_stale_detection(self, repos):
+        """Lifecycle files (.work-progress, .wrap-log.jsonl) are noise — they
+        should not prevent workspace_stale detection."""
+        project, workspace = repos
+        _git(project, "checkout", "-b", "current-work")
+        _git(workspace, "checkout", "-b", "old-work")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        _git(workspace, "add", ".plan")
+        _git(workspace, "commit", "-m", "queue")
+        (workspace / ".work-progress").write_text("stale progress")
+        (workspace / ".wrap-log.jsonl").write_text("{}")
+        result = detect(project, workspace)
+        assert result.state == "workspace_stale"
+
+    def test_real_dirty_files_stay_workspace_other(self, repos):
+        """When workspace has real uncommitted changes (not lifecycle noise),
         it stays workspace_other so the user decides."""
         project, workspace = repos
         _git(project, "checkout", "-b", "current-work")

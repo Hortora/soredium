@@ -39,15 +39,20 @@ def _current_branch(repo: Path) -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+_LIFECYCLE_NOISE = frozenset({
+    "proj", "wksp", ".work-progress", ".wrap-log.jsonl",
+})
+
+
 def _is_dirty(repo: Path) -> bool:
-    """Uncommitted or untracked files other than the proj/wksp links. A status
+    """Uncommitted or untracked files other than lifecycle noise. A status
     that cannot be read counts as dirty: nothing may be switched on a guess."""
     result = git(repo, "status", "--porcelain")
     if result.returncode != 0:
         return True
     for line in result.stdout.splitlines():
         path = line[3:].strip()
-        if path in ("proj", "wksp") or path.startswith("proj/") or path.startswith("wksp/"):
+        if path in _LIFECYCLE_NOISE or any(path.startswith(p + "/") for p in ("proj", "wksp")):
             continue
         if path:
             return True

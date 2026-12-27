@@ -301,6 +301,40 @@ class TestWorkspaceStale:
         assert result.ok, result.detail
         assert g(workspace, "branch", "--show-current") == "current-work"
 
+    def test_lifecycle_noise_stashed_and_dropped_during_repair(self, repos):
+        """Lifecycle files (.work-progress) block git checkout but are noise.
+        The repair stashes them, switches branch, and drops the stash."""
+        project, workspace = repos
+        fork = g(project, "rev-parse", "HEAD")
+        g(project, "checkout", "-q", "-b", "current-work")
+        commit(project, "work.txt")
+        record(project, "current-work", fork)
+        g(workspace, "checkout", "-q", "-b", "old-work")
+        (workspace / ".work-progress").write_text("stale progress")
+        g(workspace, "add", ".work-progress")
+        g(workspace, "commit", "-q", "-m", "lifecycle file")
+        (workspace / ".work-progress").write_text("modified")
+        q = Queue(
+            items=[QueueItem(ref="test/repo#1", title="t", completed=False, active=True)],
+            state=QueueState(branch="current-work", status="active"),
+        )
+        write_queue(workspace, q)
+        g(workspace, "add", ".plan")
+        g(workspace, "commit", "-q", "-m", "queue")
+        (workspace / ".work-progress").write_text("modified again")
+        found = detect(project, workspace)
+        assert found.state == "workspace_stale"
+
+        result = repair(found, project, workspace)
+
+        assert result.ok, result.detail
+        assert g(workspace, "branch", "--show-current") == "current-work"
+        stash_list = subprocess.run(
+            ["git", "-C", str(workspace), "stash", "list"],
+            capture_output=True, text=True, env={**os.environ, **GIT_ENV},
+        ).stdout.strip()
+        assert stash_list == "", f"stash should be empty after repair, got: {stash_list}"
+
 
 class TestProjectBehind:
     """project_behind = workspace on a branch, project on main.
