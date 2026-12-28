@@ -309,6 +309,15 @@ Repo-SHAs:
 **Targeted rebuild.** Rebuilding is a targeted update — only repos whose HEAD
 SHAs have changed are re-scanned. The other repos' sections are left intact.
 
+**Targeted rebuild integrity marker.** The targeted rebuild sets `Status: BUILDING`
+at the start of its re-scan pass — overwriting the existing `Status: COMPLETE` from
+the prior build — and flips back to `Status: COMPLETE` only after all changed repos
+have been fully re-scanned. This mirrors the initial build protocol. If IntelliJ
+becomes unavailable mid-rebuild, the model remains `Status: BUILDING`, preventing
+consumers from loading a partially-updated model that may have cross-repo edge
+inconsistencies (dependency edges from the newly-scanned repos referencing types in
+repos still indexed at the old SHA).
+
 **Scope expansion during targeted rebuild.** If a re-scanned repo's pom.xml
 now declares a dependency on a repo not currently in `Scope:`, the targeted
 update must trigger a scope expansion: add the new repo to `Scope:`, scan it
@@ -331,6 +340,20 @@ If lightweight checks on an XS/S task surface structural problems, the
 skill escalates — builds the model retroactively AND re-evaluates prior
 decisions against it. The escalation triggers a full grounding pass, not
 just forward-looking checks.
+
+**Escalation with IDE unavailable.** The retroactive grounding build applies the M+
+IDE gate: IntelliJ MCP must be available. If IDE is unavailable at the moment
+escalation fires, escalation stops immediately with the error: "Structural problems
+require full grounding (M+ gate) — IntelliJ MCP must be available. Enable IDE and
+retry." The XS/S session cannot proceed as-is (structural problems were found) and
+cannot escalate without IDE. No alternative degradation path exists for escalation;
+the session pauses until IDE is available.
+
+**Post-escalation writing-plans treatment.** After successful escalation, the work is
+M-scale. Writing-plans steps 7–8 apply M-scale rules — the XS/S degradation path
+("XS/S work where brainstorming continued without IDE") does not apply. Escalation
+required IDE to complete the retroactive grounding build; the resulting model is valid
+M-scale output and steps 7–8 do not degrade.
 
 **Re-evaluation outcome.** Each prior decision is re-evaluated against the
 newly built model. The outcome is one of two states, appended to the existing
@@ -484,6 +507,16 @@ coherence check ("verify every friction has a disposition") filters by
 If upstream is chosen, a GitHub issue is filed on the target repo
 immediately (D5: issue-first tracking) and referenced in the Status field.
 
+**Consolidation with §7 knowledge retention.** The §2 upstream-fix issue filing
+satisfies the §7 knowledge retention obligation for disposition entries — a single
+issue is filed, and the Status field reference is the §7 "reference in the decision
+record." The §7 brainstorming rule ("when a decision notes a prerequisite, overlap,
+or upstream change — file a GitHub issue") applies exclusively to non-disposition
+discoveries: prerequisites or upstream dependencies identified outside the friction
+detection path, which have no corresponding §2 disposition entry. An upstream-fix
+disposition does not trigger a separate §7 issue filing; filing twice would create
+duplicates on the target repo's issue tracker.
+
 **Issue filing failure.** If `gh issue create` fails (network outage, rate
 limit, auth expiry, repo not found), the decision entry records the failure
 explicitly:
@@ -522,6 +555,31 @@ execution ledger; the proper fix is tracked as a GitHub issue.
 The interactive disposition (presenting both options with stage-aware
 recommendation) applies only to brainstorming and writing-plans, where the
 plan is still being shaped and human choice has the highest leverage.
+
+**Execution ledger.** The execution ledger is a structured artifact at
+`$WORKSPACE/specs/<branch>/execution-rulings.md`. It captures rulings
+(applied workarounds) separately from deferred-items.md, which captures
+unfiled work requiring follow-up action. This distinction is critical: a
+ruling is resolved work (the workaround was applied and the task proceeded),
+not pending action — mixing rulings with deferred items would cause the
+session-end guard to prompt to "file" an already-executed ruling.
+
+Each ruling is recorded as a structured entry:
+
+```markdown
+## <task title> — ruling
+
+**Deviation:** <what didn't match the plan — type not found, dependency missing, etc.>
+**Ruling:** <the local workaround applied>
+**Rationale:** <why the workaround was applied rather than stopping>
+**Issue:** <repo>#<number> — <issue title for the proper fix>
+```
+
+The execution ledger is not scanned by the session-end guard (entries are
+already-executed rulings, not untracked work) and not scanned by work-resume
+(rulings are immutable records — they do not require follow-up filing). It is
+a historical record of plan deviations, used in code-review and branch-audit
+to understand why the implementation diverged from the written plan.
 
 ## 3. Composition-Aware Planning
 
@@ -883,6 +941,29 @@ self-review includes an architectural coherence check (step 9):
 - Does any new cross-repo dependency create tension with established
   layering?
 
+**Fallback when no grounding model exists.** When writing-plans runs without a
+prior brainstorming session (legitimate — users can invoke writing-plans
+directly), no grounding model exists in `$WORKSPACE/specs/<branch>/codebase-model.md`.
+Each check degrades separately and explicitly:
+
+- **Ownership check:** Use CLAUDE.md tier declarations and repo responsibility
+  descriptions directly. No grounding model dependency — this check is unchanged.
+- **Duplication scan:** Fall back to live IDE SPI discovery using the §1
+  convention-based discovery rules (`ide_find_symbol` on SPI package patterns).
+  Warn explicitly: "No codebase model — SPI duplication scan using live IDE
+  (convention-based discovery only). Run brainstorming for a comprehensive scan."
+  If IDE is also unavailable: "No codebase model and IDE unavailable — SPI
+  duplication scan skipped. Run brainstorming with IDE before writing-plans for
+  full composition safety." This path never passes silently.
+- **Tension detection:** Use CLAUDE.md tier declarations directly. The grounding
+  model's dependency edges are unavailable; only declared coupling constraints in
+  CLAUDE.md can be checked, not runtime-discovered couplings.
+
+The fallback emits explicit warnings so the plan reader knows which checks ran at
+reduced fidelity. Step 8 (dependency reachability) has an independent fallback
+("live IDE if no model") — step 9's fallback is distinct and covers the coherence
+checks only.
+
 ## 6. Review Dimensions
 
 ### Design-review: Structure dimension additions
@@ -909,6 +990,22 @@ Add a Composition section to `plan-document-reviewer-prompt.md`:
 | Circular builds | New dependencies don't create cycles in the build graph |
 | Wiring completeness | Every component needing discovery has a wiring step |
 | Connection preservation | No task removes a connection point without verification |
+
+**Backward-compatibility with pre-Phase-2 plans.** Plans produced before Phase 2
+lands lack `Interfaces` blocks in task entries and the `**Repos:**` header field.
+The composition checklist detects pre-Phase-2 plans by the absence of any
+`Interfaces` blocks in plan tasks. When detected, the reviewer emits a single
+warning — "Plan predates Phase 2 composition format — Interfaces-based checks
+(wiring completeness, connection preservation, dependency reachability) skipped"
+— and skips those checks. The `**Repos:**` field absence similarly triggers a
+warning and skips the Repo Responsibilities check rather than a defect report.
+Non-Interfaces checks (test level coverage, system verification, circular builds,
+code block accuracy) run regardless of plan format version.
+
+This prevents false defect reports on legacy plans during the transition period.
+Plans produced after Phase 2 lands will have `Interfaces` blocks; absence of these
+blocks is a reliable format-version signal without requiring an explicit
+`Format-Version` field in plan files.
 
 ### Authoring-review pairing
 
@@ -1003,9 +1100,13 @@ work that won't be done in the current session, it does two things:
    exist, the skill creates it with a `# Deferred Items` header.
 
 Both writes happen at the same time, at the point of deferral. The
-conversation-inline entry drives the session-end guard (which scans
-conversation context). The workspace-file entry drives crash recovery
-(which scans workspace files in a fresh session).
+conversation-inline entry provides session-local visibility — the user
+can see deferred items in context as they accumulate during the session.
+The workspace-file entry is the authoritative record for both the
+session-end guard (which scans workspace files, not conversation context)
+and crash recovery (which scans workspace files in a fresh session).
+Conversation context may be compressed mid-session; the workspace file
+is never compressed.
 
 When the item is subsequently filed (GitHub issue or garden entry), both
 locations are updated: `Filed: yes | <issue-number or garden-ref>`.
@@ -1014,17 +1115,20 @@ entry is the session-local record.
 
 ### Session-end guard
 
-New check in handover and work-end: scan for `Filed: no` deferred entries
-in the current session. For each unresolved entry, prompt: "This was
-deferred but not filed — file or dismiss?" A dismiss decision requires
-explicit rationale recorded inline.
+New check in handover and work-end: scan `$WORKSPACE/specs/<branch>/deferred-items.md`
+for `Filed: no` entries. The workspace file is the authoritative record — the guard
+does not rely on conversation context, which may have been compressed mid-session and
+no longer contains earlier structured entries as literal blocks. For each unresolved
+entry, prompt: "This was deferred but not filed — file or dismiss?" A dismiss decision
+requires explicit rationale recorded inline.
 
 This replaces keyword scanning against free conversation text. The
 advantages: (1) deferral is recorded at point of occurrence, with full
-context, not reconstructed; (2) the structured format survives conversation
-compression — an explicit `Filed: no` entry cannot be lost to summarisation
-the way an offhand "we can skip that" can; (3) no false positives from
-code comments or spec text that happen to contain the word "deferred."
+context, not reconstructed; (2) the workspace-file format survives conversation
+compression — the workspace file is never compressed, so a `Filed: no` entry
+in the workspace file cannot be lost the way an offhand "we can skip that"
+can; (3) no false positives from code comments or spec text that happen to
+contain the word "deferred."
 
 **Session crash recovery.** The session-end guard fires in handover and
 work-end. If the session crashes before either runs (network disconnect,
