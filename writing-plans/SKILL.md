@@ -37,6 +37,18 @@ from the coverage matrix. If absent (bug-fix branches, legacy projects,
 quick-fixes), enumerate test cases from the taxonomy in
 `test-driven-development/writing-good-tests.md` directly.
 
+**Loading codebase model:** After resolving `$WORKSPACE`, look for
+`$WORKSPACE/specs/<branch>/codebase-model.md`. If found:
+1. Check `Status: COMPLETE` — if BUILDING, prompt: "Codebase model
+   incomplete — rebuild?"
+2. Compare `Repo-SHAs` against current HEAD of each repo — if any
+   differ, warn: "Codebase model may be stale. Rebuild?"
+3. Check `Format-Version` — if unknown, prompt for rebuild
+4. Load the model as context for self-review steps 7-9
+
+If absent (bug-fix branches, legacy projects, quick-fixes), self-review
+steps 7-8 use live IDE calls; step 9 uses CLAUDE.md directly.
+
 ## Scope Check
 
 If the spec covers multiple independent subsystems, it should have been
@@ -201,6 +213,9 @@ Tasks live inside batch sections:
 - Produces: [what later tasks rely on — exact function names, parameter
   and return types. A task's implementer sees only their own task; this
   block is how they learn the names and types neighboring tasks use.]
+- Discovery: [how the produced component is made discoverable at runtime —
+  CDI @ApplicationScoped, route registration, module export, DOM mount.
+  "Not applicable" for pure utility types with no runtime discovery.]
 
 **Test cases** (from test-strategy.md or taxonomy):
 1. <test name as sentence> — <dimension(s)>
@@ -258,6 +273,46 @@ git add tests/path/test.py src/path/file.py
 git commit -m "feat: add specific feature with comprehensive tests"
 ```
 ````
+
+### Wiring Tasks
+
+For every component that needs runtime discovery (DI bean, registered
+service, exported module, DOM mount point, route registration), the plan
+must include:
+1. A step that makes the component discoverable
+2. A test that verifies discovery works
+
+The Interfaces block's Discovery field specifies the mechanism. A task
+with a Produces entry but no Discovery entry in any task is a composition
+defect caught by self-review step 10.
+
+### System Verification Task
+
+The final batch must include a system verification task. Type determined
+by CLAUDE.md `**Type:**` field:
+
+| Project type | Verification |
+|-------------|-------------|
+| Java/Quarkus | Boot application, verify new components assembled |
+| TypeScript/React | Run in browser, navigate to feature, verify renders |
+| Python CLI | Run command with real arguments, verify output |
+| Library | Publish to local repo; consumer project imports and exercises API |
+| Mixed (Java + TS) | Both backend boot AND browser verification |
+
+For multi-repo plans, specify which branch of each repo to use at
+verification time.
+
+### Repo Responsibilities (Multi-Repo Plans)
+
+Plans spanning multiple repos include:
+1. `**Repos:** <list>` field in the plan header
+2. A Repo Responsibilities section:
+
+| Repo | What it owns in this plan | Why here, not elsewhere |
+|------|--------------------------|------------------------|
+
+The self-review checks: does each type live in the right repo per the
+platform's tier model?
 
 ## No Placeholders
 
