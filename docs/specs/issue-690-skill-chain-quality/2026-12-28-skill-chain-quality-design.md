@@ -72,7 +72,7 @@ Key choices:
 | # | Decision | Choice |
 |---|----------|--------|
 | D1 | Scope | Full set — all 10 issues as one coherent body |
-| D2 | Grounding requirement | Always required — IntelliJ is a hard gate |
+| D2 | Grounding requirement | Required for M+ brainstorming and all writing-plans IDE steps; XS/S brainstorming continues without IDE |
 | D3 | Architecture | Shared grounding phase — model feeds downstream |
 | D4 | Friction UX | Inline interrupts — friction surfaces as found |
 | D5 | Knowledge tracking | Issue-first — GitHub issues by default |
@@ -164,6 +164,28 @@ Enough for reachability and circularity checks. Transitive cycles through
 distant repos (A->B->C->D->A where B and C aren't direct neighbours) are
 not caught — this is an acknowledged limitation.
 
+**Cross-language composition (acknowledged out of scope).** The grounding
+model captures Java dependency graphs (via pom.xml) and TypeScript dependency
+graphs (via package.json) separately. Cross-language structural coupling —
+JS code depending on a DOM element ID in an HTML template, HTML templates
+depending on TypeScript exports by convention, Python CLI scripts depending
+on configuration file keys — is not captured in either graph.
+
+This matters for connectors #467: the JS code accessed `div#detail` from the
+HTML template. Neither graph had an edge representing this dependency. The
+grounding model's reachability check cannot prevent this class of failure.
+
+What the design *does* provide for this failure class: the §3 Destructive
+composition check detects when a plan task modifies a file that contains
+connection points. For DOM-to-JS coupling, detection degrades to advisory
+(the check prompts manually when naming conventions are absent). The design
+does not claim to model cross-language dependency graphs.
+
+Projects with significant cross-language structural coupling should adopt
+naming conventions that make connection points mechanically detectable (e.g.,
+`data-connection="<component-name>"` for DOM mount points) — the destructive
+composition check is then reliable for those surfaces.
+
 ### Schema (normative)
 
 `$WORKSPACE` resolves as defined in brainstorming/SKILL.md §Artifact Directory: use
@@ -176,24 +198,36 @@ Human-readable sections with structured content. The sections and table
 headers below are **normative** — the schema is fixed so that consuming
 skills can rely on stable structure rather than inferring it.
 
-**Required sections** (must be present even if empty; consuming skills validate
-before use):
+**Required sections** (the model builder must emit all four, even if empty):
 - `## Dependency Graph` — table with columns: From, To, Scope, Source
 - `## Tier Assignments` — table with columns: Repo/Module, Tier, Source
 - `## Package Structure` — subsections per module with bullet-list packages
 - `## SPI Inventory` — table with columns: SPI, Module, Package, Discovery
 
-**Load-time validation:** When writing-plans loads the model, it verifies
-all four sections are present with their expected headers. If validation
-fails (missing section or column mismatch), writing-plans treats the model
-as invalid, prompts: "Codebase model schema invalid — rebuild?", and waits
-for the response before proceeding.
+**Integrity marker.** The model builder writes `Status: BUILDING` as the
+first write and flips it to `Status: COMPLETE` only after all repos in scope
+are fully scanned. If IntelliJ becomes unavailable mid-build, the model
+remains `Status: BUILDING`. A partial model and a complete model are textually
+identical except for this field — the field is the only reliable discriminator.
+
+**Load-time validation (consuming skills).** When writing-plans loads the
+model, it checks `Status: COMPLETE`. If the status is absent or `BUILDING`,
+the model is invalid — prompt: "Codebase model incomplete — rebuild?" and
+wait for response before proceeding.
+
+If a section is missing from a `COMPLETE` model (pre-format-version model,
+partial rebuild, or a project that genuinely has no data for that section),
+the consuming skill treats it as empty — not an error. The `Format-Version`
+field handles schema evolution: an unknown format version triggers a rebuild
+prompt. A missing section in a `COMPLETE` model is degraded data, not
+corruption.
 
 ```markdown
 # Codebase Model — <branch>
 
 Built: <ISO-8601>
 Format-Version: 1
+Status: BUILDING | COMPLETE
 Scope: <list of repos/modules>
 
 ## Dependency Graph
@@ -233,26 +267,44 @@ LLM's prompt). There is no structured query layer — "queries against the
 model" means the LLM reads the model and reasons about it. The structured
 format (tables, consistent sections) makes this reasoning reliable.
 
-**Consuming skill contract.** Consuming skills (writing-plans, design-review,
-plan-reviewer) must treat missing sections as empty rather than erroring.
-A model without a Tier Assignments section means no tier structure is
-declared — not that the model is broken. The `Format-Version` field tracks
-schema evolution: a consuming skill encountering an unknown format version
-warns the user and rebuilds the model rather than reasoning over a stale
-schema. The staleness check (commit-timestamp comparison) covers both data
-drift and format drift — any spec change that alters the model format
-should trigger a model rebuild as part of the spec change itself.
+**Consuming skill contract.** The load-time validation rules above define the
+full contract. In summary: `Status: COMPLETE` is the hard gate; missing sections
+are treated as empty (graceful degradation); unknown `Format-Version` triggers
+rebuild. The staleness check (commit-timestamp comparison) covers both data
+drift and format drift — any spec change that alters the model format should
+trigger a model rebuild as part of the spec change itself.
 
 ### Invalidation
 
 The model is built during brainstorming and consumed during writing-plans
 and reviews. If writing-plans runs in a different session:
-- Check the model's `Built:` timestamp against the most recent commit in
-  the repos it covers
-- If commits have been made since the model was built, warn: "Codebase
-  model may be stale — built on <date>, <N> commits since then. Rebuild?"
-- Rebuilding is a targeted update, not a full rebuild — only the changed
-  repos are re-scanned
+
+**Stale detection.** The model records the HEAD SHA of each in-scope repo at
+build time alongside `Built:`. Staleness check compares stored SHAs against
+current HEAD — not timestamps. A `git rebase --force-push` rewrites history
+but changes the tip SHA even when author dates are reused; timestamp comparison
+would miss this. If any repo's current HEAD differs from the recorded SHA, warn:
+"Codebase model may be stale — <repo> has changed since model was built. Rebuild?"
+
+Schema addition (append to model header):
+```
+Repo-SHAs:
+  agency-core: abc1234
+  qhorus-api: def5678
+```
+
+**Targeted rebuild.** Rebuilding is a targeted update — only repos whose HEAD
+SHAs have changed are re-scanned. The other repos' sections are left intact.
+
+**Scope expansion during targeted rebuild.** If a re-scanned repo's pom.xml
+now declares a dependency on a repo not currently in `Scope:`, the targeted
+update must trigger a scope expansion: add the new repo to `Scope:`, scan it
+fully, and add its dependency edges and package structure. A dangling edge
+(A → X where X has no entry in the model) makes reachability checks for
+types in X produce silent false negatives. The model is internally inconsistent
+when the Dependency Graph references repos absent from the Scope list.
+Scope expansion is not optional — it fires automatically when targeted rebuild
+discovers a new out-of-scope dependency.
 
 ### Scale-aware gating
 
@@ -266,6 +318,27 @@ If lightweight checks on an XS/S task surface structural problems, the
 skill escalates — builds the model retroactively AND re-evaluates prior
 decisions against it. The escalation triggers a full grounding pass, not
 just forward-looking checks.
+
+**Re-evaluation outcome.** Each prior decision is re-evaluated against the
+newly built model. The outcome is one of two states, appended to the existing
+decision entry (the original text is preserved — never overwritten):
+
+- `Status: CONFIRMED` — decision survives re-evaluation unchanged.
+- `Status: REVISED` — decision contradicts a constraint now visible in the
+  model. A sub-block is appended:
+  ```
+  **Revision:** <what the model reveals>
+  **Revised choice:** <new decision>
+  **Requires user approval:** yes
+  ```
+
+After re-evaluation, the session pauses to present all REVISED decisions for
+user approval before resuming. This is the one interrupt escalation permits:
+it is not a plan-time disposition (§2) but a correction to decisions the user
+already approved under incomplete information. If multiple REVISED decisions
+interact (fixing D3 reveals D5 also fails), re-evaluation runs iteratively
+until stable — but no more than three rounds before escalating to the user
+with the unresolved set for explicit arbitration.
 
 ## 2. Friction Detection and Disposition
 
@@ -281,9 +354,24 @@ changes to the presentation update one file, not three.
 Every time a design decision composes types across module or repo
 boundaries, the grounding model is queried. Four checks:
 
-**Reachability.** Can the consuming module import the consumed type? Walk
-the dependency graph. If the type's module is not a compile-scope
-dependency (direct or transitive) of the consuming module, that's friction.
+**Reachability.** Can the consuming module reach the consumed type? The check
+distinguishes composition patterns — using the `Scope` column already captured in
+the grounding model's Dependency Graph:
+
+- **Direct import (compile-scope):** The type's module must be a compile-scope
+  dependency (direct or transitive) of the consuming module. If not, that's friction.
+- **CDI @Inject of interface:** The *interface* (SPI/API) type must be compile-scope
+  reachable. The *implementation* need not be — CDI container discovery is runtime-scope
+  by design. Friction fires only when the interface the consuming code types against is
+  not compile-scope reachable. A runtime-scope edge between consumer and implementation
+  is expected, not friction.
+- **Service-loader (java.util.ServiceLoader):** Reachability passes when the service
+  interface is compile-scope reachable; implementations are discovered via
+  `META-INF/services` at runtime with no direct dependency required.
+
+Friction fires when the **interface** the consumer codes against is unreachable
+compile-scope. Implementations behind runtime-scope edges or container discovery
+are valid reachability paths — the check does not flag them.
 
 **Circularity.** Does this new dependency edge create a cycle? Walk the
 graph including both existing and proposed edges. Check at both module
@@ -334,11 +422,28 @@ false binary that cannot represent valid intentional design.
 | released, additive change | Upstream fix. Non-breaking, low risk. |
 | released, breaking change | Present trade-offs. Never silently choose local. |
 
-The stage reads from CLAUDE.md's `**Stage:**` field. If the field is absent,
-default to `pre-release` — most projects are under active development and the
-upstream-fix recommendation is correct more often than not. The user can override
-by declaring the stage. The user always sees all options regardless of stage
-— stage affects the recommendation, not the visibility.
+The stage reads from the **target repo's** CLAUDE.md `**Stage:**` field (the
+repo where the upstream fix or new SPI would land). Three resolution rules:
+
+1. **Missing field:** Default to `pre-release`. Most projects are under active
+   development; upstream fix is correct more often than not. The user can
+   correct by declaring the stage.
+
+2. **Non-standard value:** Map to the two-value scale:
+   - `alpha`, `beta`, `dev`, `internal` → treat as `pre-release`
+   - `GA`, `stable`, `production`, `v1+` → treat as `released`
+   - Unrecognised value: treat as `pre-release`, log: "Unrecognised stage
+     value '<value>' in CLAUDE.md — defaulting to pre-release."
+
+3. **Multi-repo design:** Look up stage per *target repo*, not per consuming
+   repo. If the upstream fix lands in a `released` repo, the recommendation
+   is conservative — even if the consuming repo is `pre-release`. When the
+   recommendation tables above say "upstream fix recommended," that assessment
+   uses the target repo's stage. Each friction point is assessed independently
+   based on where the fix would live.
+
+The user always sees all options regardless of stage — stage affects the
+recommendation, not the visibility.
 
 ### Recording
 
@@ -363,6 +468,22 @@ coherence check ("verify every friction has a disposition") filters by
 
 If upstream is chosen, a GitHub issue is filed on the target repo
 immediately (D5: issue-first tracking) and referenced in the Status field.
+
+**Issue filing failure.** If `gh issue create` fails (network outage, rate
+limit, auth expiry, repo not found), the decision entry records the failure
+explicitly:
+
+```markdown
+**Status:** OPEN → ISSUE_PENDING — filing failed: <error message>
+```
+
+`writing-plans` checks for `ISSUE_PENDING` status when loading decisions.md.
+On finding any, it prompts: "Disposition D<N> has an unfiled issue — retry
+filing before consuming this decision?" and waits. The decision is not
+consumed until the issue is filed or the user explicitly dismisses the
+prerequisite (which requires a rationale recorded inline). A downstream plan
+task referencing a phantom issue number is a worse outcome than a brief
+pre-plan pause to retry filing.
 
 ### Friction in writing-plans
 
@@ -492,6 +613,23 @@ Detection: use CLAUDE.md `**Type:**` field. For ambiguous cases (e.g.,
 `type: java` that includes Qute templates), the spec or the user declares
 the verification type. Do not rely on file-extension scanning.
 
+**Multi-repo branch specification.** For plans spanning multiple repos, the
+system verification task must specify which branch of each repo to use. The
+system cannot boot with a mix of old and new code if the plan introduced types
+in a dependency repo that aren't yet merged. The verification task includes:
+
+```markdown
+**Repos at verification time:**
+- agency-core: feature/governance-interceptor (this plan's branch)
+- qhorus-api: feature/governance-spi (prerequisite — must be merged or checked out locally)
+- fsitrading: feature/governance-integration (this plan's branch)
+```
+
+If a dependency repo's new types won't be merged before system verification,
+the task must specify a local checkout strategy (e.g., install to local Maven
+repo). "Verify system boots" with a HEAD-of-main dependency repo that lacks
+the required types is not a valid verification.
+
 ### Repo Responsibilities (multi-repo plans)
 
 Plans spanning multiple repos include two additions:
@@ -571,15 +709,44 @@ are unchanged — the new steps extend the checklist, they don't replace it.
 For every code block in the plan that references an external type (not
 defined within the plan itself):
 
-1. `ide_find_class` — verify the type exists in the codebase
+1. **Extract the FQN from the code block's import statements** before calling
+   `ide_find_class`. If the code block imports `io.casehub.agent.MessageType`,
+   call `ide_find_class("io.casehub.agent.MessageType")`, not
+   `ide_find_class("MessageType")`. Simple-name lookups return multiple
+   results when common names (`Builder`, `Registry`, `Context`) appear in
+   multiple packages; picking the wrong result silently verifies the wrong
+   type. If no import is present (same-package reference), construct the FQN
+   from the containing module's package + simple name.
 2. `ide_file_structure` — verify constructor/method signatures match what
    the code block assumes
 3. For enums — verify constant names exist (e.g., `MessageType.HUMAN`)
-4. For interfaces — verify method count before treating as functional
-   interface (e.g., `ToolMappingRegistry` has 3 methods, not 1)
+4. For interfaces — verify **exactly one abstract method** (non-default,
+   non-static) before treating as a functional interface. `ide_file_structure`
+   returns all methods; default methods and static methods do not count toward
+   the abstract method requirement. An interface with 1 abstract + 3 default
+   methods is `@FunctionalInterface`-compatible; a check that counts 4 methods
+   total and flags it as non-functional is wrong.
 
 The check is scoped to boundary types — types imported from outside the
 plan's own code. The plan's own types are consistent by construction.
+
+**Generated types.** Java annotation processors generate types that are not
+in the source tree at index time and will not be found by `ide_find_class`.
+Before flagging a missing type as fabricated, check whether the name matches
+a known annotation-processor output pattern:
+
+| Pattern | Processor | Example |
+|---------|-----------|---------|
+| `<Entity>_` (trailing underscore) | JPA metamodel | `WorkItem_` |
+| `<Type>Builder` (suffixed) | Lombok `@Builder` | `WorkItemBuilder` |
+| `<Interface>Impl` (suffixed) | MapStruct, CDI proxies | `WorkItemMapperImpl` |
+| Panache active record methods | Quarkus Panache | `WorkItem.listAll()` |
+| `Q<Type>` (prefixed Q) | Querydsl | `QWorkItem` |
+
+If the missing type matches a pattern and the codebase uses the corresponding
+framework (verify via pom.xml dependency scan), annotate as `[GENERATED — verify
+at build time]` rather than `[TBD — type not found]`. The annotation tells the
+plan reader the type is expected from annotation processing, not fabricated.
 
 ### Dependency reachability verification (self-review step 8)
 
@@ -681,31 +848,28 @@ Add a Composition section to `plan-document-reviewer-prompt.md`:
 
 ### Authoring-review pairing
 
-Each authoring check has a corresponding review dimension:
+Each authoring check has a corresponding review pass. The "Review" column
+spans two distinct review tools — design-review (spec-level) and
+plan-reviewer (plan-level). The tool is named explicitly in each row.
 
-| Authoring (first pass) | Review (second pass) |
-|------------------------|---------------------|
-| Grounding model built | Structure: verify graph is complete |
-| Disposition recorded | Coherence: verify every friction has a disposition |
-| Reachability verified | Structure: independently verify claims |
-| Circularity checked | Structure: independently walk the graph |
-| Composition ratio OK | Composition: verify ratio and wiring |
-| Code blocks verified | Composition: independently verify types |
-| Connections preserved | Composition: verify no tasks remove connection points without verification |
-| Test level coverage | Composition: verify coverage per level |
+| Authoring (first pass) | Review (second pass) | Review tool |
+|------------------------|---------------------|-------------|
+| Grounding model built | Structure: verify graph is complete | design-review |
+| Disposition recorded | Coherence: verify every friction has a disposition | design-review |
+| Reachability verified | Structure: independently verify claims | design-review |
+| Circularity checked | Structure: independently walk the graph | design-review |
+| Composition ratio OK | Composition checklist: verify ratio and wiring | plan-reviewer |
+| Code blocks verified | Composition checklist: independently verify types | plan-reviewer |
+| Connections preserved | Composition checklist: verify no tasks remove connection points without verification | plan-reviewer |
+| Test level coverage | Composition checklist: verify coverage per level | plan-reviewer |
 
-Connection preservation is a plan-document structural check — does any task
-modify a file containing connection points without a verification step? This
-is plan-level static analysis, not a runtime failure mode analysis. It belongs
-in the Composition dimension (which already owns the composition checklist in
-plan-reviewer, including the "Connection preservation" row). The Robustness
-dimension continues to own runtime failure modes, error paths, and edge cases
-— routing connection preservation there would conflate structural plan analysis
-with runtime correctness concerns.
-
-Review dimensions used above: Structure, Coherence, Composition (new, added
-by §6), and Robustness are all existing dimensions in design-review/SKILL.md.
-No new dimensions are introduced.
+**Dimension taxonomy.** Structure, Coherence, and Robustness are existing
+dimensions in design-review/SKILL.md. The Composition checklist is new —
+added by this spec to plan-document-reviewer-prompt.md (the plan-reviewer,
+not design-review). It is not a design-review dimension; it is a
+plan-reviewer section. The pairing table above reflects this: the first
+four rows are design-review dimensions; the last four are plan-reviewer
+composition checks.
 
 The grounding model is passed to design-review via `--arch-files`. The
 review reads the model and independently verifies the design against it.
@@ -783,6 +947,24 @@ context, not reconstructed; (2) the structured format survives conversation
 compression — an explicit `Filed: no` entry cannot be lost to summarisation
 the way an offhand "we can skip that" can; (3) no false positives from
 code comments or spec text that happen to contain the word "deferred."
+
+**Session crash recovery.** The session-end guard fires in handover and
+work-end. If the session crashes before either runs (network disconnect,
+context limit hit without intentional wrap), neither guard fires. This is
+the most common loss scenario for untracked findings.
+
+Recovery path: `work-resume` scans the workspace artifacts
+(`$WORKSPACE/specs/<branch>/`) for structured `Filed: no` entries whenever
+a new session starts on the same branch. If any are found, it surfaces them
+before resuming work: "Unfiled deferred items found from prior session — file
+or dismiss?" This scan is cheap (grep over workspace markdown files) and
+happens before any other work-resume step.
+
+The guard running in a fresh session catches what a crashed session could not.
+"Mentioned in conversation" items that weren't structured as `Filed: no` entries
+remain unrecoverable after crash — this is the residual gap the per-skill
+additions (§7) are designed to close by enforcing structured deferral at the
+point of occurrence rather than relying on session-end reconstruction.
 
 ## 8. Skill Audit
 
@@ -934,7 +1116,7 @@ Summary of what changes in each skill:
 
 ### executing-plans/SKILL.md
 
-- **Friction handling** — pause and surface disposition for plan deviations
+- **Friction handling** — make a ruling (apply local workaround), record the deviation in the execution ledger, file a GitHub issue for the proper fix. No interactive pause — consistent with "Rulings, not stalls" (§2).
 - **Grounding model access** — load from `$WORKSPACE/specs/<branch>/codebase-model.md`
   if present. If executing-plans runs in a fresh session (after brainstorming was done
   in a prior session), check for the model file; use it if present, fall back to live
