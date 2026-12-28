@@ -773,10 +773,12 @@ from the target module:
 
 ### Self-review execution order and failure handling
 
-Steps 6–9 execute in fixed order: **6 → 7 → 8 → 9**. This order is
-intentional: structural gaps (step 6) are cheapest to fix before IDE calls
-run (steps 7, 8), and coherence (step 9) must re-evaluate after dispositions
-in step 8 may have changed the plan.
+Steps 6–12 execute in fixed order: **6 → 7 → 8 → 9 → 10 → 11 → 12**.
+This order is intentional: structural gaps (step 6) are cheapest to fix
+before IDE calls run (steps 7, 8), coherence (step 9) must re-evaluate
+after dispositions in step 8 may have changed the plan, and composition
+checks (steps 10–12) run last because they depend on the final plan shape
+after all disposition and coherence changes are settled.
 
 | Step | On failure | Plan can proceed? |
 |------|-----------|------------------|
@@ -784,6 +786,9 @@ in step 8 may have changed the plan.
 | 7 — code block verification | Rewrites code block with verified signature OR annotates as `[TBD — type not found]` | Yes, with TBD annotation visible |
 | 8 — dependency reachability | Fires disposition (§2); disposition must be recorded | No, until disposition recorded |
 | 9 — architectural coherence | Captures as design decision (see §5); never silently skips | Yes, once decision recorded |
+| 10 — structural composition | Flags Produces/Discovery mismatches; must add wiring tasks | No, until gaps filled |
+| 11 — destructive composition | Flags connection-point tasks without verification steps | No, until verification added |
+| 12 — Repo Responsibilities | Multi-repo only: flags missing **Repos:** field or section | No, until section added |
 
 **IDE call batching.** Steps 7 and 8 both call `ide_find_class`. Batch all
 `ide_find_class` lookups for both steps before checking reachability — one
@@ -792,8 +797,11 @@ step 8 (reachability check) per type. This avoids redundant round trips.
 
 **Disposition ripple.** If step 8's disposition adds new types to the plan
 (e.g., a new upstream SPI that the plan now declares as a dependency),
-re-run step 9 against the updated plan. Step 9's coherence check is
-invalidated by plan changes from step 8.
+re-run steps 9–12 against the updated plan. The disposition can invalidate:
+- Step 9: new types change coherence (ownership, duplication, tier tension)
+- Step 10: new Produces entries change the Produces/Discovery pairing
+- Step 11: changed task targets may touch files with connection points
+- Step 12: new types may belong to a different repo, changing Repo Responsibilities
 
 ## 5. Architectural Coherence
 
