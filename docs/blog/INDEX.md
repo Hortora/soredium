@@ -14,3 +14,4 @@
 | [2026-12-25-mp01-plan-is-not-code.md](2026-12-25-mp01-plan-is-not-code.md) | 2026-12-25 | Root cause and three-layer fix for .plan rebase conflicts during landing |
 | [2026-12-26-mdp01-the-gap-between-done-and-closed.md](2026-12-26-mdp01-the-gap-between-done-and-closed.md) | 2026-12-26 | GitHub issues stayed open after mark-done; fixed by closing at done-time, not only at work end |
 | [2026-12-26-mdp02-the-agent-that-didnt-build-it.md](2026-12-26-mdp02-the-agent-that-didnt-build-it.md) | 2026-12-26 | Test strategy as a design decision — fresh agent, full taxonomy, documentation-quality tests across the pipeline |
+| [2026-12-28-mdp01-the-decision-that-wasnt.md](2026-12-28-mdp01-the-decision-that-wasnt.md) | 2026-12-28 | Four fixes for the pipeline asking permission for things with only one valid answer — workspace alignment, routing, and stale progress |
