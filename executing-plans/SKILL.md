@@ -32,6 +32,36 @@ is how they learn what you decided, and rework whatever you got wrong.
 
 Everything else gets a ruling and execution continues.
 
+### Execution Ledger
+
+When implementation discovers a plan deviation (type doesn't match,
+dependency missing), make a **ruling** — apply the local workaround and
+immediately file a GitHub issue for the proper fix.
+
+Record each ruling in `$WORKSPACE/specs/<branch>/execution-rulings.md`:
+
+```markdown
+## <task title> — ruling
+
+**Deviation:** <what didn't match>
+**Ruling:** <the workaround applied>
+**Rationale:** <why the workaround, not stopping>
+**Issue:** <repo>#<number> — <issue title>
+```
+
+The execution ledger is a historical record. It is NOT scanned by the
+session-end guard (entries are already-resolved) and NOT scanned by
+work-resume. It is used in code-review and branch-audit to understand
+why implementation diverged from the plan.
+
+### Knowledge Retention
+
+When implementation discovers a plan deviation or upstream gap — file a
+GitHub issue capturing the deviation and the proper fix. The ruling
+captures the workaround; the issue captures the proper fix.
+
+"Mentioned in conversation" is not an acceptable disposition.
+
 **Continuous execution.** Do not pause to check in with your human partner
 between tasks. Execute all tasks from the plan without stopping. "Should I
 continue?" prompts waste their time — they asked you to execute the plan.
