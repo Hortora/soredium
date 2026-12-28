@@ -539,10 +539,32 @@ against external reality.
 
 ## 4. Plan Accuracy Verification
 
+### Complete post-change self-review checklist
+
+The writing-plans self-review checklist has 12 steps after this spec lands.
+Steps 1–5 are unchanged from the current skill. Steps 6–12 are new or enhanced:
+
+| Step | Name | Status |
+|------|------|--------|
+| 1 | Proportion check | Unchanged |
+| 2 | Spec coverage | Unchanged |
+| 3 | Placeholder scan | Unchanged |
+| 4 | Type consistency | Unchanged |
+| 5 | Tooling safety scan | Unchanged |
+| 6 | Test level coverage | Enhanced (level-aware) |
+| 7 | Code block verification | New (§4 below) |
+| 8 | Dependency reachability verification | New (§4 below) |
+| 9 | Architectural coherence check | New (§5) |
+| 10 | Structural composition check | New (§3) — Interfaces.Produces vs Discovery ratio |
+| 11 | Destructive composition check | New (§3) — connection point preservation |
+| 12 | Repo Responsibilities check | New (§3) — multi-repo only: **Repos:** field + section present |
+
+This table is the normative step list. §9 "Changes by Skill" references this table;
+the per-section descriptions below are the step specifications.
+
 Steps 7–9 below are appended to the existing 6-step self-review checklist in
-writing-plans/SKILL.md. Steps 1–6 (proportion check, spec coverage, placeholder
-scan, type consistency, tooling safety scan, test coverage check) are unchanged
-— the new steps extend the checklist, they don't replace it.
+writing-plans/SKILL.md. Steps 10–12 (from §3) are appended after step 9. Steps 1–5
+are unchanged — the new steps extend the checklist, they don't replace it.
 
 ### Code block verification (self-review step 7)
 
@@ -608,9 +630,12 @@ descriptions in CLAUDE.md. If ownership is ambiguous, capture it as a
 design decision.
 
 **Duplication scan.** For each new SPI or capability, search the model's
-SPI inventory for existing equivalents. If found, the decision must
-document: reuse, extend, or replace — with rationale. "Didn't know it
-existed" is the gap this closes.
+SPI inventory for existing equivalents — by name AND by responsibility.
+"Similar responsibilities" requires LLM semantic reasoning; this is
+intentional and applies to model consumption (not construction, which is
+convention-only per §1). If a match is found, the decision must document:
+reuse, extend, or replace — with rationale. "Didn't know it existed" is
+the gap this closes.
 
 **Tension detection.** For each cross-repo dependency, check: does this
 coupling violate the tier model? Does it force repo B to know about repo
@@ -800,18 +825,77 @@ point, disposition, grounding.
 
 ### Execution
 
-The audit produces a findings list. Each finding becomes a GitHub issue.
+**Executor:** A Claude session (the spec author) in plan-writer mode, with
+full read access to all skill markdown files in soredium. The session
+operates on the soredium repo and runs after issues #689–#697 land (tracked
+as issue #698).
 
-Scope commitment: findings that require only targeted skill edits (wording
-changes, missing steps, term alignment) are fixed within this epic's
-implementation budget. Findings that require new skills, significant
-restructuring, or cross-skill redesigns become child issues and may extend
-the epic's timeline — they are filed immediately but not committed to as
-in-scope. The implementor makes this call per finding during the audit.
-"Fixes are part of this epic" means targeted fixes; "deferred" means tracked
-but not guaranteed to land in this epic's implementation window.
+**Finding format.** Each finding is structured:
+
+```
+Finding: <short title>
+Skill A: <skill name> §<section> — "<quoted claim>"
+Skill B: <skill name> §<section> — "<conflicting claim or gap>"
+Conflict scenario: <concrete situation where both apply and they contradict>
+Proposed resolution: <which claim wins and why, or how both are reconciled>
+```
+
+**Output.** A findings list is produced at the end of the audit session.
+Each finding maps to exactly one GitHub issue in soredium. Issue text is
+the finding verbatim plus the proposed resolution as the issue body.
+
+**Scope commitment.** Findings that require only targeted skill edits
+(wording changes, missing steps, term alignment) are fixed within this
+epic's implementation budget. Findings that require new skills, significant
+restructuring, or cross-skill redesigns become child issues with their own
+tracking — filed immediately, not guaranteed in-scope for this epic.
+
+**No deferred findings.** Every finding is triaged in the same session:
+either (a) filed as a GitHub issue, or (b) explicitly dismissed with
+rationale recorded inline using the deferred-items format (§7). "Noted for
+later" is not a valid disposition.
 
 ## 9. Changes by Skill
+
+### Implementation phases
+
+Changes have hard dependencies on each other. The required implementation order:
+
+**Phase 1 — Foundation: Grounding model**
+1. Finalize normative schema (§1 Schema) — section names and table headers
+2. Implement model builder in brainstorming
+3. Validate the schema with a sample run on a known repo
+
+Nothing else can proceed until the schema is stable. Downstream skills
+depend on predictable section headers for load-time validation.
+
+**Phase 2 — Authoring: Consuming skills**
+4. writing-plans: grounding model consumption + schema validation step
+5. writing-plans: Interfaces Discovery field requirement
+6. writing-plans: self-review steps 6–12 (§4 table)
+7. writing-plans: **Repos:** header field + Repo Responsibilities section
+8. brainstorming: friction detection, architectural coherence, deferred-items tracking
+9. executing-plans: deferred-items tracking
+
+Phase 2 must follow Phase 1 — writing-plans' validation step and step 8
+(dependency reachability) depend on a stable schema to validate against.
+
+**Phase 3 — Review: Dimension additions**
+10. design-review/SKILL.md: Structure dimension additions
+11. design-review/plan-document-reviewer-prompt.md: Composition checklist
+12. Session-end guard in handover and work-end
+
+Phase 3 must follow Phase 2 — the composition checklist checks for the
+Interfaces Discovery field and **Repos:** header, which don't exist until
+Phase 2 adds them to the plan format.
+
+**Phase 4 — Audit**
+13. Skill audit (§8) — runs after all other changes are live
+
+Runs last because it looks for tensions in the updated skills; running it
+before Phase 2–3 land means auditing the old, pre-change skills.
+
+### Changes by skill (flat list)
 
 Summary of what changes in each skill:
 
@@ -884,8 +968,13 @@ Summary of what changes in each skill:
 
 ## Global Constraints
 
-- IntelliJ MCP must be available for brainstorming and writing-plans
-- SPI identification uses package/naming conventions, not LLM judgment
+- IntelliJ MCP is a hard gate for brainstorming (M+ scale) and for
+  writing-plans steps 7–8 (all scales); XS/S brainstorming continues if
+  IDE unavailable, with IDE-dependent steps omitted
+- The disposition mechanism (§2) is implemented as a shared prompt section
+  (`friction-disposition-prompt.md`) included by brainstorming and
+  writing-plans; executing-plans makes rulings, not interactive pauses
+- SPI inventory **construction** uses package/naming conventions, not LLM judgment; model **consumption** (duplication scan, coherence checks) may apply LLM semantic reasoning
 - The grounding model is markdown (human-readable), not structured data
   with a query layer
 - The destructive composition check is mandatory; DOM connection-point
