@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1e293b">work.py main() — before vs after reconciliation</text>
+
+  <!-- Before column -->
+  <text x="180" y="58" text-anchor="middle" font-size="14" font-weight="600" fill="#dc2626">Before (#684/#685)</text>
+
+  <!-- Before boxes -->
+  <rect x="60" y="72" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="180" y="94" text-anchor="middle" fill="#334155">ctx.py → resolve context</text>
+
+  <rect x="60" y="120" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="180" y="142" text-anchor="middle" fill="#334155">clone_guard</text>
+
+  <rect x="60" y="168" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="180" y="190" text-anchor="middle" fill="#334155">alignment (3 repairable)</text>
+
+  <rect x="60" y="216" width="240" height="34" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="180" y="238" text-anchor="middle" fill="#991b1b">route() → 5 false decisions</text>
+
+  <rect x="60" y="264" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="180" y="286" text-anchor="middle" fill="#334155">pipeline (start/continue/...)</text>
+
+  <!-- Before arrows -->
+  <line x1="180" y1="106" x2="180" y2="120" stroke="#475569" marker-end="url(#arrow)"/>
+  <line x1="180" y1="154" x2="180" y2="168" stroke="#475569" marker-end="url(#arrow)"/>
+  <line x1="180" y1="202" x2="180" y2="216" stroke="#475569" marker-end="url(#arrow)"/>
+  <line x1="180" y1="250" x2="180" y2="264" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- Decision burst from route -->
+  <rect x="20" y="320" width="120" height="52" rx="4" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="80" y="339" text-anchor="middle" font-size="11" fill="#991b1b">stale_active</text>
+  <text x="80" y="354" text-anchor="middle" font-size="11" fill="#991b1b">paused_closed</text>
+  <text x="80" y="369" text-anchor="middle" font-size="11" fill="#991b1b">queue_mismatch</text>
+
+  <rect x="160" y="320" width="140" height="52" rx="4" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="230" y="339" text-anchor="middle" font-size="11" fill="#991b1b">active_not_checked</text>
+  <text x="230" y="354" text-anchor="middle" font-size="11" fill="#991b1b">workspace_other</text>
+  <text x="230" y="369" text-anchor="middle" font-size="10" fill="#991b1b">→ token-wasting prompts</text>
+
+  <line x1="140" y1="298" x2="80" y2="320" stroke="#fca5a5"/>
+  <line x1="220" y1="298" x2="230" y2="320" stroke="#fca5a5"/>
+
+  <!-- After column -->
+  <text x="540" y="58" text-anchor="middle" font-size="14" font-weight="600" fill="#16a34a">After (#686)</text>
+
+  <rect x="420" y="72" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="540" y="94" text-anchor="middle" fill="#334155">ctx.py → resolve context</text>
+
+  <rect x="420" y="120" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="540" y="142" text-anchor="middle" fill="#334155">clone_guard</text>
+
+  <rect x="420" y="168" width="240" height="34" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="540" y="190" text-anchor="middle" fill="#166534">alignment (4 repairable)</text>
+
+  <rect x="420" y="216" width="240" height="34" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="540" y="238" text-anchor="middle" fill="#166534" font-weight="600">reconcile (4 patterns)</text>
+
+  <rect x="420" y="264" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="540" y="286" text-anchor="middle" fill="#334155">route() → clean state</text>
+
+  <rect x="420" y="312" width="240" height="34" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="540" y="334" text-anchor="middle" fill="#334155">pipeline (start/continue/...)</text>
+
+  <!-- After arrows -->
+  <line x1="540" y1="106" x2="540" y2="120" stroke="#475569" marker-end="url(#arrow)"/>
+  <line x1="540" y1="154" x2="540" y2="168" stroke="#16a34a" marker-end="url(#arrow-green)"/>
+  <line x1="540" y1="202" x2="540" y2="216" stroke="#16a34a" marker-end="url(#arrow-green)"/>
+  <line x1="540" y1="250" x2="540" y2="264" stroke="#16a34a" marker-end="url(#arrow-green)"/>
+  <line x1="540" y1="298" x2="540" y2="312" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- Reconcile detail -->
+  <rect x="420" y="368" width="280" height="136" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="560" y="390" text-anchor="middle" font-size="12" font-weight="600" fill="#166534">Reconciled silently:</text>
+  <text x="434" y="412" font-size="12" fill="#166534">R1 stamped branch → mark done</text>
+  <text x="434" y="432" font-size="12" fill="#166534">R2 on base, active elsewhere → checkout</text>
+  <text x="434" y="452" font-size="12" fill="#166534">R3 paused all closed → clear stack</text>
+  <text x="434" y="472" font-size="12" fill="#166534">R4 stale state.branch → update field</text>
+  <text x="434" y="492" font-size="12" fill="#166534">R5 workspace on stale branch → checkout</text>
+
+  <line x1="540" y1="250" x2="560" y2="368" stroke="#86efac" stroke-dasharray="4,3"/>
+</svg>
