@@ -135,6 +135,25 @@ class TestAudit:
         assert by_branch["good"]["status"] == "ok"
         assert by_branch["bad"]["status"] == "NOT_LANDED"
 
+    def test_landed_then_dropped_from_base_reports_not_landed(self, tmp_path):
+        """#679: work that was landed then removed from main by a rebase
+        that excluded it is reported as not landed."""
+        repo = _init_repo(tmp_path / "repo")
+        init_sha = _git(repo, "rev-parse", "main").stdout.strip()
+        _branch_with_work(repo, "b1", "a.txt", "landed-content")
+        _land_and_stamp(repo, "b1")
+        _git(repo, "checkout", "main")
+        _git(repo, "reset", "--hard", init_sha)
+        (repo / "other.txt").write_text("divergent")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "feat: divergent main")
+
+        results, summary = audit(repo)
+
+        assert summary["not_landed"] == 1, (
+            f"expected dropped work to be reported, got: {results}")
+        assert results[0]["status"] == "NOT_LANDED"
+
     def test_unstamped_branch_is_not_audited(self, tmp_path):
         repo = _init_repo(tmp_path / "repo")
         _branch_with_work(repo, "b1", "a.txt", "a")
