@@ -46,7 +46,7 @@ Determine the lifecycle point from context:
 
 For post-spec, all three dimensions run automatically:
 - **Coherence** — completeness, consistency, gaps
-- **Structure** — decomposition, boundaries, dependencies
+- **Structure** — decomposition, boundaries, dependencies, composition
 - **Robustness** — failure modes, edge cases, error paths
 - **Cross-cutting** — automatic after all dimensions complete
 
@@ -171,7 +171,7 @@ Tell the user BEFORE running:
 >
 > Launching 3 dimension reviews in parallel:
 > - Coherence (completeness, consistency, gaps)
-> - Structure (decomposition, boundaries, dependencies)
+> - Structure (decomposition, boundaries, dependencies, composition)
 > - Robustness (failure modes, edge cases, error paths)
 >
 > You'll see round 1 findings as soon as they're ready (~2-5 min)
@@ -214,7 +214,7 @@ Tell the user BEFORE running:
 > Starting ordered post-spec review of **{title}** at **{degree}** depth.
 >
 > Dimensions will run sequentially:
-> 1. Structure (boundaries, decomposition)
+> 1. Structure (boundaries, decomposition, composition)
 > 2. Coherence (completeness, with structure findings)
 > 3. Robustness (failure modes, with structure + coherence findings)
 > 4. Cross-cutting (inter-dimension contradictions)

@@ -264,6 +264,12 @@ _TYPE_BRIEFS: dict[str, str] = {
         "- Coupling: are modules too tightly coupled?\n"
         "- Ownership: is it clear which component owns each responsibility?\n"
         "\n"
+        "Composition-aware checks (use codebase model from --arch-files if provided):\n"
+        "- Dependency reachability: can the consuming module import the consumed type?\n"
+        "- Circular dependencies: do proposed compositions create cycles?\n"
+        "- Tier compliance: do new dependencies respect tier ordering?\n"
+        "- Ownership coherence: does each new type live in the right repo?\n"
+        "\n"
         "Evaluate the architectural decisions, not the completeness of requirements."
     ),
     "robustness": (
