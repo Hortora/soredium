@@ -55,6 +55,21 @@ them one at a time.
 HARD-GATE applies), but skip pipeline state, decision capture, and
 review gates. The design can be a few sentences in chat.
 
+### IntelliJ Gate (Scale-Conditional)
+
+**M+ work (multi-module or multi-repo):** IntelliJ MCP must be available.
+If unavailable, brainstorming stops — the grounding model is not optional
+at this scale.
+
+**XS/S work (model skipped per scale-aware gating):** IntelliJ is
+preferred for code navigation but is not a hard gate. Brainstorming
+continues if unavailable, with IDE-dependent steps omitted. The
+structural composition check still runs — it is LLM-only.
+
+When IDE is unavailable during XS/S brainstorming, warn upfront: "IDE
+unavailable — plan code blocks will not be verified against the codebase.
+Plan accuracy is reduced."
+
 ## Anti-Pattern: "This Is Too Simple To Need A Design"
 
 Every project goes through this process. A todo list, a single-function
@@ -110,7 +125,7 @@ workspace_crosscutting:
 workspace_decision:
 ```
 
-States: `CONTEXT_GATHERING`, `CLARIFYING_QUESTIONS`, `APPROACH_EXPLORATION`,
+States: `CONTEXT_GATHERING`, `CODEBASE_GROUNDING`, `CLARIFYING_QUESTIONS`, `APPROACH_EXPLORATION`,
 `DECISION_CAPTURE`, `DECISION_REVIEW`, `DECISION_REVISION`, `SPEC_WRITING`,
 `SPEC_SELF_REVIEW`, `TEST_STRATEGY`, `POST_SPEC_REVIEW`, `PLANNING`.
 
@@ -143,34 +158,60 @@ You MUST create a task for each of these items and complete them in order:
    prior decisions) and project protocols (standing conventions,
    architectural constraints) before asking design questions. Reference
    SOURCES.md for platform coherence ("does this already exist?").
-2. **Ask clarifying questions** — one at a time, understand purpose,
+2. **Build codebase grounding model** (M+ scale only) — Use IntelliJ MCP
+   to build a structural skeleton of the codebase. Follow the schema in
+   [codebase-model-schema.md](codebase-model-schema.md). The model is
+   persisted at `$WORKSPACE/specs/<branch>/codebase-model.md` and feeds
+   writing-plans and design-review.
+
+   **Build process:**
+   1. Set `Status: BUILDING` in the model header
+   2. For each repo in scope (active + direct neighbours):
+      - Parse dependency file (pom.xml/package.json/go.mod) for edges
+      - Read CLAUDE.md for tier declarations
+      - Run `ide_file_structure` on module roots for package structure
+      - Search for SPIs using language-specific conventions (see schema)
+   3. Set `Status: COMPLETE` after all repos scanned
+   4. Record HEAD SHA for each repo in `Repo-SHAs`
+   5. Commit the model to workspace
+
+   **Scope:** repos the design touches + direct deps + direct dependents.
+
+   **XS/S tasks:** Skip this step. The structural composition check
+   (checklist step later) still runs — it uses plan data, not the model.
+
+   **Escalation:** If lightweight checks on XS/S surface structural
+   problems, build the model retroactively. Re-evaluate prior decisions
+   against it.
+3. **Ask clarifying questions** — one at a time, understand purpose,
    constraints, success criteria
-3. **Propose 2-3 approaches** — with trade-offs and your recommendation.
+4. **Propose 2-3 approaches** — with trade-offs and your recommendation.
    Explore at appropriate depth (quick pick, deep analysis, or
    multi-agent debate — see Approach Exploration Depth below).
-4. **Capture decision** — write each choice to `decisions.md` (see
-   Decision Capture below). Loop steps 3-4 for sub-decisions.
-5. **Decision review** — after all decisions captured, invoke
+5. **Capture decision** — write each choice to `decisions.md` (see
+   Decision Capture below). Loop steps 4-5 for sub-decisions.
+6. **Decision review** — after all decisions captured, invoke
    decision-review for adversarial validation (see Decision Review Gate)
-6. **Present design** — in sections scaled to complexity, get user approval
+7. **Present design** — in sections scaled to complexity, get user approval
    after each section
-7. **Write design doc** — save to `$PROJECT/docs/specs/<branch-name>/YYYY-MM-DD-<topic>-design.md`
+8. **Write design doc** — save to `$PROJECT/docs/specs/<branch-name>/YYYY-MM-DD-<topic>-design.md`
    and commit (if no project path, fall back to `$WORKSPACE/specs/`)
-8. **Spec self-review** — check for placeholders, contradictions, ambiguity,
+9. **Spec self-review** — check for placeholders, contradictions, ambiguity,
    scope, SOURCES.md coherence, and trade-off verification (see below)
-9. **Test strategy** — dispatch a fresh subagent to produce the test
-   strategy document (see [test-strategy-agent-prompt.md](test-strategy-agent-prompt.md)).
-   Transition pipeline state to `TEST_STRATEGY` before dispatch. If
-   agent fails, warn and continue. Commit test-strategy.md alongside
-   the spec.
-10. **User reviews written spec** — ask user to review before proceeding
-11. **Transition to implementation** — invoke writing-plans
+10. **Test strategy** — dispatch a fresh subagent to produce the test
+    strategy document (see [test-strategy-agent-prompt.md](test-strategy-agent-prompt.md)).
+    Transition pipeline state to `TEST_STRATEGY` before dispatch. If
+    agent fails, warn and continue. Commit test-strategy.md alongside
+    the spec.
+11. **User reviews written spec** — ask user to review before proceeding
+12. **Transition to implementation** — invoke writing-plans
 
 ## Process Flow
 
 ```mermaid
 flowchart TD
     CONTEXT["CONTEXT_GATHERING\nLoad SOURCES.md, garden, protocols"]
+    GROUNDING["CODEBASE_GROUNDING\nBuild structural skeleton\n(M+ scale only)"]
     QUESTIONS["CLARIFYING_QUESTIONS\nConstraints, requirements"]
     EXPLORE["APPROACH_EXPLORATION\nPropose options, explore at depth\n(quick / deep / debate)"]
     CAPTURE["DECISION_CAPTURE\nWrite to decisions.md"]
@@ -187,7 +228,8 @@ flowchart TD
     ESCALATE{"Escalation?"}
     PLANS(("PLANNING\nInvoke writing-plans"))
 
-    CONTEXT --> QUESTIONS
+    CONTEXT --> GROUNDING
+    GROUNDING --> QUESTIONS
     QUESTIONS --> EXPLORE
     EXPLORE --> CAPTURE
     CAPTURE --> MORE
