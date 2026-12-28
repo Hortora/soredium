@@ -72,7 +72,7 @@ Key choices:
 | # | Decision | Choice |
 |---|----------|--------|
 | D1 | Scope | Full set — all 10 issues as one coherent body |
-| D2 | Grounding requirement | Required for M+ brainstorming and all writing-plans IDE steps; XS/S brainstorming continues without IDE |
+| D2 | Grounding requirement | Required for M+ brainstorming and M+ writing-plans IDE steps; XS/S continues without IDE (steps 7–8 degrade to `[UNVERIFIED]`) |
 | D3 | Architecture | Shared grounding phase — model feeds downstream |
 | D4 | Friction UX | Inline interrupts — friction surfaces as found |
 | D5 | Knowledge tracking | Issue-first — GitHub issues by default |
@@ -102,8 +102,12 @@ questions.
   composition check (D10) still runs — it is LLM-only and requires no IDE.
 
 Note: code block verification (self-review step 7) and dependency
-reachability verification (step 8) in writing-plans DO use the IDE and
-still apply to XS/S work via writing-plans, not brainstorming.
+reachability verification (step 8) in writing-plans use the IDE. For XS/S
+work where brainstorming continued without IDE, steps 7–8 degrade
+gracefully rather than hard-blocking (see §4 "IDE unavailability for XS/S").
+When IDE is unavailable during XS/S brainstorming, warn upfront: "IDE
+unavailable — plan code blocks will not be verified against the codebase.
+Plan accuracy is reduced."
 
 ### What it captures
 
@@ -759,6 +763,24 @@ framework (verify via pom.xml dependency scan), annotate as `[GENERATED — veri
 at build time]` rather than `[TBD — type not found]`. The annotation tells the
 plan reader the type is expected from annotation processing, not fabricated.
 
+### IDE unavailability for XS/S work
+
+For XS/S work where brainstorming continued without IDE (per §1 scale-
+conditional gate), steps 7–8 degrade gracefully rather than hard-blocking:
+
+- **Step 7 (code block verification):** All external type references in code
+  blocks are annotated as `[UNVERIFIED — no IDE]`. The plan proceeds with
+  these annotations visible. The plan reader and implementer are on notice
+  that type signatures have not been verified against the codebase.
+- **Step 8 (dependency reachability):** Skipped entirely — no grounding model
+  and no IDE means no reachability data. The structural composition check
+  (step 10) still runs — it uses plan-internal data only.
+
+For M+ work, IDE is a hard gate at brainstorming — the XS/S degradation
+path is never reached. The degradation is XS/S-specific because the blast
+radius of unverified types in a single-module plan is bounded: few types,
+small plan, manual verification feasible during TDD implementation.
+
 ### Dependency reachability verification (self-review step 8)
 
 For each task, verify every type in the "Consumes" block is importable
@@ -795,13 +817,36 @@ after all disposition and coherence changes are settled.
 pass through all boundary types, then apply step 7 (signature check) and
 step 8 (reachability check) per type. This avoids redundant round trips.
 
-**Disposition ripple.** If step 8's disposition adds new types to the plan
-(e.g., a new upstream SPI that the plan now declares as a dependency),
-re-run steps 9–12 against the updated plan. The disposition can invalidate:
-- Step 9: new types change coherence (ownership, duplication, tier tension)
-- Step 10: new Produces entries change the Produces/Discovery pairing
-- Step 11: changed task targets may touch files with connection points
-- Step 12: new types may belong to a different repo, changing Repo Responsibilities
+**Disposition ripple.** If step 8's disposition adds new tasks or code blocks
+to the plan (e.g., a new upstream SPI task, a prerequisite task with its own
+Consumes/Produces entries), re-run verification on the new content:
+
+1. **Steps 7–8 on disposition-introduced content only.** New code blocks get
+   step 7 (code block verification): FQN extraction, signature check, generated-
+   type matching. New Consumes entries get step 8 (reachability verification).
+   This is incremental — already-verified types from the original plan are not
+   re-checked. If this incremental pass triggers a further disposition (a new
+   task's Consumes entry is also unreachable), that disposition is processed
+   immediately: its new content goes through the same incremental 7–8 check.
+   This is bounded in practice — each disposition typically adds 1–2 tasks,
+   and cascading dispositions are rare.
+
+2. **Steps 9–12 on the full updated plan.** After all disposition-introduced
+   content has been verified (steps 7–8 converge), re-run steps 9–12 against
+   the complete updated plan. The disposition can invalidate:
+   - Step 9: new types change coherence (ownership, duplication, tier tension)
+   - Step 10: new Produces entries change the Produces/Discovery pairing
+   - Step 11: changed task targets may touch files with connection points
+   - Step 12: new types may belong to a different repo, changing Repo Responsibilities
+
+**Step 9 → step 8 backward ripple.** Step 9 (architectural coherence) during
+the ripple may determine that a type should live in a different repo. This is
+captured as a design decision per §5 — it does not silently move the type.
+The plan retains the type where the disposition placed it; the decision records
+the coherence concern. If the user acts on the decision and relocates the type,
+that is a plan revision triggering a fresh self-review pass (steps 6–12 from
+the top). Within a single ripple pass, step 9's decisions do not invalidate
+step 8's reachability conclusions for the plan as currently written.
 
 ## 5. Architectural Coherence
 
@@ -940,18 +985,32 @@ file an issue. No silent skips.
 
 Each skill records deferred work explicitly at the point of deferral, not
 reconstructed from conversation text at session end. When a skill notes
-work that won't be done in the current session, it appends a structured
-entry inline in the conversation:
+work that won't be done in the current session, it does two things:
 
-```
-**Deferred:** <description>
-Type: issue | garden
-Repo: <target repo>
-Filed: no
-```
+1. **Conversation-inline entry** — appends a structured block in the
+   conversation for session-level visibility and the session-end guard:
 
-When the item is subsequently filed (GitHub issue or garden entry), the
-entry is updated: `Filed: yes | <issue-number or garden-ref>`.
+   ```
+   **Deferred:** <description>
+   Type: issue | garden
+   Repo: <target repo>
+   Filed: no
+   ```
+
+2. **Workspace-file entry** — appends the same structured block to
+   `$WORKSPACE/specs/<branch>/deferred-items.md`. This file is the
+   persistent store that survives session crashes. If the file does not
+   exist, the skill creates it with a `# Deferred Items` header.
+
+Both writes happen at the same time, at the point of deferral. The
+conversation-inline entry drives the session-end guard (which scans
+conversation context). The workspace-file entry drives crash recovery
+(which scans workspace files in a fresh session).
+
+When the item is subsequently filed (GitHub issue or garden entry), both
+locations are updated: `Filed: yes | <issue-number or garden-ref>`.
+The workspace-file entry is the durable record; the conversation-inline
+entry is the session-local record.
 
 ### Session-end guard
 
@@ -1170,8 +1229,9 @@ Summary of what changes in each skill:
 ## Global Constraints
 
 - IntelliJ MCP is a hard gate for brainstorming (M+ scale) and for
-  writing-plans steps 7–8 (all scales); XS/S brainstorming continues if
-  IDE unavailable, with IDE-dependent steps omitted
+  writing-plans steps 7–8 (M+ scale); XS/S brainstorming and writing-plans
+  continue if IDE unavailable — brainstorming omits IDE-dependent steps,
+  writing-plans steps 7–8 degrade to `[UNVERIFIED]` annotations (see §4)
 - The disposition mechanism (§2) is implemented as a shared prompt section
   (`friction-disposition-prompt.md`) included by brainstorming and
   writing-plans; executing-plans makes rulings, not interactive pauses
