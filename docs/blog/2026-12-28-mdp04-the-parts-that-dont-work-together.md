@@ -136,7 +136,44 @@ The grounding model is the shared artifact that makes this work.
 Brainstorming builds it. The review reads it and independently checks
 whether the design respects what it says.
 
-The spec is written and reviewed. The plan has 12 tasks across 6
-batches, following the phase dependencies the spec defines. The first
-batch builds the model schema and adds the grounding phase to
-brainstorming. Everything else follows from there.
+## What's Different Now
+
+The implementation landed the same day as the design. Twelve commits
+across eight skill files — brainstorming, writing-plans, executing-plans,
+design-review, the plan reviewer, the test strategy agent, handover, and
+work-end. No application code. Every change is a markdown instruction
+that shapes how Claude reasons about composition.
+
+The chain now has three things it didn't before.
+
+**A structural model.** Brainstorming builds it from the actual codebase
+using IntelliJ — dependency graph, tier assignments, package structure,
+SPI inventory. It's persisted as a workspace artifact. Writing-plans
+loads it, checks for staleness, and feeds it to self-review. Design-review
+gets it via `--arch-files` for independent verification. The model is the
+shared ground truth that stops designs from floating above the code.
+
+**Inline friction.** When a design decision crosses a module boundary,
+the model is queried before the decision is captured. Unreachable types,
+circular dependencies, tier violations — each surfaces as a disposition
+choice. The user sees both options and picks one. During execution the
+same mechanism fires as a ruling: apply the workaround, file the proper
+fix, keep moving. No silent choices remain.
+
+**Composition checks with teeth.** Writing-plans' self-review grew from
+five steps to twelve. Steps 7 through 12 verify code blocks against the
+real codebase, check dependency reachability, walk the graph for cycles,
+pair every Produces entry with a Discovery mechanism, and flag tasks that
+modify connection points without verification. The plan reviewer got a
+matching composition checklist so the review catches what the authoring
+missed. They're designed as a pair — first pass and adversarial second
+pass, checking the same claims independently.
+
+The audit at the end caught one tension: writing-plans had an
+unconditional IntelliJ hard gate that conflicted with the XS/S fallback
+paths the new steps introduced. Fixed it to match brainstorming's
+scale-conditional pattern.
+
+The parts that don't work together is a solvable problem. It just
+requires the chain to know what the codebase actually looks like before
+it starts designing things that live in it.
