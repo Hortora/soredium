@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420">
+  <style>
+    text { font-family: -apple-system, system-ui, sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 15px; font-weight: bold; }
+    .label { font-size: 11px; fill: #6b7280; }
+    .skill-box { fill: #f0f4ff; stroke: #4a6fa5; stroke-width: 1.5; rx: 8; }
+    .model-box { fill: #fef3c7; stroke: #d97706; stroke-width: 2; rx: 8; }
+    .check-box { fill: #ecfdf5; stroke: #059669; stroke-width: 1.5; rx: 6; }
+    .arrow { stroke: #4a6fa5; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .feed { stroke: #d97706; stroke-width: 1.5; fill: none; stroke-dasharray: 6,3; marker-end: url(#arrowhead-gold); }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#4a6fa5"/>
+    </marker>
+    <marker id="arrowhead-gold" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="400" y="30" text-anchor="middle" class="title">Codebase Grounding Model — Build and Consume</text>
+
+  <!-- Brainstorming -->
+  <rect x="30" y="60" width="220" height="140" class="skill-box"/>
+  <text x="140" y="85" text-anchor="middle" font-weight="bold">brainstorming</text>
+  <text x="50" y="110" class="label">1. Context gathering</text>
+  <text x="50" y="130" font-weight="bold" fill="#d97706">2. Build grounding model</text>
+  <text x="50" y="150" class="label">3. Clarifying questions</text>
+  <text x="50" y="170" class="label">4. Friction detection</text>
+  <text x="50" y="190" class="label">5. Decision capture</text>
+
+  <!-- Grounding Model -->
+  <rect x="300" y="80" width="200" height="100" class="model-box"/>
+  <text x="400" y="105" text-anchor="middle" font-weight="bold">codebase-model.md</text>
+  <text x="310" y="125" class="label">Dependency graph</text>
+  <text x="310" y="142" class="label">Tier assignments</text>
+  <text x="310" y="159" class="label">Package structure</text>
+  <text x="310" y="176" class="label">SPI inventory</text>
+
+  <!-- Arrow: brainstorming -> model -->
+  <path d="M250,130 L290,130" class="arrow"/>
+  <text x="265" y="122" class="label">builds</text>
+
+  <!-- writing-plans -->
+  <rect x="30" y="260" width="220" height="130" class="skill-box"/>
+  <text x="140" y="285" text-anchor="middle" font-weight="bold">writing-plans</text>
+  <text x="50" y="310" class="label">Step 7: Code block verification</text>
+  <text x="50" y="330" class="label">Step 8: Dependency reachability</text>
+  <text x="50" y="350" class="label">Step 9: Architectural coherence</text>
+  <text x="50" y="370" class="label">Step 10: Composition check</text>
+
+  <!-- design-review -->
+  <rect x="550" y="60" width="220" height="120" class="skill-box"/>
+  <text x="660" y="85" text-anchor="middle" font-weight="bold">design-review</text>
+  <text x="570" y="110" class="label">Structure: reachability</text>
+  <text x="570" y="130" class="label">Structure: circularity</text>
+  <text x="570" y="150" class="label">Structure: tier compliance</text>
+  <text x="570" y="170" class="label">Structure: ownership</text>
+
+  <!-- plan-reviewer -->
+  <rect x="550" y="260" width="220" height="120" class="skill-box"/>
+  <text x="660" y="285" text-anchor="middle" font-weight="bold">plan-reviewer</text>
+  <text x="570" y="310" class="label">Composition: wiring</text>
+  <text x="570" y="330" class="label">Composition: test levels</text>
+  <text x="570" y="350" class="label">Composition: code accuracy</text>
+  <text x="570" y="370" class="label">Composition: connections</text>
+
+  <!-- Feed arrows from model -->
+  <path d="M400,180 L400,230 L140,230 L140,255" class="feed"/>
+  <text x="280" y="222" class="label">consumes</text>
+
+  <path d="M500,130 L540,130" class="feed"/>
+  <text x="510" y="122" class="label">--arch-files</text>
+
+  <!-- Arrow: brainstorming -> writing-plans -->
+  <path d="M140,200 L140,255" class="arrow"/>
+
+  <!-- Arrow: writing-plans -> plan-reviewer -->
+  <path d="M250,320 L540,320" class="arrow"/>
+  <text x="395" y="312" class="label">reviewed by</text>
+
+  <!-- Checks boxes -->
+  <rect x="300" y="340" width="200" height="60" class="check-box"/>
+  <text x="400" y="362" text-anchor="middle" font-weight="bold" fill="#059669">Authoring-Review Pairs</text>
+  <text x="400" y="382" text-anchor="middle" class="label">Each check has a reviewer counterpart</text>
+</svg>

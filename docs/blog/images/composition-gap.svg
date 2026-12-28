@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350">
+  <style>
+    text { font-family: -apple-system, system-ui, sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 15px; font-weight: bold; }
+    .label { font-size: 11px; fill: #6b7280; }
+    .component { fill: #dbeafe; stroke: #3b82f6; stroke-width: 1.5; rx: 6; }
+    .wiring { fill: #fecaca; stroke: #ef4444; stroke-width: 2; rx: 6; stroke-dasharray: 6,3; }
+    .wiring-present { fill: #bbf7d0; stroke: #16a34a; stroke-width: 2; rx: 6; }
+    .gap-text { font-size: 12px; fill: #ef4444; font-weight: bold; }
+    .ok-text { font-size: 12px; fill: #16a34a; font-weight: bold; }
+  </style>
+
+  <!-- Title -->
+  <text x="400" y="30" text-anchor="middle" class="title">The Composition Gap — Before and After</text>
+
+  <!-- BEFORE -->
+  <text x="200" y="65" text-anchor="middle" font-weight="bold" font-size="14">Before: 13 parts, 0 wiring</text>
+
+  <!-- Components - scattered -->
+  <rect x="40" y="80" width="80" height="35" class="component"/>
+  <text x="80" y="102" text-anchor="middle" font-size="11">Comp A</text>
+
+  <rect x="140" y="80" width="80" height="35" class="component"/>
+  <text x="180" y="102" text-anchor="middle" font-size="11">Comp B</text>
+
+  <rect x="240" y="80" width="80" height="35" class="component"/>
+  <text x="280" y="102" text-anchor="middle" font-size="11">Comp C</text>
+
+  <rect x="40" y="130" width="80" height="35" class="component"/>
+  <text x="80" y="152" text-anchor="middle" font-size="11">Comp D</text>
+
+  <rect x="140" y="130" width="80" height="35" class="component"/>
+  <text x="180" y="152" text-anchor="middle" font-size="11">Comp E</text>
+
+  <rect x="240" y="130" width="80" height="35" class="component"/>
+  <text x="280" y="152" text-anchor="middle" font-size="11">Comp F</text>
+
+  <!-- Missing wiring indicator -->
+  <rect x="60" y="185" width="240" height="35" class="wiring"/>
+  <text x="180" y="207" text-anchor="middle" class="gap-text">No wiring tasks. No integration tests.</text>
+
+  <!-- Test results -->
+  <text x="180" y="245" text-anchor="middle" class="label">38 unit tests pass</text>
+  <text x="180" y="263" text-anchor="middle" class="gap-text">Feature doesn't work</text>
+
+  <!-- Vertical divider -->
+  <line x1="400" y1="55" x2="400" y2="310" stroke="#d1d5db" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <!-- AFTER -->
+  <text x="600" y="65" text-anchor="middle" font-weight="bold" font-size="14">After: parts + wiring + verification</text>
+
+  <!-- Components - connected -->
+  <rect x="440" y="80" width="80" height="35" class="component"/>
+  <text x="480" y="102" text-anchor="middle" font-size="11">Comp A</text>
+
+  <rect x="560" y="80" width="80" height="35" class="component"/>
+  <text x="600" y="102" text-anchor="middle" font-size="11">Comp B</text>
+
+  <rect x="680" y="80" width="80" height="35" class="component"/>
+  <text x="720" y="102" text-anchor="middle" font-size="11">Comp C</text>
+
+  <rect x="440" y="130" width="80" height="35" class="component"/>
+  <text x="480" y="152" text-anchor="middle" font-size="11">Comp D</text>
+
+  <rect x="560" y="130" width="80" height="35" class="component"/>
+  <text x="600" y="152" text-anchor="middle" font-size="11">Comp E</text>
+
+  <rect x="680" y="130" width="80" height="35" class="component"/>
+  <text x="720" y="152" text-anchor="middle" font-size="11">Comp F</text>
+
+  <!-- Wiring lines -->
+  <line x1="120" y1="97" x2="140" y2="97" stroke="#d1d5db" stroke-width="1"/>
+  <line x1="220" y1="97" x2="240" y2="97" stroke="#d1d5db" stroke-width="1"/>
+
+  <line x1="520" y1="97" x2="560" y2="97" stroke="#16a34a" stroke-width="2"/>
+  <line x1="640" y1="97" x2="680" y2="97" stroke="#16a34a" stroke-width="2"/>
+  <line x1="520" y1="147" x2="560" y2="147" stroke="#16a34a" stroke-width="2"/>
+  <line x1="640" y1="147" x2="680" y2="147" stroke="#16a34a" stroke-width="2"/>
+  <line x1="480" y1="115" x2="480" y2="130" stroke="#16a34a" stroke-width="2"/>
+  <line x1="600" y1="115" x2="600" y2="130" stroke="#16a34a" stroke-width="2"/>
+  <line x1="720" y1="115" x2="720" y2="130" stroke="#16a34a" stroke-width="2"/>
+
+  <!-- Wiring present -->
+  <rect x="460" y="185" width="240" height="35" class="wiring-present"/>
+  <text x="580" y="207" text-anchor="middle" class="ok-text">Wiring tasks + integration tests</text>
+
+  <!-- System verification -->
+  <rect x="460" y="235" width="240" height="35" class="wiring-present"/>
+  <text x="580" y="257" text-anchor="middle" class="ok-text">System verification: boot + navigate</text>
+
+  <!-- Result -->
+  <text x="580" y="295" text-anchor="middle" class="label">Unit + integration + system tests pass</text>
+  <text x="580" y="313" text-anchor="middle" class="ok-text">Feature works end-to-end</text>
+</svg>
