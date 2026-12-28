@@ -449,6 +449,15 @@ Optionally, dispatch a plan reviewer subagent using the template at
 [plan-document-reviewer-prompt.md](plan-document-reviewer-prompt.md)
 for an independent review.
 
+### Knowledge Retention
+
+When the plan identifies out-of-scope work (E2E tests, upstream fixes,
+missing SPIs):
+- File GitHub issues, reference in the plan's References section
+- If the work is a prerequisite, make the dependency explicit
+- Record deferred items using the structured format (see brainstorming
+  §Knowledge Retention)
+
 ## Review Depth Prompt (Plans)
 
 After the plan is written and approved, assess whether it warrants review.

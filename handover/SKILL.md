@@ -81,6 +81,11 @@ Skipping is scoped to the failed step ONLY. `skip_step=` is validated
 against the last yielded step. Do not skip steps the orchestrator hasn't
 yielded.
 
+**Deferred-items scan:** After the orchestrator loop completes, check
+`$WORKSPACE/specs/<branch>/deferred-items.md` for `Filed: no` entries.
+For each: prompt "This was deferred but not filed — file or dismiss?"
+Dismiss requires explicit rationale recorded inline.
+
 ### Step 3 — Summary
 
 The orchestrator's `ACTION=complete` output is the summary. Print it.

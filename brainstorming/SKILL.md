@@ -460,6 +460,27 @@ multi-repo only):
 
 This step runs once after all decisions are captured — not per-decision.
 
+### Knowledge Retention
+
+When a decision notes a prerequisite, overlap, or upstream change:
+- File a GitHub issue on the target repo immediately
+- Reference the issue number in the decision record
+
+When deferring work, record it immediately in both locations:
+
+**Conversation-inline:**
+```
+**Deferred:** <description>
+Type: issue | garden
+Repo: <target repo>
+Filed: no
+```
+
+**Workspace-file:** Append the same block to
+`$WORKSPACE/specs/<branch>/deferred-items.md`.
+
+When filed: update both to `Filed: yes | <issue-number or garden-ref>`.
+
 ### Presenting the Design
 
 - Once you believe you understand what you're building, present the design

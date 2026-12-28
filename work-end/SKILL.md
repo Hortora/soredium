@@ -69,6 +69,9 @@ which is per branch.
    ceremony refuses to land a multi-commit branch without that record,
    so this step is required, not optional, for such branches. Never
    create a `.squash-plan` file — nothing reads it.
+11. **Deferred-items scan** — check workspace for
+    `specs/<branch>/deferred-items.md` with `Filed: no` entries. For
+    each unfiled item: file or dismiss with rationale.
 
 Present these as a checklist. User picks which to run.
 
