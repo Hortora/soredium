@@ -47,7 +47,14 @@ For each dimension in the taxonomy, state whether it applies and why:
 |-----------|---------|-----------|
 | Unit | Yes/No | Why |
 | Behavioral | Yes/No | Why |
+| User journey | Yes/No | Why |
 | ... | ... | ... |
+
+**User journey** tests verify the feature works from the user's perspective
+through the actual UI. For UI projects: browser-level tests (Playwright)
+or manual app-run verification. For CLI: run with real arguments. For
+API: exercise the full request path. This is distinct from E2E (which
+may exercise the API without touching the UI).
 
 ## Coverage Matrix
 

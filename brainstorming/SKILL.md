@@ -781,3 +781,16 @@ See [visual-companion.md](visual-companion.md) for the full guide.
 - `friction-disposition-prompt.md` — shared prompt for disposition
   presentation, used by brainstorming (inline) and writing-plans
   (self-review step 8)
+
+**Authoring-review pairing:**
+
+| Authoring (first pass) | Review (second pass) | Review tool |
+|------------------------|---------------------|-------------|
+| Grounding model built | Structure: verify graph complete | design-review |
+| Disposition recorded | Coherence: verify every friction has disposition | design-review |
+| Reachability verified | Structure: independently verify claims | design-review |
+| Circularity checked | Structure: independently walk graph | design-review |
+| Composition ratio OK | Composition checklist: verify ratio and wiring | plan-reviewer |
+| Code blocks verified | Composition checklist: independently verify types | plan-reviewer |
+| Connections preserved | Composition checklist: verify no connections removed | plan-reviewer |
+| Test level coverage | Composition checklist: verify coverage per level | plan-reviewer |
