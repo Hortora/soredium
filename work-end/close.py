@@ -870,11 +870,11 @@ def stamp(target: CloseTarget, landed_sha: str, issue: str = "") -> None:
     import landed_check
     branch_tip = _rev_parse(target.repo, target.branch)
     if branch_tip:
-        result = landed_check.content_on_base(target.repo, branch_tip, target.base_branch)
-        if not result.landed:
+        landed = landed_check.content_on_base(target.repo, branch_tip, target.base_branch)
+        if not landed.landed:
             raise RuntimeError(
                 f"{target.repo.name}: refusing to stamp {target.branch} — "
-                f"content not on {target.base_branch} ({result.describe()})")
+                f"content not on {target.base_branch} ({landed.describe()})")
 
     with canonical_sync.checked_out(target.repo, target.branch) as tree:
         result = _git(tree, "commit", "--allow-empty",
