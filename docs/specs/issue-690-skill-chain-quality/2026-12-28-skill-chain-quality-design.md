@@ -1102,7 +1102,7 @@ Summary of what changes in each skill:
 
 ### brainstorming/SKILL.md
 
-- **IntelliJ hard gate** — stop if IntelliJ MCP unavailable
+- **IntelliJ gate (scale-conditional)** — hard gate for M+ work; XS/S brainstorming continues without IDE, with IDE-dependent steps omitted
 - **Codebase grounding phase** — new step between context-gathering and
   clarifying questions; builds and persists the codebase model
 - **Friction detection** — inline disposition at every cross-boundary
