@@ -423,11 +423,42 @@ transition to `DECISION_CAPTURE` state.
 "Internal developers"), requirements ("Do you need real-time?" → "Yes"),
 and clarifications that narrow scope without choosing between alternatives.
 
+### Friction Detection
+
+Before capturing the decision, check the grounding model for friction
+at module/repo boundaries. Apply the checks from
+[friction-disposition-prompt.md](friction-disposition-prompt.md):
+
+1. **Reachability** — can the consuming module reach the consumed type?
+2. **Circularity** — does this edge create a cycle?
+3. **Tier violation** — does this dependency violate tier ordering?
+4. **Duplication** — does a similar SPI already exist?
+
+If friction is found, present the disposition inline before capturing
+the decision. The disposition becomes a decision entry with
+`**Type:** disposition`.
+
+**XS/S without grounding model:** Skip friction checks that require the
+model (reachability, circularity, tier violation). Duplication scan
+falls back to live IDE SPI discovery using convention-based rules.
+
 After writing the decision, check if more sub-decisions are needed in
 the design:
 - Yes → transition back to `APPROACH_EXPLORATION` for the next sub-decision
-- No (user approves overall design direction) → transition to
-  `DECISION_REVIEW` (see Decision Review Gate below)
+- No (user approves overall design direction) → proceed to
+  Architectural Coherence, then `DECISION_REVIEW`
+
+### Architectural Coherence
+
+After all decisions are captured and before the Decision Review Gate,
+verify architectural coherence against the grounding model (M+ scale,
+multi-repo only):
+
+- **Ownership:** For each new type/SPI, identify which repo owns it
+- **Duplication:** Search SPI inventory for existing equivalents
+- **Tension:** Check cross-repo deps against tier model
+
+This step runs once after all decisions are captured — not per-decision.
 
 ### Presenting the Design
 
@@ -726,3 +757,6 @@ See [visual-companion.md](visual-companion.md) for the full guide.
   taxonomy and coverage strategy loaded by the test strategy agent
 - `design-review` — brainstorming creates the spec; design-review validates
   it (pre-review mode for approach, spec-review mode for detail)
+- `friction-disposition-prompt.md` — shared prompt for disposition
+  presentation, used by brainstorming (inline) and writing-plans
+  (self-review step 8)
