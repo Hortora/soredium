@@ -5,9 +5,10 @@ Pure detection — changes nothing.
 States: on_base, aligned, workspace_behind, workspace_dirty, workspace_stale,
 workspace_other, project_behind, unrecorded_branch, queue_mismatch, detached,
 unreadable.
-A caller may repair only workspace_behind and unrecorded_branch; every other
-state but on_base and aligned is a decision for the user. Used by work-start, work-resume, and the
-work router to decide what to do when repos disagree about which branch is active.
+alignment_repair may repair workspace_behind, workspace_stale, unrecorded_branch,
+project_behind, and workspace_other; every other state but on_base and aligned is
+a decision for the user. Used by work-start, work-resume, and the work router to
+decide what to do when repos disagree about which branch is active.
 """
 from __future__ import annotations
 

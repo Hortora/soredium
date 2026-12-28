@@ -763,10 +763,19 @@ def apply_reconciliation(args: dict[str, str]) -> tuple[dict[str, str], list[str
             if checkout.returncode == 0:
                 checked_out.append(repo_key)
         if checked_out:
-            result["branch"] = target
-            result["on_main"] = "no"
-            lines.append(f"RECONCILED=active_branch_not_checked_out "
-                         f"target={target} repos={','.join(checked_out)}")
+            all_on_target = True
+            for repo_key in ("project", "workspace"):
+                repo_path = args.get(repo_key, "")
+                if not repo_path or not Path(repo_path).is_dir():
+                    continue
+                current = git(Path(repo_path), "branch", "--show-current")
+                if current.stdout.strip() != target:
+                    all_on_target = False
+            if all_on_target:
+                result["branch"] = target
+                result["on_main"] = "no"
+                lines.append(f"RECONCILED=active_branch_not_checked_out "
+                             f"target={target} repos={','.join(checked_out)}")
 
     return result, lines, False
 
