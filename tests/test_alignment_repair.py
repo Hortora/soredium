@@ -194,7 +194,7 @@ class TestRefusals:
         assert base_of(project, "issue-289-url") == fork
 
     @pytest.mark.parametrize("state", ["on_base", "aligned", "workspace_dirty",
-                                       "workspace_other", "detached"])
+                                       "detached"])
     def test_other_states_are_never_touched(self, repos, state):
         project, workspace = repos
         if state == "aligned":
@@ -206,9 +206,6 @@ class TestRefusals:
         elif state == "workspace_dirty":
             hand_made(project)
             (workspace / "loose.txt").write_text("x")
-        elif state == "workspace_other":
-            hand_made(project)
-            g(workspace, "checkout", "-q", "-b", "issue-7-other")
         elif state == "project_behind":
             g(workspace, "checkout", "-q", "-b", "issue-289-url")
         elif state == "detached":
@@ -391,6 +388,83 @@ class TestProjectBehind:
         repair(detect(project, workspace), project, workspace)
 
         assert snapshot(project) == before
+
+
+class TestWorkspaceOther:
+    """workspace_other = project on branch X, workspace on branch Y.
+
+    Repairable when workspace is clean: checks workspace out to project's branch.
+    The stale branch is preserved. When workspace is dirty, stays a decision.
+    """
+
+    def test_clean_workspace_checks_out_project_branch(self, repos):
+        project, workspace = repos
+        hand_made(project, "issue-42-feature")
+        g(workspace, "checkout", "-q", "-b", "issue-99-stale")
+        commit(workspace, "stale-work.txt")
+        found = detect(project, workspace)
+        assert found.state == "workspace_other"
+
+        result = repair(found, project, workspace)
+
+        assert result.ok, result.detail
+        assert g(workspace, "branch", "--show-current") == "issue-42-feature"
+        assert "issue-42-feature" in str(result.actions)
+
+    def test_stale_branch_is_preserved_after_repair(self, repos):
+        project, workspace = repos
+        hand_made(project, "issue-42-feature")
+        g(workspace, "checkout", "-q", "-b", "issue-99-stale")
+        tip = commit(workspace, "stale-work.txt")
+        found = detect(project, workspace)
+
+        repair(found, project, workspace)
+
+        branches = g(workspace, "branch", "--list", "issue-99-stale")
+        assert "issue-99-stale" in branches
+        assert g(workspace, "rev-parse", "issue-99-stale") == tip
+
+    def test_dirty_workspace_is_refused(self, repos):
+        project, workspace = repos
+        hand_made(project, "issue-42-feature")
+        g(workspace, "checkout", "-q", "-b", "issue-99-stale")
+        (workspace / "uncommitted.txt").write_text("dirty")
+        found = detect(project, workspace)
+        assert found.state == "workspace_other"
+        before = snapshot(project), snapshot(workspace)
+
+        result = repair(found, project, workspace)
+
+        assert not result.ok
+        assert result.reason == "workspace_dirty"
+        assert (snapshot(project), snapshot(workspace)) == before
+
+    def test_project_state_unchanged(self, repos):
+        project, workspace = repos
+        hand_made(project, "issue-42-feature")
+        g(workspace, "checkout", "-q", "-b", "issue-99-stale")
+        commit(workspace, "stale-work.txt")
+        before = snapshot(project)
+
+        repair(detect(project, workspace), project, workspace)
+
+        assert snapshot(project) == before
+
+    def test_workspace_branch_exists_in_workspace_checks_it_out(self, repos):
+        """When workspace already has the project's branch, check it out."""
+        project, workspace = repos
+        hand_made(project, "issue-42-feature")
+        g(workspace, "checkout", "-q", "-b", "issue-42-feature")
+        commit(workspace, "ws-work.txt")
+        g(workspace, "checkout", "-q", "-b", "issue-99-stale")
+        commit(workspace, "stale.txt")
+        found = detect(project, workspace)
+        assert found.state == "workspace_other"
+
+        result = repair(found, project, workspace)
+
+        assert result.ok
+        assert g(workspace, "branch", "--show-current") == "issue-42-feature"
 
 
 class TestAdoptableBase:

@@ -128,7 +128,7 @@ These are responses to prior decisions. Not reconciliation targets — they exec
 | R2 | **active_branch_not_checked_out** (continue) | `work_route.py:130-133` | Decision: "checkout active branch or start over" | Mechanical for `continue`: check out the branch. `start`/`next` still decide. |
 | R3 | **paused_items_all_closed** | `work_route.py:171-175` | Decision: "clear the stack" | Mechanical: clear the stack, then re-route. |
 | R4 | **queue_mismatch** (stale state.branch) | `alignment.py:92-94`, `work.py:250-259` | Decision when active item exists | Mechanical when checkout matches the active item's branch but state.branch is stale: update state.branch. |
-| R5 | **workspace_other** (clean, project on queue's branch) | `alignment.py:111-112` | Decision: "project on X, workspace on Y" | Mechanical when workspace is clean and project is on the queue's active branch: check out project's branch in workspace. Already partially handled by #684's workspace_stale but only for `project_behind` — this handles the case where both are on different feature branches. |
+| R5 | **workspace_other** (clean, project on queue's branch) | `alignment_repair.py` | Decision: "project on X, workspace on Y" | Mechanical when workspace is clean and project is on the queue's active branch: check out project's branch in workspace. Gated in `apply_alignment` the same way as `project_behind`. ✅ |
 
 ### Genuine decisions (keep as-is)
 

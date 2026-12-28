@@ -12,6 +12,10 @@
                      base branch. The stale branch is preserved. apply_alignment
                      gates this: when the queue names the workspace branch as
                      active work, the repair is blocked and a decision returned.
+  workspace_other    both repos are on different feature branches: if the
+                     workspace is clean, it is checked out to the project's
+                     branch. apply_alignment gates this: without a queue or
+                     when the queue names the workspace branch, it is a decision.
 
 Everything else `alignment.detect` reports is a decision for the user. A repair
 goes through branch_base, the same code create-branches uses, so a repaired
@@ -26,7 +30,7 @@ import branch_base
 from alignment import Alignment, _is_dirty
 from git_util import git
 
-REPAIRABLE = ("workspace_behind", "workspace_stale", "unrecorded_branch", "project_behind")
+REPAIRABLE = ("workspace_behind", "workspace_stale", "unrecorded_branch", "project_behind", "workspace_other")
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,9 @@ def repair(found: Alignment, project: Path, workspace: Path, base_branch: str = 
     if found.state == "project_behind":
         return _repair_project_behind(found, workspace, base_branch)
 
+    if found.state == "workspace_other":
+        return _repair_workspace_other(found, project, workspace, base_branch)
+
     branch = found.project_branch
     actions: list[str] = []
 
@@ -134,6 +141,32 @@ def repair(found: Alignment, project: Path, workspace: Path, base_branch: str = 
         if detail:
             actions.append(detail)
     return Repair(True, tuple(actions))
+
+
+def _repair_workspace_other(found: Alignment, project: Path, workspace: Path,
+                            base_branch: str) -> Repair:
+    """Both repos on different feature branches: check workspace out to project's branch.
+
+    The workspace is on a stale feature branch from prior work. The project is
+    on the correct branch. Same pattern as project_behind but instead of going
+    to main, the workspace joins the project's branch.
+    """
+    if _is_dirty(workspace):
+        return Repair(False, reason="workspace_dirty",
+                      detail=f"workspace on {found.workspace_branch} with uncommitted changes")
+    target = found.project_branch
+    if branch_base.branch_exists(workspace, target):
+        result = git(workspace, "checkout", "-q", target)
+        if result.returncode != 0:
+            return Repair(False, reason="checkout_refused",
+                          detail=" ".join((result.stderr or result.stdout).split()))
+        return Repair(True, (f"checked out {target} in {workspace.name} "
+                             f"(was on stale {found.workspace_branch})",))
+    ok, detail = branch_base.cut(workspace, target, base_branch)
+    if not ok:
+        return Repair(False, reason="cut_refused", detail=detail)
+    return Repair(True, (f"created {target} in {workspace.name} from {detail} "
+                         f"(was on stale {found.workspace_branch})",))
 
 
 def _repair_project_behind(found: Alignment, workspace: Path,

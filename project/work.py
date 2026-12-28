@@ -215,11 +215,11 @@ def apply_clone_guard(args: dict[str, str]) -> tuple[list[str], bool]:
 def apply_alignment(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     """Check that project and workspace agree before anything is routed.
 
-    Three states are repaired without asking (see alignment_repair). project_behind
-    is gated: repaired only when the workspace branch is stale (not the queue's
-    active branch), otherwise a decision. Any other disagreement stops with
-    ACTION=decision. Skipped for mid-pipeline calls, named starts, single-repo
-    setups, and slots.
+    Four states are repaired without asking (see alignment_repair). project_behind
+    and workspace_other are gated: repaired only when the workspace branch is
+    stale (not the queue's active branch), otherwise a decision. Any other
+    disagreement stops with ACTION=decision. Skipped for mid-pipeline calls,
+    named starts, single-repo setups, and slots.
     """
     from work_route import ROUTED
     command = args.get("command", "")
@@ -263,6 +263,12 @@ def apply_alignment(args: dict[str, str]) -> tuple[dict[str, str], list[str], bo
         tree = read_queue(_queue_dir(args))
         if tree and tree.state.get("branch", "") == found.workspace_branch:
             return decision("project_behind", found.detail)
+
+    if found.state == "workspace_other":
+        from queue_io import read_queue
+        tree = read_queue(_queue_dir(args))
+        if tree and tree.state.get("branch", "") == found.workspace_branch:
+            return decision("workspace_other", found.detail)
 
     if found.state not in REPAIRABLE:
         return decision(found.state, found.detail)
