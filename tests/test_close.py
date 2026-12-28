@@ -441,6 +441,13 @@ class TestStamp:
         repo = tmp_path / "project"
         _init_repo(repo)
         _create_branch_with_commit(repo, "issue-1-feat")
+        _checkout(repo, "main")
+        subprocess.run(
+            ["git", "-C", str(repo), "merge", "--ff-only", "issue-1-feat"],
+            capture_output=True, check=True)
+        landed_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main"],
+            capture_output=True, text=True, check=True).stdout.strip()
 
         target = CloseTarget(
             repo=repo, branch="issue-1-feat", base_branch="main",
@@ -448,12 +455,12 @@ class TestStamp:
             push_target="origin", mirror_target="",
             is_workspace=False,
         )
-        stamp(target, "abc123")
+        stamp(target, landed_sha)
 
         _checkout(repo, "issue-1-feat")
         msg = _last_commit_msg(repo)
         assert msg.startswith("chore: branch closed")
-        assert "abc123" in msg
+        assert landed_sha in msg
         assert "main" in msg
 
     def test_stamp_idempotent(self, tmp_path: Path) -> None:
@@ -462,6 +469,13 @@ class TestStamp:
         repo = tmp_path / "project"
         _init_repo(repo)
         _create_branch_with_commit(repo, "issue-1-feat")
+        _checkout(repo, "main")
+        subprocess.run(
+            ["git", "-C", str(repo), "merge", "--ff-only", "issue-1-feat"],
+            capture_output=True, check=True)
+        landed_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main"],
+            capture_output=True, text=True, check=True).stdout.strip()
 
         target = CloseTarget(
             repo=repo, branch="issue-1-feat", base_branch="main",
@@ -469,12 +483,99 @@ class TestStamp:
             push_target="origin", mirror_target="",
             is_workspace=False,
         )
-        stamp(target, "abc123")
+        stamp(target, landed_sha)
         count_after_first = _commit_count(repo, "issue-1-feat")
 
-        stamp(target, "abc123")
+        stamp(target, landed_sha)
         count_after_second = _commit_count(repo, "issue-1-feat")
         assert count_after_second == count_after_first
+
+    def test_stamp_refuses_when_content_not_on_base(self, tmp_path: Path) -> None:
+        """#679: stamp must verify content is on the base branch before stamping."""
+        from close import stamp, CloseTarget
+
+        repo = tmp_path / "project"
+        _init_repo(repo)
+        _create_branch_with_commit(repo, "issue-1-feat")
+        _checkout(repo, "main")
+
+        target = CloseTarget(
+            repo=repo, branch="issue-1-feat", base_branch="main",
+            transport="direct", canonical=None,
+            push_target="origin", mirror_target="",
+            is_workspace=False,
+        )
+        main_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main"],
+            capture_output=True, text=True, check=True).stdout.strip()
+
+        with pytest.raises(RuntimeError, match="not on.*main"):
+            stamp(target, main_sha)
+
+        result = subprocess.run(
+            ["git", "-C", str(repo), "log", "-1", "--format=%s", "issue-1-feat"],
+            capture_output=True, text=True, check=True)
+        assert not result.stdout.strip().startswith("chore: branch closed"), (
+            "stamp was written even though content is not on main")
+
+    def test_stamp_succeeds_when_content_is_on_base(self, tmp_path: Path) -> None:
+        """#679: stamp accepts when content has been landed on the base branch."""
+        from close import stamp, CloseTarget
+
+        repo = tmp_path / "project"
+        _init_repo(repo)
+        _create_branch_with_commit(repo, "issue-1-feat")
+        _checkout(repo, "main")
+        subprocess.run(
+            ["git", "-C", str(repo), "merge", "--ff-only", "issue-1-feat"],
+            capture_output=True, check=True)
+        landed_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main"],
+            capture_output=True, text=True, check=True).stdout.strip()
+
+        target = CloseTarget(
+            repo=repo, branch="issue-1-feat", base_branch="main",
+            transport="direct", canonical=None,
+            push_target="origin", mirror_target="",
+            is_workspace=False,
+        )
+        stamp(target, landed_sha)
+
+        result = subprocess.run(
+            ["git", "-C", str(repo), "log", "-1", "--format=%s", "issue-1-feat"],
+            capture_output=True, text=True, check=True)
+        assert result.stdout.strip().startswith("chore: branch closed")
+
+
+class TestStampVerification:
+    """#679: hand-made stamps and stamps naming unrelated commits must not be
+    trusted by _branch_landed or reconcile_stamps."""
+
+    def test_hand_made_stamp_on_unlanded_branch(self, tmp_path: Path) -> None:
+        """A branch stamped by hand whose content is not on main must not
+        be accepted as landed by reconcile_stamps."""
+        from close import reconcile_stamps
+
+        repo = tmp_path / "project"
+        _init_repo(repo)
+        _create_branch_with_commit(repo, "issue-1-feat")
+        subprocess.run(
+            ["git", "-C", str(repo), "commit", "--allow-empty",
+             "-m", "chore: branch closed — landed as fake on main"],
+            capture_output=True, check=True)
+        _checkout(repo, "main")
+
+        main_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main"],
+            capture_output=True, text=True, check=True).stdout.strip()
+
+        import closure_refs
+        closure_refs.record(repo, "issue-1-feat",
+                            landed_sha=main_sha, base_branch="main")
+
+        warnings = reconcile_stamps(repo)
+        assert any("issue-1-feat" in w for w in warnings), (
+            f"expected warning for hand-stamped branch, got: {warnings}")
 
 
 # --- advance tests ---

@@ -544,10 +544,16 @@ def verify_landing_advanced(landed: dict) -> list[str]:
 
 
 def reconcile_stamps(workspace: Path) -> list[str]:
-    """Verify every closed branch's landed SHA is reachable from current main.
+    """Verify every closed branch's content is on the base branch.
 
-    Returns warning strings for stamps whose SHA is not an ancestor of main.
+    Two checks per branch:
+    1. The landed SHA from the closure ref must be reachable from the base branch
+    2. The branch's actual content must be on the base branch (via landed_check)
+
+    Returns warning strings for branches that fail either check.
     """
+    import landed_check
+
     warnings: list[str] = []
     closed = closure_refs.list_closed(workspace)
     if not closed:
@@ -564,6 +570,21 @@ def reconcile_stamps(workspace: Path) -> list[str]:
             warnings.append(
                 f"{branch}: stamp SHA {sha[:12]} is not reachable from {base} — "
                 f"the stamp disagrees with what is on main")
+            continue
+        if not _branch_exists(workspace, branch):
+            continue
+        tip = _rev_parse(workspace, branch)
+        if not tip or _is_stamp_commit(workspace, branch):
+            parent = _rev_parse(workspace, f"{branch}~1") if tip else ""
+            if parent:
+                tip = parent
+            else:
+                continue
+        result = landed_check.content_on_base(workspace, tip, base)
+        if not result.landed:
+            warnings.append(
+                f"{branch}: stamped closed but content not on {base} "
+                f"({result.describe()})")
     return warnings
 
 
@@ -845,6 +866,15 @@ def _issue_trailer(issue: str, repo: Optional[Path] = None) -> str:
 def stamp(target: CloseTarget, landed_sha: str, issue: str = "") -> None:
     if _is_stamp_commit(target.repo, target.branch):
         return
+
+    import landed_check
+    branch_tip = _rev_parse(target.repo, target.branch)
+    if branch_tip:
+        result = landed_check.content_on_base(target.repo, branch_tip, target.base_branch)
+        if not result.landed:
+            raise RuntimeError(
+                f"{target.repo.name}: refusing to stamp {target.branch} — "
+                f"content not on {target.base_branch} ({result.describe()})")
 
     with canonical_sync.checked_out(target.repo, target.branch) as tree:
         result = _git(tree, "commit", "--allow-empty",
