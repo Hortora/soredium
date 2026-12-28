@@ -666,6 +666,103 @@ def _is_active_branch_stamped(queue, args: dict[str, str]) -> bool:
     return result.stdout.strip().startswith("chore: branch closed")
 
 
+def apply_reconciliation(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
+    """Mechanically fix known misalignments before routing (#686).
+
+    Runs after alignment, before response handlers and routing. Each pattern
+    has only one valid answer — no decision prompt needed. When a pattern is
+    reconciled, args are updated so downstream gates see clean state.
+    """
+    from work_route import ROUTED
+    command = args.get("command", "")
+    if command not in ROUTED or args.get("step_done"):
+        return args, [], False
+
+    from queue_io import read_queue
+    queue_dir = _queue_dir(args)
+    queue = read_queue(queue_dir)
+    if queue is None:
+        return args, [], False
+
+    branch = args.get("branch", "")
+    base = args.get("base_branch", "main")
+    lines: list[str] = []
+    result = dict(args)
+
+    from reconcile import (reconcile_stale_active, reconcile_paused_all_closed,
+                           reconcile_queue_mismatch, reconcile_active_not_checked_out)
+
+    # R1: stale_active_item — branch stamped closed but item still active
+    stamped = _is_active_branch_stamped(queue, args)
+    r1 = reconcile_stale_active(queue, stamped=stamped)
+    if r1:
+        queue_file = _decided_queue_file(args)
+        if queue_file:
+            mark_done_cmd = ["python3", str(_PLAN_MANAGER), "mark-done",
+                             str(queue_file), f"branch={r1['branch']}"]
+            project = args.get("project", "")
+            if project:
+                mark_done_cmd.append(f"repo={project}")
+            run_script(mark_done_cmd, workspace=queue_file.parent)
+            lines.append(f"RECONCILED=stale_active_item ref={r1['ref']} "
+                         f"branch={r1['branch']}")
+
+    # R3: paused_items_all_closed — all paused branches belong to closed items
+    paused = _read_paused_branches(args)
+    r3 = reconcile_paused_all_closed(queue, paused)
+    if r3:
+        workspace = args.get("workspace", "")
+        if workspace:
+            stack_file = Path(workspace) / ".pause-stack"
+            if stack_file.exists():
+                stack_file.unlink()
+                result["stack_depth"] = "0"
+                lines.append(f"RECONCILED=paused_items_all_closed "
+                             f"branches={','.join(r3['branches'])}")
+
+    # R4: queue_mismatch — checkout matches active item but state.branch is stale
+    effective_branch = "" if args.get("on_main") == "yes" else branch
+    r4 = reconcile_queue_mismatch(queue, branch=effective_branch, base_branch=base)
+    if r4:
+        queue_file = _decided_queue_file(args)
+        if queue_file:
+            set_state_cmd = ["python3", str(_PLAN_MANAGER), "set-state",
+                             str(queue_file), "key=branch",
+                             f"value={r4['new_branch']}"]
+            run_script(set_state_cmd, workspace=queue_file.parent)
+            lines.append(f"RECONCILED=queue_mismatch "
+                         f"old={r4['old_branch']} new={r4['new_branch']}")
+
+    # R2: active_branch_not_checked_out — on base, active item has a branch
+    r2 = reconcile_active_not_checked_out(
+        queue, command=command, branch=effective_branch, base_branch=base)
+    if r2:
+        target = r2["target_branch"]
+        from git_util import git
+        checked_out = []
+        for repo_key in ("project", "workspace"):
+            repo_path = args.get(repo_key, "")
+            if not repo_path or not Path(repo_path).is_dir():
+                continue
+            current = git(Path(repo_path), "branch", "--show-current")
+            if current.stdout.strip() == target:
+                continue
+            exists = git(Path(repo_path), "rev-parse", "--verify",
+                         f"refs/heads/{target}")
+            if exists.returncode != 0:
+                continue
+            checkout = git(Path(repo_path), "checkout", "-q", target)
+            if checkout.returncode == 0:
+                checked_out.append(repo_key)
+        if checked_out:
+            result["branch"] = target
+            result["on_main"] = "no"
+            lines.append(f"RECONCILED=active_branch_not_checked_out "
+                         f"target={target} repos={','.join(checked_out)}")
+
+    return result, lines, False
+
+
 def apply_route(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]:
     """Turn `continue`/`next` into the pipeline the queue calls for.
 
@@ -1683,6 +1780,9 @@ def main() -> int:
     if stop:
         trace_stop(args, alignment_lines)
         return 0
+    args, reconcile_lines, _ = apply_reconciliation(args)
+    for line in reconcile_lines:
+        print(line)
     args, gate_lines, gate_stop = apply_move_on_gate(args)
     for line in gate_lines:
         print(line)
