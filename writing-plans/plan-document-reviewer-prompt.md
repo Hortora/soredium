@@ -24,6 +24,23 @@ Subagent (general-purpose):
     | Task Decomposition | Tasks have clear boundaries, steps are actionable |
     | Buildability | Could an engineer follow this plan without getting stuck? |
 
+    ## Composition
+
+    | Check | What to look for |
+    |-------|-----------------|
+    | Test level coverage | Every test level in the strategy has at least one plan task |
+    | System verification | Plan ends with a task that boots/assembles the real system |
+    | Code block accuracy | Types in code blocks exist with correct signatures |
+    | Dependency reachability | Each task's module can import its "Consumes" types |
+    | Circular builds | New dependencies don't create cycles in the build graph |
+    | Wiring completeness | Every component needing discovery has a wiring step |
+    | Connection preservation | No task removes a connection point without verification |
+
+    **Pre-Phase-2 plans:** If no task has an `Interfaces` block, emit:
+    "Plan predates Phase 2 composition format — Interfaces-based checks
+    skipped." Skip wiring completeness, connection preservation, and
+    dependency reachability checks. Run the remaining checks.
+
     ## Calibration
 
     **Only flag issues that would cause real problems during implementation.**
