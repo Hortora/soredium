@@ -199,19 +199,18 @@ def _detect_fork_model(repo: Path) -> tuple[str, str]:
 
 
 def discover_active_branches(workspace: Path, queue) -> list[str]:
-    """Return branches to close. queue.branch + slot siblings."""
-    branches = []
+    """Return branches to close: only the branch the queue state names.
+
+    An earlier version also discovered branches from slot repo checkouts,
+    but that picked up branches belonging to other items when the active
+    item was never branched (create_branches failed). The queue state's
+    branch field is the single source of truth for the active item's
+    branch. When it is empty the item has no branch to close.  Refs #663.
+    """
     state_branch = queue.state.get("branch", "")
     if state_branch:
-        branches.append(state_branch)
-
-    slot_repos = _get_slot_repos_if_slot(workspace)
-    for repo_path in slot_repos:
-        current = _current_branch(repo_path)
-        if current and current != "main" and current not in branches:
-            branches.append(current)
-
-    return branches
+        return [state_branch]
+    return []
 
 
 def _current_branch(repo: Path) -> str:

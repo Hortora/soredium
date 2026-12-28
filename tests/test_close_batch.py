@@ -881,3 +881,79 @@ class TestSlotCoordinationBranch:
 
         assert not result.success
         assert any("exists in no repo" in e for e in result.errors)
+
+
+class TestActiveItemNeverBranched:
+    """#663: when the active item was never branched (create_branches failed),
+    the ceremony must not discover branches from other items via slot repo
+    checkout state."""
+
+    @pytest.fixture
+    def slot(self, tmp_path):
+        """A slot with a project repo (clone of canonical) and a workspace repo.
+
+        The project repo is cloned from canonical so they share history and
+        canonical_sync can land branches.
+        """
+        canonical = _init_repo(tmp_path / "canonical")
+        slot_root = tmp_path / "slot"
+        slot_root.mkdir()
+        (slot_root / ".slot").write_text("# Slot\n")
+        subprocess.run(["git", "clone", "-q", "--template=",
+                         str(canonical), str(slot_root / "project")],
+                        capture_output=True, check=True)
+        proj = slot_root / "project"
+        _git(proj, "remote", "rename", "origin", "local")
+        ws = _init_repo(slot_root / "workspace")
+        (ws / ".workspace").write_text("")
+        (ws / "proj").symlink_to(proj)
+        _git(ws, "add", ".")
+        _git(ws, "commit", "-m", "workspace init")
+        return proj, ws, slot_root
+
+    def _close_slot(self, proj, ws, slot_root):
+        with patch("close.discover_repo_topology") as m, \
+             patch("close._detect_slot_root", return_value=slot_root), \
+             patch("close._slot_dir_of", return_value=slot_root):
+            m.return_value = [(proj, "main", "two-hop", slot_root.parent / "canonical",
+                               "origin", "")]
+            return close(ws)
+
+    def test_slot_repo_checkout_not_attributed_to_unbranched_active_item(self, slot):
+        """Bug: in a slot, a pushed-down item's branch leaks into the active
+        entry via slot repo checkout discovery. The ceremony then lands it
+        under the active item's issue, closing the wrong issue."""
+        proj, ws, slot_root = slot
+        pre = _main(proj)
+        _branch(proj, "branch-a", {"one.txt": "1"})
+        _git(proj, "checkout", "branch-a")
+
+        # A is pushed down (open, NOT done), B is active but never branched
+        _queue(ws, [("test/repo#2", ""), ("test/repo#1", "")],
+               active="test/repo#2", branch="")
+
+        result = self._close_slot(proj, ws, slot_root)
+
+        assert _main(proj) == pre, "nothing should have landed"
+        assert "test/repo#2" not in result.closed_items, (
+            "the active item should not be closed — it was never branched")
+        assert "test/repo#1" not in result.closed_items, (
+            "the pushed-down item should not be closed either")
+
+    def test_done_item_lands_while_active_unbranched_in_slot(self, slot):
+        """The done_branches filter correctly prevents the done item's branch
+        from leaking into the active entry — even in a slot."""
+        proj, ws, slot_root = slot
+        pre = _main(proj)
+        _branch(proj, "branch-a", {"one.txt": "1"})
+        _git(proj, "checkout", "branch-a")
+
+        # A is done on branch-a, B is active but never branched
+        _queue(ws, [("test/repo#1", "branch-a"), ("test/repo#2", "")],
+               active="test/repo#2", branch="")
+
+        result = self._close_slot(proj, ws, slot_root)
+
+        assert result.success, result.errors
+        assert result.closed_items == ["test/repo#1"]
+        assert _state(ws)["test/repo#2"] == (False, True, "")
