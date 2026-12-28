@@ -65,12 +65,13 @@ conversation" is not an acceptable disposition.
 
 ## Decisions
 
-13 decisions captured in `specs/issue-690-skill-chain-quality/decisions.md`.
+13 decisions captured in `$WORKSPACE/specs/issue-690-skill-chain-quality/decisions.md`
+(same `$WORKSPACE` convention as brainstorming artifacts — see §1).
 Key choices:
 
 | # | Decision | Choice |
 |---|----------|--------|
-| D1 | Scope | Full set — all 9 issues as one coherent body |
+| D1 | Scope | Full set — all 10 issues as one coherent body |
 | D2 | Grounding requirement | Always required — IntelliJ is a hard gate |
 | D3 | Architecture | Shared grounding phase — model feeds downstream |
 | D4 | Friction UX | Inline interrupts — friction surfaces as found |
@@ -89,8 +90,20 @@ Key choices:
 ### When it runs
 
 New phase in brainstorming, between context-gathering and clarifying
-questions. Gate: IntelliJ MCP must be available. If unavailable,
-brainstorming stops — the model is not optional.
+questions.
+
+**Gate (scale-conditional):**
+- **M+ work (multi-module or multi-repo):** IntelliJ MCP must be available.
+  If unavailable, brainstorming stops — the grounding model is not optional
+  at this scale.
+- **XS/S work (model skipped per scale-aware gating below):** IntelliJ is
+  preferred for code navigation but is not a hard gate. Brainstorming
+  continues if unavailable, with IDE-dependent steps omitted. The structural
+  composition check (D10) still runs — it is LLM-only and requires no IDE.
+
+Note: code block verification (self-review step 7) and dependency
+reachability verification (step 8) in writing-plans DO use the IDE and
+still apply to XS/S work via writing-plans, not brainstorming.
 
 ### What it captures
 
@@ -115,11 +128,29 @@ packages and their apparent responsibility. Source: `ide_file_structure` on
 the module root. This is a quick scan, not an exhaustive type inventory.
 
 **Existing SPIs and interfaces.** Architectural connection points — the
-interfaces and abstract types that define module boundaries. Identified by
-package convention (`*.spi.*`, `*.api.*`, `*.contract.*`) or naming
-convention (`*SPI`, `*Service`, `*Provider`, `*Registry`), NOT by LLM
-judgment about what "looks like" an SPI. If a project uses explicit SPI
-markers (e.g., `@SPI` annotation), those take precedence.
+interfaces and abstract types that define module boundaries. Discovery is
+mechanical (package/naming conventions or explicit markers), not LLM
+judgment about what "looks like" an SPI.
+
+Per-language discovery conventions:
+
+| Language | Discovery mechanism |
+|----------|-------------------|
+| Java/Kotlin | Packages `*.spi.*`, `*.api.*`, `*.contract.*`; names `*SPI`, `*Service`, `*Provider`, `*Registry`; `@SPI` annotation (takes precedence when present) |
+| TypeScript | Exported interfaces from barrel files (`index.ts`); names `I*Service`, `*Provider`, `*Registry`; explicit `// @spi` JSDoc; `entry_points` in `package.json` |
+| Python | `abc.ABC` subclasses; `Protocol` classes; `entry_points` in `pyproject.toml`; names `*Service`, `*Provider`, `*Registry` |
+| Go | Interface types in `*.go` files in packages named `*iface`, `*contract`, `*port`; names `*Service`, `*Provider` |
+
+For projects using none of these conventions, the SPI Inventory section
+remains empty with a note: "No conventional SPI markers detected." An
+empty inventory is not an error; it means discovery is LLM-only for this
+project type, with the associated reliability caveat acknowledged.
+
+The prohibition on LLM judgment applies to SPI inventory **construction**
+only. When the model is consumed downstream (e.g., the §5 duplication
+scan), LLM semantic reasoning is explicit and expected — the model must
+faithfully record what convention-based discovery finds; downstream
+consumers may reason about what that inventory means.
 
 ### Scope
 
@@ -133,15 +164,36 @@ Enough for reachability and circularity checks. Transitive cycles through
 distant repos (A->B->C->D->A where B and C aren't direct neighbours) are
 not caught — this is an acknowledged limitation.
 
-### Format
+### Schema (normative)
+
+`$WORKSPACE` resolves as defined in brainstorming/SKILL.md §Artifact Directory: use
+`NOTES_PATH` from ctx.py when set (`.notes/` worktree), fall back to `WORKSPACE`
+when empty. This is the same resolution used by all brainstorming and writing-plans
+artifacts — the codebase model lives alongside decisions.md and test-strategy.md.
 
 Markdown document: `$WORKSPACE/specs/<branch>/codebase-model.md`.
-Human-readable sections with structured content:
+Human-readable sections with structured content. The sections and table
+headers below are **normative** — the schema is fixed so that consuming
+skills can rely on stable structure rather than inferring it.
+
+**Required sections** (must be present even if empty; consuming skills validate
+before use):
+- `## Dependency Graph` — table with columns: From, To, Scope, Source
+- `## Tier Assignments` — table with columns: Repo/Module, Tier, Source
+- `## Package Structure` — subsections per module with bullet-list packages
+- `## SPI Inventory` — table with columns: SPI, Module, Package, Discovery
+
+**Load-time validation:** When writing-plans loads the model, it verifies
+all four sections are present with their expected headers. If validation
+fails (missing section or column mismatch), writing-plans treats the model
+as invalid, prompts: "Codebase model schema invalid — rebuild?", and waits
+for the response before proceeding.
 
 ```markdown
 # Codebase Model — <branch>
 
 Built: <ISO-8601>
+Format-Version: 1
 Scope: <list of repos/modules>
 
 ## Dependency Graph
@@ -181,6 +233,16 @@ LLM's prompt). There is no structured query layer — "queries against the
 model" means the LLM reads the model and reasons about it. The structured
 format (tables, consistent sections) makes this reasoning reliable.
 
+**Consuming skill contract.** Consuming skills (writing-plans, design-review,
+plan-reviewer) must treat missing sections as empty rather than erroring.
+A model without a Tier Assignments section means no tier structure is
+declared — not that the model is broken. The `Format-Version` field tracks
+schema evolution: a consuming skill encountering an unknown format version
+warns the user and rebuilds the model rather than reasoning over a stale
+schema. The staleness check (commit-timestamp comparison) covers both data
+drift and format drift — any spec change that alters the model format
+should trigger a model rebuild as part of the spec change itself.
+
 ### Invalidation
 
 The model is built during brainstorming and consumed during writing-plans
@@ -196,7 +258,7 @@ and reviews. If writing-plans runs in a different session:
 
 | Work scope | Grounding model |
 |-----------|----------------|
-| XS/S, single module | Skip model building. Structural ratio check (D10) still runs. |
+| XS/S, single module | Skip model building. Structural ratio check (D10) still runs — data source is the plan itself (see §3). |
 | M, multi-module | Build for target modules + neighbours |
 | L/XL, multi-repo | Build for active repos + neighbours |
 
@@ -206,6 +268,13 @@ decisions against it. The escalation triggers a full grounding pass, not
 just forward-looking checks.
 
 ## 2. Friction Detection and Disposition
+
+This section is the **canonical definition** of the disposition mechanism.
+The per-skill sections in §2 (Friction in writing-plans, Friction in
+executing-plans) and §9 reference this definition — they do not re-implement
+it. Implementation uses a shared prompt section (e.g.,
+`friction-disposition-prompt.md`) included verbatim by all three skills;
+changes to the presentation update one file, not three.
 
 ### Triggering
 
@@ -243,9 +312,19 @@ reachable from agency-core (only qhorus-api is a dependency).
   Additive, non-breaking. Cost: 1 file in qhorus.
 - Local workaround: Create GovernanceDetection interface in agency-core.
   Creates a parallel abstraction that qhorus doesn't know about.
+- Accept as-is: This coupling is intentional and acknowledged. Captured in
+  decisions.md as an accepted tradeoff with rationale.
 
 Stage: pre-release — upstream fix recommended.
 ```
+
+Three dispositions are always available. "Accept as-is" is not a silent bypass
+— it still requires a decisions.md entry that documents the rationale. It covers
+the case where neither option applies: the friction is a known, intentional
+design choice (e.g., a deliberate circular dependency that is managed by a
+separate abstraction layer, or a tier violation that the architecture has
+explicitly carved out). Without this path, the disposition mechanism creates a
+false binary that cannot represent valid intentional design.
 
 ### Stage-aware recommendations
 
@@ -255,15 +334,35 @@ Stage: pre-release — upstream fix recommended.
 | released, additive change | Upstream fix. Non-breaking, low risk. |
 | released, breaking change | Present trade-offs. Never silently choose local. |
 
-The stage reads from CLAUDE.md's `**Stage:**` field. The user always sees
-both options regardless of stage — stage affects the recommendation, not
-the visibility.
+The stage reads from CLAUDE.md's `**Stage:**` field. If the field is absent,
+default to `pre-release` — most projects are under active development and the
+upstream-fix recommendation is correct more often than not. The user can override
+by declaring the stage. The user always sees all options regardless of stage
+— stage affects the recommendation, not the visibility.
 
 ### Recording
 
-Each disposition is captured in `decisions.md` as a design decision with
-both options and rationale. If upstream is chosen, a GitHub issue is filed
-on the target repo immediately (D5: issue-first tracking).
+Each disposition is captured in `decisions.md` using the existing D<N>
+format, with a mandatory `**Type:** disposition` field to distinguish it
+from design approach decisions:
+
+```markdown
+### D7 — GovernanceActDetector reachability
+
+**Type:** disposition
+**Choice:** Upstream fix — add GovernanceDetection SPI to qhorus-api
+**Alternatives:** Local workaround in agency-core
+**Rationale:** Pre-release; parallel abstraction has high drift cost
+**Status:** OPEN → issue:qhorus-api#45 filed
+```
+
+Entries without an explicit `**Type:**` field are treated as design
+approach decisions (equivalent to `**Type:** approach`). The authoring-review
+coherence check ("verify every friction has a disposition") filters by
+`**Type:** disposition` — no LLM interpretation of content required.
+
+If upstream is chosen, a GitHub issue is filed on the target repo
+immediately (D5: issue-first tracking) and referenced in the Status field.
 
 ### Friction in writing-plans
 
@@ -275,11 +374,18 @@ If local workaround is chosen, the task documents why.
 ### Friction in executing-plans
 
 When implementation discovers a plan deviation (type doesn't match,
-dependency missing), the skill pauses and surfaces the choice. If upstream
-fix is chosen, the current task pauses, the upstream fix is implemented
-(or filed as an issue), and the task resumes. If local workaround is
-chosen, the deviation is captured as a ruling in the ledger AND filed as
-an issue for the proper fix.
+dependency missing), executing-plans makes a **ruling** — it does not pause
+for a human choice. The ruling is: apply local workaround and immediately
+file an issue for the proper fix. This is consistent with executing-plans'
+"rulings not stalls" philosophy: the disposition choice belongs to plan
+review time, not execution time. By the time a plan task runs, the plan
+has been reviewed and approved; a mid-execution pause to relitigate a
+design decision breaks task flow. The workaround is captured in the
+execution ledger; the proper fix is tracked as a GitHub issue.
+
+The interactive disposition (presenting both options with stage-aware
+recommendation) applies only to brainstorming and writing-plans, where the
+plan is still being shaped and human choice has the highest leverage.
 
 ## 3. Composition-Aware Planning
 
@@ -322,18 +428,29 @@ implements integration-level tests.
 
 ### Structural composition check
 
-New self-review check: count component-creation tasks vs.
-wiring/integration tasks. The ratio indicates whether the plan addresses
-composition:
+New self-review check: verify that every component-producing task has
+a corresponding wiring/discovery step in the plan. The check is structural —
+it uses the **Interfaces** block fields, not LLM classification of task titles.
 
-| Pattern | Assessment |
-|---------|-----------|
-| 13 component tasks, 0 integration tasks | Plan defect — composition missing |
-| 10 component tasks, 3 integration tasks | Acceptable — verify integration tasks cover the critical paths |
-| 5 component tasks, 5 integration/wiring tasks | Well-balanced |
+**Rule:** Any task with an `Interfaces.Produces` entry must be paired with
+a plan task (the same task or a later task) that has an
+`Interfaces.Discovery` entry referencing that component. A `Produces` entry
+with no matching `Discovery` entry anywhere in the plan is the composition defect.
 
-The LLM can detect this pattern mechanically. It should flag the defect
-before the human runs the app.
+The ratio pattern (component tasks vs. wiring tasks) is a useful
+*description* of the defect, not the detection mechanism:
+
+| Pattern | What it means |
+|---------|--------------|
+| 13 Produces entries, 0 Discovery entries | Plan defect — composition missing |
+| 10 Produces entries, 3 Discovery entries | Acceptable — verify Discovery entries cover the critical paths |
+| 5 Produces entries, 5 Discovery entries | Well-balanced |
+
+No grounding model is required — the plan itself is the data source. For
+M+ tasks the grounding model provides additional validation (confirming
+wiring targets are reachable), but the ratio check is always plan-driven.
+This mechanical field check catches the fsitrading#82 failure mode
+regardless of how tasks are titled.
 
 ### Destructive composition check
 
@@ -341,14 +458,22 @@ When a plan task modifies a file that contains connection points (CDI
 producers, route registrations, service registrations, DOM mount elements),
 the plan must include a step that verifies the connections are preserved.
 
-Connection-point detection uses targeted IDE queries during plan writing:
-- `@Produces`, `@ApplicationScoped`, `@Path`, `@Route` — searchable via IDE
-- DOM elements: limited mechanical detection. For UI projects, recommend
-  naming conventions (e.g., `data-connection="workflow-view"` attribute)
-  to make connection points searchable.
+The self-review check is **mandatory**: "does any task touch a file containing
+connection points without a corresponding verification step?" The check always
+runs. What varies is how reliably connection points can be *detected*:
 
-The self-review checks: "does any task touch a file containing connection
-points without a corresponding verification step?"
+- **Java/CDI annotations** (`@Produces`, `@ApplicationScoped`, `@Path`, `@Route`):
+  mechanical detection via IDE symbol search. Reliable.
+- **DOM connection points** (HTML elements wiring JS to the page): IDE does not
+  index HTML attributes. Detection is advisory — the check recommends naming
+  conventions (e.g., `data-connection="workflow-view"`) to make future detection
+  mechanical. If a UI project has not adopted naming conventions, the check
+  degrades to a manual prompt: "Does any modified file contain DOM connection
+  points? If so, add a verification step."
+
+The check's mandatory status is unaffected by detection reliability. When
+mechanical detection fails, the check surfaces a manual verification prompt
+rather than silently passing.
 
 ### System verification task
 
@@ -360,7 +485,7 @@ verification type is determined by project type (from CLAUDE.md):
 | Java/Quarkus | Boot the application, verify new components are assembled |
 | TypeScript/React | Run in browser, navigate to feature, verify renders and workflow completes |
 | Python CLI | Run the command with real arguments, verify output |
-| Library | Consuming test that imports and exercises the public API |
+| Library | Publish to local Maven/npm repo; a minimal consumer project imports and exercises the new public API surface. This is the library equivalent of system assembly — it proves the artifact is importable and the API works as a consumer would call it, not just as the library's own tests call it. |
 | Mixed (Java + TS) | Both backend boot AND browser verification |
 
 Detection: use CLAUDE.md `**Type:**` field. For ambiguous cases (e.g.,
@@ -369,7 +494,27 @@ the verification type. Do not rely on file-extension scanning.
 
 ### Repo Responsibilities (multi-repo plans)
 
-Plans spanning multiple repos include a header section:
+Plans spanning multiple repos include two additions:
+1. A `**Repos:** <list>` field in the plan header (alongside Title, Issue, Scale)
+2. A Repo Responsibilities section
+
+The plan-reviewer uses the `**Repos:**` field as the signal: if it lists more
+than one repo, the Repo Responsibilities section is required. If the section
+is absent but `**Repos:**` lists multiple repos, that is a plan defect —
+the reviewer does not need to infer from task content. Single-repo plans
+omit both.
+
+Example plan header:
+
+```markdown
+# Plan: Governance Interceptor Chain
+
+**Issue:** casehub-core#45
+**Scale:** M
+**Repos:** agency-core, qhorus-api, fsitrading
+```
+
+The Repo Responsibilities section:
 
 ```markdown
 ## Repo Responsibilities
@@ -384,7 +529,20 @@ Plans spanning multiple repos include a header section:
 The self-review checks: does each type live in the right repo per the
 platform's tier model? Does any new type duplicate an existing capability?
 
+Note: this self-review is the *declaration pass* — it verifies the assignments
+the author wrote in the Repo Responsibilities table are internally consistent.
+The *architectural coherence check* in §5 (writing-plans step 9) is the
+*semantic verification pass* — it cross-checks those assignments against the
+tier model and SPI inventory from the grounding model. They are distinct:
+one validates the table's internal logic, the other validates its claims
+against external reality.
+
 ## 4. Plan Accuracy Verification
+
+Steps 7–9 below are appended to the existing 6-step self-review checklist in
+writing-plans/SKILL.md. Steps 1–6 (proportion check, spec coverage, placeholder
+scan, type consistency, tooling safety scan, test coverage check) are unchanged
+— the new steps extend the checklist, they don't replace it.
 
 ### Code block verification (self-review step 7)
 
@@ -412,6 +570,30 @@ from the target module:
    task's target module
 3. If unreachable: fire the disposition mechanism (D4) — present
    upstream-vs-local options with stage-aware recommendation
+
+### Self-review execution order and failure handling
+
+Steps 6–9 execute in fixed order: **6 → 7 → 8 → 9**. This order is
+intentional: structural gaps (step 6) are cheapest to fix before IDE calls
+run (steps 7, 8), and coherence (step 9) must re-evaluate after dispositions
+in step 8 may have changed the plan.
+
+| Step | On failure | Plan can proceed? |
+|------|-----------|------------------|
+| 6 — test level coverage | Flags gap; must add tasks or record override with rationale | No, unless override recorded |
+| 7 — code block verification | Rewrites code block with verified signature OR annotates as `[TBD — type not found]` | Yes, with TBD annotation visible |
+| 8 — dependency reachability | Fires disposition (§2); disposition must be recorded | No, until disposition recorded |
+| 9 — architectural coherence | Captures as design decision (see §5); never silently skips | Yes, once decision recorded |
+
+**IDE call batching.** Steps 7 and 8 both call `ide_find_class`. Batch all
+`ide_find_class` lookups for both steps before checking reachability — one
+pass through all boundary types, then apply step 7 (signature check) and
+step 8 (reachability check) per type. This avoids redundant round trips.
+
+**Disposition ripple.** If step 8's disposition adds new types to the plan
+(e.g., a new upstream SPI that the plan now declares as a dependency),
+re-run step 9 against the updated plan. Step 9's coherence check is
+invalidated by plan changes from step 8.
 
 ## 5. Architectural Coherence
 
@@ -484,13 +666,38 @@ Each authoring check has a corresponding review dimension:
 | Circularity checked | Structure: independently walk the graph |
 | Composition ratio OK | Composition: verify ratio and wiring |
 | Code blocks verified | Composition: independently verify types |
-| Connections preserved | Robustness: verify no connections removed |
+| Connections preserved | Composition: verify no tasks remove connection points without verification |
 | Test level coverage | Composition: verify coverage per level |
+
+Connection preservation is a plan-document structural check — does any task
+modify a file containing connection points without a verification step? This
+is plan-level static analysis, not a runtime failure mode analysis. It belongs
+in the Composition dimension (which already owns the composition checklist in
+plan-reviewer, including the "Connection preservation" row). The Robustness
+dimension continues to own runtime failure modes, error paths, and edge cases
+— routing connection preservation there would conflate structural plan analysis
+with runtime correctness concerns.
+
+Review dimensions used above: Structure, Coherence, Composition (new, added
+by §6), and Robustness are all existing dimensions in design-review/SKILL.md.
+No new dimensions are introduced.
 
 The grounding model is passed to design-review via `--arch-files`. The
 review reads the model and independently verifies the design against it.
 
+**Maintenance obligation.** This pairing table is maintained documentation,
+not enforced structure — markdown skills have no enforcement mechanism
+available. When adding or modifying authoring steps (§§1–5), update this
+table and add a corresponding review dimension. A change to authoring
+coverage that omits this update leaves a review gap that is explicit by
+omission rather than invisible by convention.
+
 ## 7. Knowledge Retention
+
+**Architectural note.** §7 is independent of the grounding model (§§1–6).
+The session-end guard and per-skill tracking enhancements require no
+codebase model, no IDE gate, and no friction detection infrastructure. Issue
+#699 has no blocking dependency on issues #689–#697 and can land first.
 
 ### Principle
 
@@ -521,12 +728,36 @@ Distinguish "fix now" from "tracked for later."
 **work-end:** When pre-close checklist items are skipped — justify or
 file an issue. No silent skips.
 
+### Deferred-items tracking
+
+Each skill records deferred work explicitly at the point of deferral, not
+reconstructed from conversation text at session end. When a skill notes
+work that won't be done in the current session, it appends a structured
+entry inline in the conversation:
+
+```
+**Deferred:** <description>
+Type: issue | garden
+Repo: <target repo>
+Filed: no
+```
+
+When the item is subsequently filed (GitHub issue or garden entry), the
+entry is updated: `Filed: yes | <issue-number or garden-ref>`.
+
 ### Session-end guard
 
-New check in handover and work-end: scan conversation for untracked
-findings. Look for: "deferred", "out of scope", "should be addressed",
-"later", "TODO mentioned but not filed." For each, ask: "This finding
-was mentioned but not tracked — file or dismiss?"
+New check in handover and work-end: scan for `Filed: no` deferred entries
+in the current session. For each unresolved entry, prompt: "This was
+deferred but not filed — file or dismiss?" A dismiss decision requires
+explicit rationale recorded inline.
+
+This replaces keyword scanning against free conversation text. The
+advantages: (1) deferral is recorded at point of occurrence, with full
+context, not reconstructed; (2) the structured format survives conversation
+compression — an explicit `Filed: no` entry cannot be lost to summarisation
+the way an offhand "we can skip that" can; (3) no false positives from
+code comments or spec text that happen to contain the word "deferred."
 
 ## 8. Skill Audit
 
@@ -570,7 +801,15 @@ point, disposition, grounding.
 ### Execution
 
 The audit produces a findings list. Each finding becomes a GitHub issue.
-Fixes are implemented as part of this epic, not deferred.
+
+Scope commitment: findings that require only targeted skill edits (wording
+changes, missing steps, term alignment) are fixed within this epic's
+implementation budget. Findings that require new skills, significant
+restructuring, or cross-skill redesigns become child issues and may extend
+the epic's timeline — they are filed immediately but not committed to as
+in-scope. The implementor makes this call per finding during the audit.
+"Fixes are part of this epic" means targeted fixes; "deferred" means tracked
+but not guaranteed to land in this epic's implementation window.
 
 ## 9. Changes by Skill
 
@@ -612,6 +851,11 @@ Summary of what changes in each skill:
 ### executing-plans/SKILL.md
 
 - **Friction handling** — pause and surface disposition for plan deviations
+- **Grounding model access** — load from `$WORKSPACE/specs/<branch>/codebase-model.md`
+  if present. If executing-plans runs in a fresh session (after brainstorming was done
+  in a prior session), check for the model file; use it if present, fall back to live
+  IDE checks (direct `ide_find_class` / `ide_find_references` calls) if absent. Skipping
+  reachability checks entirely is not an option.
 - **Knowledge retention** — file issues for deviations and upstream gaps
 
 ### design-review/SKILL.md
@@ -644,8 +888,9 @@ Summary of what changes in each skill:
 - SPI identification uses package/naming conventions, not LLM judgment
 - The grounding model is markdown (human-readable), not structured data
   with a query layer
-- DOM connection-point detection is advisory for UI projects; recommend
-  naming conventions for mechanical detection
+- The destructive composition check is mandatory; DOM connection-point
+  *detection* is advisory (degrades to manual prompt when naming conventions
+  absent). See §3 for the distinction.
 - Scale-aware gating: XS/S starts lightweight, escalates if friction found;
   M+ starts with full grounding
 - Stage (`pre-release` / `released`) affects disposition recommendations
@@ -672,4 +917,4 @@ Summary of what changes in each skill:
 - writing-plans/SKILL.md — current writing-plans skill
 - executing-plans/SKILL.md — current executing-plans skill
 - design-review/SKILL.md — current design-review skill
-- decisions.md — 13 design decisions
+- `$WORKSPACE/specs/issue-690-skill-chain-quality/decisions.md` — 13 design decisions
