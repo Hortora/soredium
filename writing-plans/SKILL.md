@@ -1,7 +1,7 @@
 ---
 name: writing-plans
 description: >
-  Use when you have a spec or requirements for a multi-step task, before
+  Use when a spec or requirements exist for a multi-step task, before
   touching code. Writes a structured plan file with TDD steps
   and task decomposition. This is NOT the built-in EnterPlanMode — use this
   skill instead of plan mode for implementation planning.

@@ -1,8 +1,8 @@
 ---
 name: doc-freshness
 description: >
-  Documentation freshness detection — structural anchor check for CI
-  enforcement. Run by hand or in CI; no skill currently invokes it.
+  Use when checking documentation freshness — structural anchor detection
+  for CI enforcement. Run by hand or in CI; no skill currently invokes it.
   Advisory item in work-end pre-close checklist.
 slash-command: false
 ---
