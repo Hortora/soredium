@@ -215,12 +215,19 @@ model, it checks `Status: COMPLETE`. If the status is absent or `BUILDING`,
 the model is invalid — prompt: "Codebase model incomplete — rebuild?" and
 wait for response before proceeding.
 
-If a section is missing from a `COMPLETE` model (pre-format-version model,
-partial rebuild, or a project that genuinely has no data for that section),
-the consuming skill treats it as empty — not an error. The `Format-Version`
-field handles schema evolution: an unknown format version triggers a rebuild
-prompt. A missing section in a `COMPLETE` model is degraded data, not
-corruption.
+**Sections present but empty.** A section whose table has no data rows (e.g.,
+a Tier Assignments table with headers but zero rows) means "not applicable for
+this project" — not an error. The builder emits the section header and table
+header even when there is no data. A model whose Tier Assignments table has no
+rows means no tier structure is declared; consuming skills skip tier-dependent
+checks rather than erroring.
+
+**Sections structurally missing.** A `COMPLETE` model that is missing an entire
+section (no `## Tier Assignments` heading at all) is a pre-format-version model
+or a partial rebuild artifact. The consuming skill logs a warning ("Section
+'Tier Assignments' missing — treating as empty") and continues with graceful
+degradation. The `Format-Version` field handles schema evolution: an unknown
+format version triggers a rebuild prompt rather than silent misinterpretation.
 
 ```markdown
 # Codebase Model — <branch>
@@ -268,11 +275,13 @@ model" means the LLM reads the model and reasons about it. The structured
 format (tables, consistent sections) makes this reasoning reliable.
 
 **Consuming skill contract.** The load-time validation rules above define the
-full contract. In summary: `Status: COMPLETE` is the hard gate; missing sections
-are treated as empty (graceful degradation); unknown `Format-Version` triggers
-rebuild. The staleness check (commit-timestamp comparison) covers both data
-drift and format drift — any spec change that alters the model format should
-trigger a model rebuild as part of the spec change itself.
+full contract. In summary: `Status: COMPLETE` is the hard gate; sections present
+but containing no data rows are "not applicable" (normal); sections structurally
+missing are logged and treated as empty (graceful degradation for pre-format-version
+models); unknown `Format-Version` triggers rebuild. The staleness check
+(SHA comparison) covers data drift; format drift is covered by `Format-Version` —
+any spec change that alters the model format increments the version, and consumers
+prompt for rebuild on encountering an unknown version.
 
 ### Invalidation
 
@@ -346,8 +355,10 @@ This section is the **canonical definition** of the disposition mechanism.
 The per-skill sections in §2 (Friction in writing-plans, Friction in
 executing-plans) and §9 reference this definition — they do not re-implement
 it. Implementation uses a shared prompt section (e.g.,
-`friction-disposition-prompt.md`) included verbatim by all three skills;
-changes to the presentation update one file, not three.
+`friction-disposition-prompt.md`) included verbatim by brainstorming and
+writing-plans; executing-plans has its own ruling variant (see "Friction in
+executing-plans" below). Changes to the interactive presentation update one
+file, not two.
 
 ### Triggering
 
