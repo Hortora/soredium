@@ -267,7 +267,9 @@ def apply_alignment(args: dict[str, str]) -> tuple[dict[str, str], list[str], bo
     if found.state == "workspace_other":
         from queue_io import read_queue
         tree = read_queue(_queue_dir(args))
-        if tree and tree.state.get("branch", "") == found.workspace_branch:
+        if not tree:
+            return decision("workspace_other", found.detail)
+        if tree.state.get("branch", "") == found.workspace_branch:
             return decision("workspace_other", found.detail)
 
     if found.state not in REPAIRABLE:
