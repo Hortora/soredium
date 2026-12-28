@@ -376,11 +376,71 @@ source files. Any `cp`, `rm`, `mv`, `mkdir` targeting `.java`, `.ts`,
 Bash is only acceptable for non-code files (config, docs, scripts, test
 fixtures) and for git/build commands.
 
-**6. Test coverage check:** If a test strategy exists, verify every
-entry in the coverage matrix maps to a test case in at least one task.
-If no test strategy, verify each task has tests covering more than just
-the happy path — at minimum, one edge case and one error path per task
-with non-trivial logic.
+**6. Test level coverage:** If a test strategy exists, verify coverage
+**per test level** — not just aggregate. If the test strategy defines
+integration tests, the plan must have at least one task implementing
+integration-level tests. If it defines E2E tests, there must be E2E
+tasks. "All coverage is unit tests" is a plan defect when the strategy
+calls for more. For each level with zero tasks, flag a gap:
+
+> Test coverage gap: test strategy defines integration tests but no
+> plan task implements integration-level tests.
+
+**7. Code block verification:** For every code block referencing an
+external type (not defined within the plan):
+- Extract the FQN from import statements before calling `ide_find_class`
+  (avoid simple-name collisions)
+- Verify constructor/method signatures via `ide_file_structure`
+- For enums: verify constant names exist
+- For interfaces: verify exactly one abstract method before treating as
+  functional interface (default and static methods don't count)
+- For generated types (JPA metamodel `*_`, Lombok `*Builder`, MapStruct
+  `*Impl`, Panache active record methods, Querydsl `Q*`): annotate as
+  `[GENERATED — verify at build time]` rather than `[TBD]`
+
+**IDE unavailable (XS/S):** Annotate all external type references as
+`[UNVERIFIED — no IDE]`. The plan proceeds with these visible.
+
+**8. Dependency reachability:** For each task, verify every type in the
+"Consumes" block is importable from the target module. Use the grounding
+model's dependency graph (or live IDE if no model). If unreachable: fire
+the disposition mechanism from
+[friction-disposition-prompt.md](../brainstorming/friction-disposition-prompt.md).
+
+**IDE unavailable (XS/S):** Skip entirely — no model and no IDE means
+no reachability data.
+
+**9. Architectural coherence:** Cross-check the Repo Responsibilities
+table against the grounding model:
+- Does each type live in the right repo per the tier model?
+- Does any new type duplicate an existing SPI?
+- Does any new cross-repo dependency create tension?
+
+Without a grounding model: use CLAUDE.md directly for ownership and tiers;
+fall back to live IDE SPI discovery for duplication; check only declared
+coupling constraints for tension.
+
+**10. Structural composition check:** Verify every task with an
+`Interfaces.Produces` entry has a matching `Interfaces.Discovery` entry
+somewhere in the plan (same task or later task). A Produces entry with no
+matching Discovery entry is the composition defect. This check uses plan
+data only — no model or IDE needed.
+
+**11. Destructive composition check:** For any task that modifies a file
+containing connection points (CDI annotations, route registrations, DOM
+mount elements), the plan must include a verification step. Use targeted
+IDE queries to detect connection points. For DOM elements without naming
+conventions: degrade to manual prompt.
+
+**12. Repo Responsibilities check (multi-repo only):** If `**Repos:**`
+lists more than one repo, the Repo Responsibilities section must be
+present. If absent, flag as a plan defect.
+
+### Self-review execution order
+
+Steps 6-12 execute in fixed order. Disposition ripple: if step 8 adds
+new tasks, re-run steps 7-8 on the new content only, then re-run steps
+9-12 on the full updated plan.
 
 If you find issues, fix them inline. No need to re-review — just fix
 and move on. If you find a spec requirement with no task, add the task.
