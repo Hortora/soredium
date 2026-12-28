@@ -66,36 +66,84 @@ def _branch_tip_before_stamp(repo: Path, branch: str) -> str:
     return parent.stdout.strip() if parent.returncode == 0 else ""
 
 
+def _base_ancestors(repo: Path, base: str) -> set[str]:
+    """All commit SHAs reachable from base, read once."""
+    result = subprocess.run(
+        ["git", "-C", str(repo), "rev-list", base],
+        capture_output=True, text=True, timeout=120,
+    )
+    if result.returncode != 0:
+        return set()
+    return set(result.stdout.splitlines())
+
+
+def _batch_work_tips(repo: Path, branches: list[str]) -> dict[str, str]:
+    """Resolve the work commit (before the stamp) for each branch.
+
+    Uses one git rev-parse call for all refs. Falls back to per-branch
+    on failure.
+    """
+    if not branches:
+        return {}
+    refs = [f"{b}~1" for b in branches]
+    result = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse"] + refs,
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        return {b: _branch_tip_before_stamp(repo, b) for b in branches}
+    shas = [s for s in result.stdout.strip().splitlines() if s]
+    if len(shas) != len(branches):
+        return {b: _branch_tip_before_stamp(repo, b) for b in branches}
+    return dict(zip(branches, shas))
+
+
 def audit(repo: Path, base: str = "main",
           include_remote: bool = False) -> tuple[list[dict], dict]:
     branches = _stamped_branches(repo, include_remote)
     results: list[dict] = []
     ok = not_landed = errors = 0
 
+    ancestors = _base_ancestors(repo, base)
+    tips = _batch_work_tips(repo, branches)
+
+    need_check: list[str] = []
     for branch in branches:
-        tip = _branch_tip_before_stamp(repo, branch)
+        tip = tips.get(branch, "")
         if not tip:
             results.append({"branch": branch, "status": "error",
                             "detail": "could not find commit before stamp"})
             errors += 1
             continue
+        if tip in ancestors:
+            results.append({"branch": branch, "status": "ok",
+                            "method": "ancestry"})
+            ok += 1
+        else:
+            need_check.append(branch)
+
+    def _check_one(branch: str) -> dict:
+        tip = tips[branch]
         try:
             check = landed_check.content_on_base(repo, tip, base)
         except Exception as exc:
-            results.append({"branch": branch, "status": "error",
-                            "detail": str(exc)[:200]})
-            errors += 1
-            continue
-
+            return {"branch": branch, "status": "error",
+                    "detail": str(exc)[:200]}
         if check.landed:
-            results.append({"branch": branch, "status": "ok",
-                            "method": check.method})
-            ok += 1
-        else:
-            results.append({"branch": branch, "status": "NOT_LANDED",
-                            "detail": check.describe(),
-                            "missing": check.missing})
-            not_landed += 1
+            return {"branch": branch, "status": "ok", "method": check.method}
+        return {"branch": branch, "status": "NOT_LANDED",
+                "detail": check.describe(), "missing": check.missing}
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for entry in pool.map(_check_one, need_check):
+            results.append(entry)
+            if entry["status"] == "ok":
+                ok += 1
+            elif entry["status"] == "NOT_LANDED":
+                not_landed += 1
+            else:
+                errors += 1
 
     summary = {"total": len(branches), "ok": ok,
                "not_landed": not_landed, "errors": errors}
