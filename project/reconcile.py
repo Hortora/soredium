@@ -65,6 +65,8 @@ def reconcile_paused_all_closed(queue: PlanTree,
             return None
         if not any(_number(str(i.ref)) == pnum for i in leaves if i.completed):
             return None
+        if any(_number(str(i.ref)) == pnum for i in leaves if not i.completed):
+            return None
     return {
         "pattern": "paused_items_all_closed",
         "branches": paused_branches,

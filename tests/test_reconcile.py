@@ -83,6 +83,25 @@ class TestPausedItemsAllClosed:
         result = reconcile_paused_all_closed(q, None)
         assert result is None
 
+    def test_cross_repo_number_collision_is_not_reconciled(self):
+        """#687: o/a#1 completed + o/b#1 open — issue-1-x is ambiguous."""
+        from reconcile import reconcile_paused_all_closed
+        closed_a = QueueItem(ref=IssueRef("o/a", 1), title="a1", completed=True)
+        open_b = QueueItem(ref=IssueRef("o/b", 1), title="b1")
+        q = queue(closed_a, open_b)
+        result = reconcile_paused_all_closed(q, ["issue-1-x"])
+        assert result is None
+
+    def test_cross_repo_no_collision_is_reconciled(self):
+        """#687: o/a#1 completed + o/b#2 open — no number collision, safe."""
+        from reconcile import reconcile_paused_all_closed
+        closed_a = QueueItem(ref=IssueRef("o/a", 1), title="a1", completed=True)
+        open_b = QueueItem(ref=IssueRef("o/b", 2), title="b2")
+        q = queue(closed_a, open_b)
+        result = reconcile_paused_all_closed(q, ["issue-1-x"])
+        assert result is not None
+        assert result["pattern"] == "paused_items_all_closed"
+
 
 class TestQueueMismatch:
     """R4: checkout matches active item but state.branch is stale — update it."""
