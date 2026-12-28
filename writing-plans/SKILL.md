@@ -62,15 +62,20 @@ Before defining tasks, map out which files will be created or modified
 and what each one is responsible for. This is where decomposition
 decisions get locked in.
 
-**IntelliJ MCP is required.** Before writing the plan, verify IntelliJ
-is available:
+**IntelliJ MCP is required for M+ plans.** Before writing the plan,
+verify IntelliJ is available:
 ```bash
-# Check via ide_index_status — if this fails, STOP
+# Check via ide_index_status — if this fails, STOP for M+ plans
 ```
-If IntelliJ MCP is unavailable, **stop and tell the user**. Do not write
-a plan that assumes bash for code operations — the plan's implementer
-will use the tools the plan specifies, and bash file operations bypass
-reference updates.
+For M+ plans: if IntelliJ MCP is unavailable, **stop and tell the user**.
+Do not write a plan that assumes bash for code operations — the plan's
+implementer will use the tools the plan specifies, and bash file
+operations bypass reference updates.
+
+For XS/S plans: IntelliJ is preferred but not a hard gate. Self-review
+steps 7-8 degrade with `[UNVERIFIED]` annotations when IDE is unavailable.
+Warn upfront: "IDE unavailable — plan code blocks will not be verified
+against the codebase. Plan accuracy is reduced."
 
 If IntelliJ becomes unavailable mid-session (MCP connection drops), stop
 plan execution immediately and inform the user. Do not fall back to bash.

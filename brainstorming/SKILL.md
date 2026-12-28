@@ -159,7 +159,7 @@ You MUST create a task for each of these items and complete them in order:
    architectural constraints) before asking design questions. Reference
    SOURCES.md for platform coherence ("does this already exist?").
 2. **Build codebase grounding model** (M+ scale only) — Use IntelliJ MCP
-   to build a structural skeleton of the codebase. Follow the schema in
+   to build a structural model of the codebase. Follow the schema in
    [codebase-model-schema.md](codebase-model-schema.md). The model is
    persisted at `$WORKSPACE/specs/<branch>/codebase-model.md` and feeds
    writing-plans and design-review.
@@ -211,7 +211,7 @@ You MUST create a task for each of these items and complete them in order:
 ```mermaid
 flowchart TD
     CONTEXT["CONTEXT_GATHERING\nLoad SOURCES.md, garden, protocols"]
-    GROUNDING["CODEBASE_GROUNDING\nBuild structural skeleton\n(M+ scale only)"]
+    GROUNDING["CODEBASE_GROUNDING\nBuild structural model\n(M+ scale only)"]
     QUESTIONS["CLARIFYING_QUESTIONS\nConstraints, requirements"]
     EXPLORE["APPROACH_EXPLORATION\nPropose options, explore at depth\n(quick / deep / debate)"]
     CAPTURE["DECISION_CAPTURE\nWrite to decisions.md"]
