@@ -139,22 +139,32 @@ class TestStartPoint:
         queue(ws, [("o/r#1", "", True, False), ("o/r#2", "", False, False)], active="o/r#2")
         assert branch_base.start_point(ws).stacked is False
 
-    def test_stacks_on_completed_item_that_has_a_done_branch(self, pair):
-        """Refs #675: completed + done_branch means done but not yet closed by
-        the ceremony. Its branch holds the work and new items must stack on it."""
+    def test_stacks_on_done_item_awaiting_ceremony(self, pair):
+        """Refs #675: done_branch with completed=False means done but not yet
+        closed by the ceremony. Its branch holds the work; new items stack on it."""
         proj, ws = pair
-        queue(ws, [("o/r#1", "issue-1", True, False), ("o/r#2", "", False, False)], active="o/r#2")
+        queue(ws, [("o/r#1", "issue-1", False, False), ("o/r#2", "", False, False)], active="o/r#2")
         where = branch_base.start_point(ws)
         assert where.stacked is True
         assert where.parent == "issue-1"
 
+    def test_does_not_stack_on_completed_item_with_done_branch(self, pair):
+        """Refs #683: completed + done_branch means the ceremony has already
+        closed this item (branch is stamped). The new branch starts from main,
+        which now contains the closed item's work."""
+        proj, ws = pair
+        queue(ws, [("o/r#1", "issue-1", True, False), ("o/r#2", "", False, False)], active="o/r#2")
+        where = branch_base.start_point(ws)
+        assert where.stacked is False
+        assert "already landed" in where.reason
+
     def test_linear_chain_across_sessions(self, pair):
-        """Refs #675: three items done across sessions form a linear chain,
-        not parallel branches from main."""
+        """Refs #675: items done but not yet closed form a linear chain.
+        completed=False means the ceremony has not run; branches hold work."""
         proj, ws = pair
         queue(ws, [
-            ("o/r#1", "branch-1", True, False),
-            ("o/r#2", "branch-2", True, False),
+            ("o/r#1", "branch-1", False, False),
+            ("o/r#2", "branch-2", False, False),
             ("o/r#3", "", False, False),
         ], active="o/r#3")
         where = branch_base.start_point(ws)
