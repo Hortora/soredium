@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <text x="350" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1a1a2e">Adversarial Coverage — What Each Layer Catches</text>
+
+  <!-- Headers -->
+  <text x="60" y="55" font-weight="600" fill="#555">Attack Vector</text>
+  <text x="350" y="55" font-weight="600" fill="#555">Layer 1</text>
+  <text x="460" y="55" font-weight="600" fill="#555">Layer 2</text>
+  <text x="570" y="55" font-weight="600" fill="#555">Layer 3</text>
+  <text x="350" y="68" fill="#888" font-size="11">dir_ensure</text>
+  <text x="460" y="68" fill="#888" font-size="11">write guard</text>
+  <text x="570" y="68" fill="#888" font-size="11">ctx.py</text>
+
+  <line x1="40" y1="75" x2="660" y2="75" stroke="#ddd"/>
+
+  <!-- Row 1: scaffold -->
+  <text x="60" y="98" fill="#333">scaffold.py (first .plan)</text>
+  <circle cx="370" cy="94" r="8" fill="#4caf50"/><text x="370" y="98" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="480" cy="94" r="8" fill="#4caf50"/><text x="480" y="98" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="590" cy="94" r="8" fill="#bbb"/><text x="590" y="98" text-anchor="middle" fill="#fff" font-size="10">—</text>
+
+  <!-- Row 2: rewrite_plan (26+ calls) -->
+  <text x="60" y="128" fill="#333">rewrite_plan (26+ calls)</text>
+  <circle cx="370" cy="124" r="8" fill="#bbb"/><text x="370" y="128" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="480" cy="124" r="8" fill="#4caf50"/><text x="480" y="128" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="590" cy="124" r="8" fill="#bbb"/><text x="590" y="128" text-anchor="middle" fill="#fff" font-size="10">—</text>
+
+  <!-- Row 3: write_fields -->
+  <text x="60" y="158" fill="#333">write_fields (state updates)</text>
+  <circle cx="370" cy="154" r="8" fill="#bbb"/><text x="370" y="158" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="480" cy="154" r="8" fill="#4caf50"/><text x="480" y="158" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="590" cy="154" r="8" fill="#bbb"/><text x="590" y="158" text-anchor="middle" fill="#fff" font-size="10">—</text>
+
+  <!-- Row 4: plan_manager CLI -->
+  <text x="60" y="188" fill="#333">plan_manager CLI (all commands)</text>
+  <circle cx="370" cy="184" r="8" fill="#bbb"/><text x="370" y="188" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="480" cy="184" r="8" fill="#4caf50"/><text x="480" y="188" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="590" cy="184" r="8" fill="#bbb"/><text x="590" y="188" text-anchor="middle" fill="#fff" font-size="10">—</text>
+
+  <!-- Row 5: close.py -->
+  <text x="60" y="218" fill="#333">close.py (ceremony updates)</text>
+  <circle cx="370" cy="214" r="8" fill="#bbb"/><text x="370" y="218" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="480" cy="214" r="8" fill="#4caf50"/><text x="480" y="218" text-anchor="middle" fill="#fff" font-size="10">✓</text>
+  <circle cx="590" cy="214" r="8" fill="#bbb"/><text x="590" y="218" text-anchor="middle" fill="#fff" font-size="10">—</text>
+
+  <!-- Row 6: already tracked (mvel) -->
+  <text x="60" y="248" fill="#333">already-tracked .plan (legacy)</text>
+  <circle cx="370" cy="244" r="8" fill="#bbb"/><text x="370" y="248" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="480" cy="244" r="8" fill="#bbb"/><text x="480" y="248" text-anchor="middle" fill="#fff" font-size="10">—</text>
+  <circle cx="590" cy="244" r="8" fill="#ff9800"/><text x="590" y="248" text-anchor="middle" fill="#fff" font-size="10">⚠</text>
+
+  <line x1="40" y1="265" x2="660" y2="265" stroke="#ddd"/>
+
+  <!-- Legend -->
+  <circle cx="60" cy="290" r="8" fill="#4caf50"/>
+  <text x="75" y="294" fill="#333" font-size="12">Prevented — .plan never reaches git index</text>
+  <circle cx="60" cy="315" r="8" fill="#ff9800"/>
+  <text x="75" y="319" fill="#333" font-size="12">Detected — flagged as corruption, manual fix needed</text>
+  <circle cx="380" cy="290" r="8" fill="#bbb"/>
+  <text x="395" y="294" fill="#333" font-size="12">Not applicable at this layer</text>
+</svg>

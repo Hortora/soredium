@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 500" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+  </defs>
+
+  <text x="350" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1a1a2e">.plan Write Path — Before and After</text>
+
+  <!-- BEFORE -->
+  <text x="175" y="55" text-anchor="middle" font-size="14" font-weight="600" fill="#c62828">Before</text>
+
+  <rect x="60" y="70" width="230" height="36" rx="6" fill="#fff" stroke="#888"/>
+  <text x="175" y="93" text-anchor="middle">scaffold / plan_manager</text>
+
+  <line x1="175" y1="106" x2="175" y2="130" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="60" y="135" width="230" height="36" rx="6" fill="#fff" stroke="#888"/>
+  <text x="175" y="158" text-anchor="middle">queue_dir() → workspace root</text>
+
+  <line x1="175" y1="171" x2="175" y2="195" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="60" y="200" width="230" height="36" rx="6" fill="#fff" stroke="#888"/>
+  <text x="175" y="223" text-anchor="middle">write .plan to project root</text>
+
+  <line x1="175" y1="236" x2="175" y2="260" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="60" y="265" width="230" height="36" rx="6" fill="#ffcdd2" stroke="#c62828" stroke-width="2"/>
+  <text x="175" y="288" text-anchor="middle" fill="#c62828" font-weight="600">git add → committed → pushed</text>
+
+  <line x1="175" y1="301" x2="175" y2="325" stroke="#c62828" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="60" y="330" width="230" height="50" rx="6" fill="#ffebee" stroke="#c62828"/>
+  <text x="175" y="352" text-anchor="middle" fill="#c62828" font-weight="600">Queue state in GitHub</text>
+  <text x="175" y="370" text-anchor="middle" fill="#c62828" font-size="11">dozens of .plan commits pollute history</text>
+
+  <!-- AFTER -->
+  <text x="525" y="55" text-anchor="middle" font-size="14" font-weight="600" fill="#2e7d32">After</text>
+
+  <rect x="410" y="70" width="230" height="36" rx="6" fill="#fff" stroke="#888"/>
+  <text x="525" y="93" text-anchor="middle">scaffold / plan_manager</text>
+
+  <line x1="525" y1="106" x2="525" y2="130" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="410" y="135" width="230" height="36" rx="6" fill="#e8f5e9" stroke="#4caf50" stroke-width="2"/>
+  <text x="525" y="158" text-anchor="middle" fill="#2e7d32">queue_dir_ensure() → .notes</text>
+
+  <line x1="525" y1="171" x2="525" y2="195" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="410" y="200" width="230" height="36" rx="6" fill="#e3f2fd" stroke="#2196f3" stroke-width="2"/>
+  <text x="525" y="223" text-anchor="middle" fill="#1565c0">_write_and_commit guard</text>
+
+  <line x1="525" y1="236" x2="525" y2="260" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="410" y="265" width="230" height="36" rx="6" fill="#e8f5e9" stroke="#4caf50"/>
+  <text x="525" y="288" text-anchor="middle" fill="#2e7d32">committed on orphan notes branch</text>
+
+  <line x1="525" y1="301" x2="525" y2="325" stroke="#2e7d32" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="410" y="330" width="230" height="50" rx="6" fill="#e8f5e9" stroke="#4caf50"/>
+  <text x="525" y="352" text-anchor="middle" fill="#2e7d32" font-weight="600">Never reaches project history</text>
+  <text x="525" y="370" text-anchor="middle" fill="#2e7d32" font-size="11">orphan branch is not pushed</text>
+
+  <!-- Divider -->
+  <line x1="350" y1="45" x2="350" y2="400" stroke="#ddd" stroke-width="1" stroke-dasharray="6,4"/>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">.plan Defense Layers</text>
+
+  <!-- Layer 1: queue_dir_ensure -->
+  <rect x="40" y="50" width="640" height="80" rx="8" fill="#e8f5e9" stroke="#4caf50" stroke-width="1.5"/>
+  <text x="60" y="72" font-weight="600" fill="#2e7d32">Layer 1 — Write Path Provisioning</text>
+  <text x="60" y="92" fill="#333">scaffold.py, create_main_plan, ensure_queue_file</text>
+  <text x="60" y="112" fill="#555" font-size="12">→ queue_dir_ensure() auto-provisions .notes before first .plan write</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="130" x2="360" y2="150" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="380" y="145" fill="#999" font-size="11">bypassed?</text>
+
+  <!-- Layer 2: _write_and_commit -->
+  <rect x="40" y="155" width="640" height="80" rx="8" fill="#e3f2fd" stroke="#2196f3" stroke-width="1.5"/>
+  <text x="60" y="177" font-weight="600" fill="#1565c0">Layer 2 — Write I/O Guard</text>
+  <text x="60" y="197" fill="#333">_write_and_commit() in plan_io.py — catches all 26+ rewrite_plan paths</text>
+  <text x="60" y="217" fill="#555" font-size="12">→ redirects untracked .plan at git repo root to .notes (skips if already tracked)</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="235" x2="360" y2="255" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="380" y="250" fill="#999" font-size="11">legacy state?</text>
+
+  <!-- Layer 3: ctx.py -->
+  <rect x="40" y="260" width="640" height="80" rx="8" fill="#fff3e0" stroke="#ff9800" stroke-width="1.5"/>
+  <text x="60" y="282" font-weight="600" fill="#e65100">Layer 3 — Runtime Detection</text>
+  <text x="60" y="302" fill="#333">ctx.py at session start — check_plan_in_project</text>
+  <text x="60" y="322" fill="#555" font-size="12">→ reports CORRUPTION finding for tracked .plan, offers auto-recovery</text>
+
+  <!-- Circuit breaker -->
+  <rect x="40" y="360" width="640" height="50" rx="8" fill="#fce4ec" stroke="#e91e63" stroke-width="1.5"/>
+  <text x="60" y="385" font-weight="600" fill="#c62828">Circuit Breaker — work_route.py</text>
+  <text x="380" y="385" fill="#333">blocks start/next when 5+ done items waiting to land</text>
+</svg>
