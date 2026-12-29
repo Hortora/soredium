@@ -215,5 +215,5 @@ not as a top-level PR comment.
   skill handles the response.
 - `protocol` — SEARCH for relevant protocols before implementing
   suggestions that change architectural patterns or conventions.
-- Follow `evidence-before-claims` protocol after implementing review
+- Follow `verification-before-completion` protocol after implementing review
   fixes — verify before claiming done.

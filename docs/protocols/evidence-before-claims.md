@@ -40,7 +40,7 @@ delegation. This is not optional and not situational.
 
 ## Origin
 
-Preserved from the retired `verification-before-completion` skill.
+Standing protocol enforced by the `verification-before-completion` skill.
 The principle applies at every completion boundary. The work-end
 forcing function (Step 2.4) is additive — it handles finding resolution,
 not per-boundary evidence.

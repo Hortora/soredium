@@ -2,7 +2,7 @@
 
 Review the work of this session before it is wrapped.
 
-1. Dispatch a fresh reviewer (`requesting-code-review`): a session whose context is
+1. Dispatch a fresh reviewer (`design-review --mode final-review`): a session whose context is
    full reviews badly. Give it the branch and the issue.
 2. Ask it to check: gaps, correctness, robustness, consistency, coherence, thread
    safety, orphaned or dead code, readability and maintainability, and that

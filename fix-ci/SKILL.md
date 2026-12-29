@@ -245,7 +245,7 @@ a push, or when a pre-push hook or CI check fails.
 
 **Complements:** `java-dev`, `ts-dev`, `python-dev` for the actual code
 fixes; `git-commit` for committing the fixes;
-`evidence-before-claims` for the final green check.
+`verification-before-completion` for the final green check.
 
 **The debugging toolkit:** Three skills covering the debugging spectrum:
 - `systematic-debugging` — single root cause investigation

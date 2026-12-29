@@ -647,7 +647,7 @@ delegate to other skills
 - `code-review` — different scope. design-review is multi-round adversarial
   review of design specs. code-review is routine per-commit checklist review
   of staged changes
-- Follow `evidence-before-claims` protocol after design-review resolves
+- Follow `verification-before-completion` protocol after design-review resolves
   all issues and before committing the updated spec
 
 **Boundary with branch-audit:** design-review reviews specs (multi-round

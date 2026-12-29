@@ -273,5 +273,5 @@ untested skills = deploying untested code.
 **Complements:**
 - `test-driven-development` — this skill IS TDD applied to
   documentation. Same Iron Law, same cycle, same principles.
-- `evidence-before-claims` — after writing and testing, verify
+- `verification-before-completion` — after writing and testing, verify
   validators pass before claiming done.

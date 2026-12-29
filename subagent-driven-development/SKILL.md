@@ -91,7 +91,7 @@ flowchart TD
     REVIEW["Run review-package, dispatch task reviewer"]
     APPROVED{"Reviewer: spec ✅ and quality approved?"}
     FIX["Dispatch fix subagent for Critical/Important findings"]
-    VBC["Run evidence-before-claims"]
+    VBC["Verify before completion"]
     DONE["Mark task complete in ledger and todo list"]
     MORE{"More tasks remain?"}
     QUEUE{"Queue has\nmore issues?"}
@@ -228,7 +228,7 @@ loop.
 ## Verification Gate
 
 After the task reviewer approves both spec compliance and code quality,
-run evidence-before-claims before marking the task done:
+run verification-before-completion before marking the task done:
 
 1. Run the verification command (test suite, build, diagnostics)
 2. Read the full output
@@ -384,7 +384,7 @@ Do NOT dispatch a separate final review before invoking work-end.
   consent
 - Skip task review, or accept a report missing either verdict (spec
   compliance AND task quality are both required)
-- Skip evidence-before-claims after review approval
+- Skip verification-before-completion after review approval
 - Proceed with unfixed issues
 - Dispatch multiple implementation subagents in parallel (conflicts)
 - Make a subagent read the whole plan file (hand it its task brief —
@@ -429,8 +429,7 @@ Do NOT dispatch a separate final review before invoking work-end.
   remaining issues. Advances to the next issue — do NOT invoke work-end.
 - `work-end` — after all plan tasks complete AND the queue is empty (or no
   queue). Handles final review, squash, push, and branch closure.
-- `design-review` — via `work-end` Step 3c, for structural diffs requiring adversarial review
-- `requesting-code-review` — deprecated; use `design-review` `--mode final-review` instead
+- `design-review` — via `work-end` Step 3c, for structural diffs requiring adversarial review; also `--mode final-review` for pre-merge verification
 
 **Invokes:**
 - `verification-before-completion` — after each task's review passes, before marking done
@@ -439,7 +438,7 @@ Do NOT dispatch a separate final review before invoking work-end.
 - `test-driven-development` — implementer subagents follow TDD for each
   task. The implementer prompt references TDD as the development
   discipline.
-- `evidence-before-claims` — third stage of the per-task gate,
+- `verification-before-completion` — third stage of the per-task gate,
   after spec compliance and code quality review pass. Evidence-based
   verification before marking done.
 - `ide-tooling` — implementer subagents use Navigate + Edit tools for

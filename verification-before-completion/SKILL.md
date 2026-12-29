@@ -9,6 +9,9 @@ description: Use when about to claim work is complete, fixed, or passing, before
 
 **Core principle:** Evidence before claims, always.
 
+**Implements:** `docs/protocols/evidence-before-claims.md` — the standing
+protocol this skill enforces.
+
 **Violating the letter of this rule is violating the spirit of this rule.**
 
 ## The Iron Law
@@ -138,7 +141,7 @@ Skip any step = lying, not verifying
 - `dispatching-parallel-agents` — VBC applies after each parallel agent completes
 - `fix-ci` — VBC is the final green check after CI fix
 - `receiving-code-review` — verify before implementing review suggestions
-- `requesting-code-review` — VBC gate before dispatching the review subagent
+- `design-review --mode final-review` — VBC gate before dispatching the review subagent
 - `systematic-debugging` — verify the fix actually works before claiming done
 - `writing-plans` — VBC applies at plan execution checkpoints
 - `writing-skills` — VBC applies when testing skill changes
