@@ -288,6 +288,126 @@ class TestMigratePlanToNotes:
         assert leaves[0].ref.number == 500
 
 
+class TestWriteLayerGuard:
+    """_write_and_commit redirects .plan from git repo root to .notes.
+
+    This is the last-resort defense: even when a caller passes an explicit
+    path at the project root, the write I/O layer catches it.
+    """
+
+    def test_write_plan_to_git_repo_root_redirects_to_notes(self, workspace_without_notes):
+        """write_plan(workspace/.plan, ...) redirects to .notes automatically."""
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
+        from plan_io import write_plan
+        content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        target = workspace_without_notes / ".plan"
+        write_plan(target, content)
+
+        assert not target.exists(), \
+            ".plan should NOT exist at the project root"
+        assert (workspace_without_notes / ".notes" / ".plan").is_file(), \
+            ".plan should have been redirected to .notes"
+        assert (workspace_without_notes / ".notes" / ".plan").read_text() == content
+
+    def test_write_fields_to_git_repo_root_redirects_to_notes(self, workspace_without_notes):
+        """write_fields(workspace/.plan, ...) redirects to .notes automatically."""
+        from plan_io import write_fields
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        target = workspace_without_notes / ".plan"
+        target.write_text(plan_content)
+
+        write_fields(target, {"branch": "new-branch"})
+
+        assert not target.exists(), \
+            ".plan should NOT remain at the project root"
+        notes_plan = workspace_without_notes / ".notes" / ".plan"
+        assert notes_plan.is_file()
+        assert "new-branch" in notes_plan.read_text()
+
+    def test_rewrite_plan_to_git_repo_root_redirects_to_notes(self, workspace_without_notes):
+        """plan_manager.rewrite_plan(workspace/.plan, ...) redirects."""
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
+        from plan_manager import parse_plan, rewrite_plan
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        target = workspace_without_notes / ".plan"
+        target.write_text(plan_content)
+
+        tree = parse_plan(target)
+        rewrite_plan(target, tree)
+
+        assert not target.exists(), \
+            ".plan should NOT remain at the project root"
+        assert (workspace_without_notes / ".notes" / ".plan").is_file()
+
+    def test_already_tracked_plan_stays_in_place(self, workspace_without_notes):
+        """When .plan is already tracked by git, the guard does NOT redirect.
+
+        Legacy/migration state must be fixed through explicit migration, not
+        silently mid-write — which disrupts git state and breaks operations.
+        """
+        from plan_io import write_fields
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        target = workspace_without_notes / ".plan"
+        target.write_text(plan_content)
+        _git(workspace_without_notes, "add", ".plan")
+        _git(workspace_without_notes, "commit", "-m", "tracked .plan")
+
+        write_fields(target, {"branch": "new-branch"})
+
+        assert target.is_file(), \
+            ".plan should stay at workspace root when already tracked"
+        assert "new-branch" in target.read_text()
+        assert not (workspace_without_notes / ".notes" / ".plan").exists()
+
+    def test_non_git_dir_writes_normally(self, tmp_path):
+        """Write to a non-git directory works as before — no redirect."""
+        from plan_io import write_plan
+        content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] o/r#1 — Test ← active\n\n"
+            "## State\n"
+            "status: active\n"
+        )
+        target = tmp_path / ".plan"
+        write_plan(target, content)
+        assert target.is_file()
+        assert not (tmp_path / ".notes").exists()
+
+
 class TestPlanManagerWithNotes:
     def test_rewrite_plan_commits_in_notes(self, workspace_with_notes):
         import sys

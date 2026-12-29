@@ -72,7 +72,12 @@ def write_field(plan_path: Path, field_name: str, value: str) -> None:
 
 
 def _write_and_commit(path: Path, content: str, what: str = "update queue") -> None:
-    """Write content, committing through NotesStore when the path is inside .notes/."""
+    """Write content, committing through NotesStore when the path is inside .notes/.
+
+    When the target is .plan at a git repo root (not inside .notes),
+    auto-provisions .notes and redirects the write there.  This is the
+    last-resort defense against .plan being committed to project repos.
+    """
     parts = path.resolve().parts
     if ".notes" in parts:
         idx = parts.index(".notes")
@@ -83,6 +88,26 @@ def _write_and_commit(path: Path, content: str, what: str = "update queue") -> N
         if store.available:
             store.write(filename, content, what)
             return
+    if path.name == ".plan":
+        import subprocess as _sp
+        from queue_path import _is_git_repo, _ensure_notes_for_git_repo
+        parent = path.parent.resolve()
+        if _is_git_repo(parent):
+            tracked = _sp.run(
+                ["git", "-C", str(parent), "ls-files", ".plan"],
+                capture_output=True, text=True,
+            )
+            already_tracked = tracked.returncode == 0 and tracked.stdout.strip()
+            if not already_tracked:
+                notes_path = _ensure_notes_for_git_repo(parent)
+                if notes_path is not None:
+                    from notes_store import NotesStore
+                    store = NotesStore(parent)
+                    if store.available:
+                        store.write(".plan", content, what)
+                        if path.exists():
+                            path.unlink()
+                        return
     tmp = path.parent / ".plan.tmp"
     tmp.write_text(content)
     tmp.replace(path)
