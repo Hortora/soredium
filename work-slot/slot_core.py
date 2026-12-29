@@ -12,6 +12,7 @@ _IDE_ARTIFACTS = {".idea", ".run", ".settings", ".project", ".classpath", ".vsco
 _REGENERABLE_DIRS = {
     "node_modules", ".gradle", "build", "dist", "target", "out",
     ".next", ".nuxt", ".cache", ".parcel-cache", ".turbo",
+    ".m2",
     *_IDE_ARTIFACTS,
 }
 
