@@ -134,7 +134,7 @@ def get_all_slot_repos(slot_dir: Path) -> list[str]:
     return [
         d.name for d in sorted(slot_dir.iterdir())
         if d.is_dir() and (d / ".git").exists()
-        and d.name not in (".m2", "attic")
+        and d.name not in (".m2", "attic", ".notes")
     ]
 
 

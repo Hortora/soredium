@@ -207,7 +207,7 @@ def discover_repos(slot_dir: Path) -> list[str]:
     for entry in sorted(slot_dir.iterdir()):
         if not entry.is_dir() or not (entry / ".git").exists():
             continue
-        if entry.name in (".m2", "attic"):
+        if entry.name in (".m2", "attic", ".notes"):
             continue
         if (entry / ".workspace").exists():
             continue
