@@ -28,7 +28,7 @@ from queue_io import parse_covers_qualified
 
 from slot_core import (
     SLOT_DIR_NAME, LEGACY_SLOT_DIR_NAME,
-    SlotCreationError, run_cmd,
+    SlotCreationError, run_cmd, _REGENERABLE_DIRS,
     _resolve_slot_dir_for_number, _get_family_repo_names,
     resolve_canonical_repo, _get_clone_origin,
     get_slot_repos, get_all_slot_repos,
@@ -851,10 +851,13 @@ def _tree_size(path: Path) -> int:
 
 
 def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
-    """Delete regenerable build outputs inside a slot: every .m2 directory, and every
-    Maven target/ directory (sibling pom.xml, nothing tracked by git inside it).
+    """Delete regenerable build outputs inside a slot before archiving.
 
-    Never follows a symlink: a symlinked .m2 or target is unlinked and its destination
+    Removes all directories listed in _REGENERABLE_DIRS: .m2, target, node_modules,
+    build, dist, .gradle, .next, .nuxt, .cache, .parcel-cache, .turbo, out, and IDE
+    artifacts. Maven target/ with tracked files is left in place.
+
+    Never follows a symlink: a symlinked directory is unlinked and its destination
     is left alone. Returns (entries removed, bytes freed). Failures warn and continue.
     """
     removed = 0
@@ -879,16 +882,14 @@ def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
             path = root_path / name
             if name == ".git":
                 dirs.remove(name)
-            elif name == ".m2":
+            elif name in _REGENERABLE_DIRS:
                 dirs.remove(name)
-                _remove(path)
-            elif name == "target" and (root_path / "pom.xml").is_file():
-                dirs.remove(name)
-                if not path.is_symlink():
-                    rc, tracked, _ = run_cmd(["git", "-C", str(root_path), "ls-files", "--", "target"])
-                    if rc == 0 and tracked.strip():
-                        print(f"WARN=target_has_tracked_files path={path} — left in place")
-                        continue
+                if name == "target" and (root_path / "pom.xml").is_file():
+                    if not path.is_symlink():
+                        rc, tracked, _ = run_cmd(["git", "-C", str(root_path), "ls-files", "--", "target"])
+                        if rc == 0 and tracked.strip():
+                            print(f"WARN=target_has_tracked_files path={path} — left in place")
+                            continue
                 _remove(path)
     return removed, freed
 
