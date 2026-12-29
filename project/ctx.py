@@ -280,7 +280,7 @@ def resolve(cwd=None) -> dict[str, str]:
         )
     try:
         from verification.repo_checks import check_plan_in_project
-        for f in check_plan_in_project(Path(project)):
+        for _ in check_plan_in_project(Path(project)):
             corruption_findings.append(Finding(
                 scenario="PLAN_IN_PROJECT", severity="high",
                 detail=f".plan tracked in project repo — migrate to .notes",

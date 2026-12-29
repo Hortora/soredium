@@ -53,7 +53,7 @@ def _ensure_notes_for_git_repo(workspace: Path) -> Optional[Path]:
         return None
 
 
-def _migrate_plan_to_notes(workspace: Path, notes: Path) -> bool:
+def _migrate_plan_to_notes(workspace: Path) -> bool:
     """Move .plan from workspace root to .notes and commit it."""
     plan_at_root = workspace / ".plan"
     if not plan_at_root.is_file():

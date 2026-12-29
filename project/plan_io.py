@@ -114,6 +114,12 @@ def _write_and_commit(path: Path, content: str, what: str = "update queue") -> N
 
 
 def write_fields(plan_path: Path, updates: dict[str, str]) -> None:
+    if not plan_path.exists():
+        from queue_path import queue_dir
+        qdir = queue_dir(plan_path.parent)
+        alt = qdir / plan_path.name
+        if alt.exists():
+            plan_path = alt
     content = plan_path.read_text()
     lines = content.splitlines()
 

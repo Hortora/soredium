@@ -275,7 +275,7 @@ class TestMigratePlanToNotes:
         notes_path = _ensure_notes_for_git_repo(workspace_without_notes)
         assert notes_path is not None
 
-        _migrate_plan_to_notes(workspace_without_notes, notes_path)
+        _migrate_plan_to_notes(workspace_without_notes)
 
         assert not (workspace_without_notes / ".plan").exists()
         assert (notes_path / ".plan").is_file()
