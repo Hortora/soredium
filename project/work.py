@@ -1509,9 +1509,9 @@ _CLOSE_STEPS: list[StepDef] = [
             handler="handlers/squash-review.md",
             requires=("auto_squash",)),
     StepDef("land", "close", StepType.MECHANICAL, script_fn=_scope("land"),
-            requires=("squash_review",)),
+            requires=("squash_review",), script_timeout=900),
     StepDef("publish", "close", StepType.MECHANICAL, script_fn=_scope("publish"),
-            requires=("land",)),
+            requires=("land",), script_timeout=600),
     StepDef("publish_blog", "close", StepType.MECHANICAL, script_fn=_scope("publish-blog"),
             requires=("publish",)),
 ]

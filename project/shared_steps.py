@@ -46,6 +46,7 @@ class StepDef:
     response_schema: dict | None = None
     skippable: bool = True
     timeout_hint: str = "standard"
+    script_timeout: int = 300
     from_state: str | None = None
     to_state: str | None = None
     event: str | None = None

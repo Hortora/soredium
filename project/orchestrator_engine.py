@@ -53,14 +53,15 @@ def _mark_done(ctx, step_name: str, status: str = "done") -> None:
 
 def run_script(cmd: list[str], workspace: Path,
                dry_run: bool = False,
-               call_log: list | None = None) -> dict[str, str]:
+               call_log: list | None = None,
+               timeout: int = 300) -> dict[str, str]:
     if dry_run:
         if call_log is not None:
             call_log.append(cmd)
         return {}
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=300,
+            cmd, capture_output=True, text=True, timeout=timeout,
             cwd=str(workspace),
         )
         result: dict[str, str] = {}
@@ -437,4 +438,5 @@ def _default_execute_mechanical(step: StepDef, ctx) -> dict[str, str]:
     cmd = step.script_fn(ctx)
     if cmd is None:
         return {}
-    return run_script(cmd, ctx.workspace, dry_run=ctx.dry_run, call_log=ctx.call_log)
+    return run_script(cmd, ctx.workspace, dry_run=ctx.dry_run, call_log=ctx.call_log,
+                      timeout=step.script_timeout)
