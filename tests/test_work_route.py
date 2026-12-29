@@ -60,12 +60,14 @@ class TestActiveItem:
         assert (r.run, r.issue) == ("start", "o/r#2")
         assert route("continue", queue(active(2)), "main", "main").run == "start"
 
-    def test_active_item_whose_branch_is_not_checked_out_is_a_decision(self):
+    def test_continue_from_base_with_active_branch_routes_to_continue(self):
+        """#706: continue from main when active item has a branch should work, not block."""
         q = PlanTree(heading="", queue=[active(2)], current_issue=None, started="",
                      state={"branch": "issue-2-x"})
         r = route("continue", q, "main", "main")
-        assert (r.stop, r.reason) == ("decision", "active_branch_not_checked_out")
-        assert "issue-2-x" in r.detail
+        assert r.stop == ""
+        assert r.run == "continue"
+        assert r.reason == "post_landing_continue"
 
     def test_active_item_on_its_branch_continues_whatever_the_record_says(self):
         q = PlanTree(heading="", queue=[active(2)], current_issue=None, started="",
@@ -334,3 +336,23 @@ class TestDoneItemCircuitBreaker:
         q = queue(*self._many_done(4), item(99))
         r = route("start", q, "main", "main")
         assert r.reason != "done_items_blocked"
+
+
+class TestPostLandingContinue:
+    """#706: after landing moves checkout to main, continue must not block."""
+
+    def test_continue_on_base_with_active_branch_routes_to_continue(self):
+        """The THEN= pipeline runs continue from main after landing."""
+        q = queue(active(42))
+        q.state["branch"] = "issue-42-feature"
+        r = route("continue", q, "main", "main")
+        assert r.stop == "", f"should not stop, got stop={r.stop} reason={r.reason}"
+        assert r.run == "continue"
+        assert r.issue == "o/r#42"
+
+    def test_start_on_base_with_active_branch_still_blocks(self):
+        """start/next should still require releasing the active item."""
+        q = queue(active(42))
+        q.state["branch"] = "issue-42-feature"
+        r = route("start", q, "main", "main")
+        assert r.stop == "decision"

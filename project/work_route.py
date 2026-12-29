@@ -142,6 +142,9 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
             elif not state_branch:
                 result = Route(run="start", reason="active_item_not_started",
                                issue=str(active.ref), title=active.title, done_waiting=n_done)
+            elif on_base and command == "continue":
+                result = Route(run="continue", reason="post_landing_continue",
+                               issue=str(active.ref), title=active.title, done_waiting=n_done)
             else:
                 result = Route(stop="decision", reason="active_branch_not_checked_out",
                                issue=str(active.ref), done_waiting=n_done,

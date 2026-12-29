@@ -974,6 +974,7 @@ def _mark_completed(items: list[QueueItem], ref: IssueRef) -> bool:
         if item.ref == ref and not item.is_epic:
             item.completed = True
             item.active = False
+            item.done_branch = ""
             item.tasks = []
             return True
         if item.is_epic and item.children:

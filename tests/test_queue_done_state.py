@@ -183,3 +183,38 @@ class TestNothingSkipsADoneItemIntoClosed:
         got = leaves(ws)
         assert got["o/r#1"].completed is True and got["o/r#1"].done_branch == ""
         assert got["o/r#2"].active is True
+
+    def test_mark_completed_clears_all_done_annotations(self, ws):
+        """#706: landing 2+ items must clear all done_branch annotations."""
+        run("mark-done", str(ws / ".queue"))
+        run("set-state", str(ws / ".queue"), "key=branch", "value=issue-2-second")
+        run("mark-done", str(ws / ".queue"))
+        for ref_str in ("o/r#1", "o/r#2"):
+            plan_manager.mark_completed(
+                ws / ".queue", plan_manager.IssueRef.parse(ref_str))
+        got = leaves(ws)
+        assert got["o/r#1"].completed and got["o/r#1"].done_branch == ""
+        assert got["o/r#2"].completed and got["o/r#2"].done_branch == ""
+        assert got["o/r#3"].active is True
+
+    def test_no_stale_done_waiting_after_completion(self, ws):
+        """#706: after mark_completed, DONE_WAITING must be 0."""
+        run("mark-done", str(ws / ".queue"))
+        plan_manager.mark_completed(
+            ws / ".queue", plan_manager.IssueRef.parse("o/r#1"))
+        tree = queue_io.read_queue(ws)
+        flat = plan_manager.flatten_leaves(tree)
+        done_waiting = [l for l in flat if l.done_branch]
+        assert len(done_waiting) == 0, \
+            f"done_waiting should be 0, got {[(str(l.ref), l.done_branch) for l in done_waiting]}"
+
+    def test_partial_completion_leaves_other_annotations_intact(self, ws):
+        """#706: completing one of two done items preserves the other's annotation."""
+        run("mark-done", str(ws / ".queue"))
+        run("set-state", str(ws / ".queue"), "key=branch", "value=issue-2-second")
+        run("mark-done", str(ws / ".queue"))
+        plan_manager.mark_completed(
+            ws / ".queue", plan_manager.IssueRef.parse("o/r#1"))
+        got = leaves(ws)
+        assert got["o/r#1"].completed and got["o/r#1"].done_branch == ""
+        assert not got["o/r#2"].completed and got["o/r#2"].done_branch == "issue-2-second"
