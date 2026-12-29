@@ -25,7 +25,7 @@ if str(_slot_dir) not in sys.path:
 
 from topology import resolve as topo_resolve, find_design_file, _run
 from work_state import detect as ws_detect
-from queue_io import read_queue, validate_queue, parse_covers_qualified
+from queue_io import read_queue, validate_queue, parse_covers_qualified, Finding
 
 
 def done_fields(queue) -> dict:
@@ -278,6 +278,18 @@ def resolve(cwd=None) -> dict[str, str]:
         corruption_findings = validate_queue(
             topo.workspace, queue, current_branch, base_branch,
         )
+    try:
+        from verification.repo_checks import check_plan_in_project
+        for f in check_plan_in_project(Path(project)):
+            corruption_findings.append(Finding(
+                scenario="PLAN_IN_PROJECT", severity="high",
+                detail=f".plan tracked in project repo — migrate to .notes",
+                actions=["migrate_plan_to_notes"],
+                auto_recoverable=True,
+                auto_action="migrate_plan_to_notes",
+            ))
+    except ImportError:
+        pass
 
     # Branch mismatch — guard against empty strings from git failure (F6)
     branch_mismatch = "no"

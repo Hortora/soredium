@@ -152,10 +152,8 @@ def write_fields(plan_path: Path, updates: dict[str, str]) -> None:
 
 def copy_plan(src: Path, dst: Path) -> None:
     """Copy a .plan file from src to dst atomically."""
-    import shutil
-    tmp = dst.with_suffix(".plan.tmp")
-    shutil.copy2(src, tmp)
-    tmp.replace(dst)
+    content = src.read_text()
+    _write_and_commit(dst, content, "copy plan")
 
 
 def write_plan(plan_path: Path, content: str) -> None:

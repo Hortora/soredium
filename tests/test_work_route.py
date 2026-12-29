@@ -294,3 +294,43 @@ class TestOfferOnlyAfterDone:
         r = route("continue", q, "issue-2-y", "main")
         assert not r.offer
         assert r.done_waiting == 1
+
+
+class TestDoneItemCircuitBreaker:
+    """Too many done items waiting to land blocks starting new work."""
+
+    def _many_done(self, n):
+        return [item(i, done_branch=f"issue-{i}-x") for i in range(1, n + 1)]
+
+    def test_start_blocked_when_too_many_done(self):
+        q = queue(*self._many_done(5), item(99))
+        r = route("start", q, "main", "main")
+        assert r.stop == "decision"
+        assert r.reason == "done_items_blocked"
+        assert r.done_waiting == 5
+
+    def test_next_blocked_when_too_many_done(self):
+        q = queue(*self._many_done(5), item(99))
+        r = route("next", q, "main", "main")
+        assert r.stop == "decision"
+        assert r.reason == "done_items_blocked"
+
+    def test_continue_not_blocked(self):
+        """continue lets you finish current work even with many done items."""
+        q = queue(*self._many_done(5), active(99))
+        r = route("continue", q, "issue-99-y", "main")
+        assert r.stop == ""
+        assert r.run == "continue"
+
+    def test_done_not_blocked(self):
+        """marking current item done is never blocked."""
+        q = queue(*self._many_done(5), active(99))
+        q.state["branch"] = "issue-99-y"
+        r = route("done", q, "issue-99-y", "main")
+        assert r.stop == ""
+        assert r.run == "done"
+
+    def test_below_threshold_not_blocked(self):
+        q = queue(*self._many_done(4), item(99))
+        r = route("start", q, "main", "main")
+        assert r.reason != "done_items_blocked"

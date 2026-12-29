@@ -91,6 +91,13 @@ def route(command: str, queue: Optional[PlanTree], branch: str, base_branch: str
             on_completed_branch = True
     on_finished_branch = any(i.done_branch == branch for i in done)
 
+    DONE_ITEM_THRESHOLD = 5
+    if command in ("start", "next") and n_done >= DONE_ITEM_THRESHOLD:
+        return Route(stop="decision", reason="done_items_blocked",
+                     done_waiting=n_done,
+                     detail=f"{n_done} done items waiting to land — "
+                            f"run `work end` to land them before starting more work")
+
     result: Route
     state_branch = queue.state.get("branch", "")
 
