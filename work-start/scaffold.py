@@ -81,8 +81,8 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
             f"workspace path looks like a project repo (has wksp/ symlink, "
             f"no proj/ symlink, no .workspace marker): {workspace}")
 
-    from queue_io import queue_dir
-    qdir = queue_dir(workspace)
+    from queue_path import queue_dir_ensure
+    qdir = queue_dir_ensure(workspace)
     queue_path = qdir / ".plan"
     plan_path = workspace / ".plan"
     journal_path = workspace / "JOURNAL.md"

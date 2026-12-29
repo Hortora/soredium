@@ -146,6 +146,7 @@ from queue_path import (  # noqa: F401 — re-exported for backward compat
     area_root,
     root_queue_area,
     queue_dir,
+    queue_dir_ensure,
     _queue_fallback_dir,
     _has_notes_store,
     _workspace_of,
@@ -201,10 +202,12 @@ def read_queue(workspace: Path, exact: bool = False):
 def ensure_queue_file(workspace: Path) -> bool:
     """Make sure `.plan` exists before a writer that needs its path.
 
+    Uses queue_dir_ensure to auto-provision .notes for git repos,
+    preventing .plan from landing in a project root.
     Returns True when an older `.queue`` was converted just now.
     """
     ws = _workspace_of(Path(workspace))
-    qdir = queue_dir(ws)
+    qdir = queue_dir_ensure(ws)
     return _cleanup_stale_queue(qdir, ws)
 
 

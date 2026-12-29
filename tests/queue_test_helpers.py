@@ -3,6 +3,10 @@
 Production code no longer has write_queue — all writes go through
 plan_manager.rewrite_plan → plan_io.write_plan. This module provides
 the old write_queue for test fixture creation only.
+
+Uses queue_dir() (pure, no side effects) for path resolution, then
+writes directly to disk. Does NOT trigger auto-provisioning of .notes —
+that only happens on production write paths via queue_dir_ensure().
 """
 from __future__ import annotations
 
@@ -14,8 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
 from queue_io import Queue, QueueItem, QueueState, queue_dir, _workspace_of  # noqa: E402
 
 
-def write_queue(workspace: Path, queue: Queue) -> None:
-    """Write a Queue to .plan — test fixture creation only."""
+def write_queue(workspace: Path, queue: Queue) -> Path:
+    """Write a Queue to .plan — test fixture creation only.
+
+    Returns the path where .plan was written.
+    Uses queue_dir for routing but writes directly (no notes store commit).
+    """
     lines: list[str] = ["# Work Plan", "", "## Queue"]
     for i, item in enumerate(queue.items):
         check = "x" if item.completed else " "
@@ -60,3 +68,4 @@ def write_queue(workspace: Path, queue: Queue) -> None:
     tmp = plan_path.with_suffix(".plan.tmp")
     tmp.write_text(content)
     tmp.replace(plan_path)
+    return plan_path

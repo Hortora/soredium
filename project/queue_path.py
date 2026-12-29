@@ -8,17 +8,64 @@ queue_io (facade) and plan_manager (parser).
 """
 from __future__ import annotations
 
+import logging
+import subprocess
 from pathlib import Path
 from typing import Optional
 
 
 ROOT_QUEUE_MARKER = ".plan-root"
 
+_log = logging.getLogger(__name__)
+
 
 def _has_notes_store(workspace: Path) -> bool:
     """True if workspace has a .notes/ worktree on the notes branch."""
     from notes_store import NotesStore
     return NotesStore(workspace).available
+
+
+def _is_git_repo(path: Path) -> bool:
+    """True if path is inside a git working tree."""
+    result = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True, text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def _ensure_notes_for_git_repo(workspace: Path) -> Optional[Path]:
+    """Auto-provision a .notes worktree for a git repo.
+
+    Returns .notes path or None on failure.  This is the primary defense
+    against .plan being committed to project repos: the queue goes to an
+    orphan branch that is never pushed.
+    """
+    if not _is_git_repo(workspace):
+        return None
+    from notes_store import NotesStore
+    try:
+        store = NotesStore(workspace)
+        store.ensure()
+        return store.path
+    except Exception as exc:
+        _log.warning("failed to provision notes store for %s: %s", workspace, exc)
+        return None
+
+
+def _migrate_plan_to_notes(workspace: Path, notes: Path) -> bool:
+    """Move .plan from workspace root to .notes and commit it."""
+    plan_at_root = workspace / ".plan"
+    if not plan_at_root.is_file():
+        return False
+    content = plan_at_root.read_text()
+    from notes_store import NotesStore
+    store = NotesStore(workspace)
+    if not store.available:
+        return False
+    store.write(".plan", content, "migrate .plan from project root")
+    plan_at_root.unlink()
+    return True
 
 
 def area_root(path: Path) -> Optional[Path]:
@@ -63,17 +110,15 @@ def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
 def queue_dir(workspace: Path) -> Path:
     """The one directory that holds the queue for work at `workspace`.
 
-    A queue is local to its area of work and is never synced between areas:
+    Pure — never creates directories or branches.  Write paths should use
+    queue_dir_ensure() which provisions .notes for git repos.
 
-    1. a slot or clone marked as using its root queue: the area root, whichever
-       of its directories the caller is in. The `.plan` its workspace clones
-       inherited from their repos is not looked at there.
-    2. a workspace whose `.notes` worktree already holds a plan: `.notes`.
-    3. a workspace that still has its own `.plan` or `.queue`: the workspace.
-       An existing plan is never left behind because a worktree appeared;
-       it moves to `.notes` only when it is migrated on purpose.
-    4. a workspace with a `.notes` worktree and no plan anywhere yet: `.notes`.
-    5. otherwise the workspace.
+    Resolution order:
+    1. slot/clone with ``.plan-root`` marker → area root (or its ``.notes``).
+    2. ``.notes`` worktree with an existing plan → ``.notes``.
+    3. workspace with ``.plan`` or ``.queue`` on disk → workspace.
+    4. ``.notes`` worktree with no plan → ``.notes``.
+    5. fallback → workspace.
     """
     workspace = _workspace_of(Path(workspace))
     area = root_queue_area(workspace)
@@ -91,3 +136,19 @@ def queue_dir(workspace: Path) -> Path:
     if notes.is_dir() and _has_notes_store(workspace):
         return notes
     return workspace
+
+
+def queue_dir_ensure(workspace: Path) -> Path:
+    """Like queue_dir, but provisions .notes for git repos that have no queue yet.
+
+    Use this on write paths (creating a new .plan) to prevent .plan from
+    landing in a project root where it would be committed.  Read paths
+    should use queue_dir() — which never mutates.
+    """
+    workspace = _workspace_of(Path(workspace))
+    qdir = queue_dir(workspace)
+    if qdir == workspace and not (workspace / ".plan").exists():
+        notes_path = _ensure_notes_for_git_repo(workspace)
+        if notes_path is not None:
+            return notes_path
+    return qdir

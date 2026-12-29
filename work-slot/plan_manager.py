@@ -1124,7 +1124,12 @@ def create_main_plan(workspace_path: Path, items: list[dict],
     Returns path to created .plan file.
     """
     from datetime import date
-    plan_path = workspace_path / ".plan"
+    _project_dir2 = str(Path(__file__).resolve().parent.parent / "project")
+    if _project_dir2 not in _sys.path:
+        _sys.path.insert(0, _project_dir2)
+    from queue_path import queue_dir_ensure as _qd_ensure
+    qdir = _qd_ensure(workspace_path)
+    plan_path = qdir / ".plan"
     queue_items = []
     for i, item in enumerate(items):
         repo = item.get("repo", issue_repo)

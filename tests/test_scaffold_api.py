@@ -140,6 +140,7 @@ class TestNotesStoreQueue:
 
     def test_existing_plan_in_notes_dir_is_preserved(self, monkeypatch):
         import tempfile
+        import queue_path as _qp
         import queue_io as _qio
         with tempfile.TemporaryDirectory() as tmp:
             ws, notes = self._notes_layout(tmp)
@@ -154,6 +155,8 @@ class TestNotesStoreQueue:
             )
             (notes / ".plan").write_text(existing)
 
+            monkeypatch.setattr(_qp, "queue_dir_ensure", lambda ws: notes)
+            monkeypatch.setattr(_qp, "queue_dir", lambda ws: notes)
             monkeypatch.setattr(_qio, "queue_dir", lambda ws: notes)
 
             result = scaffold(ws, branch="new-branch", project_sha="abc123",

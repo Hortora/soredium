@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
 
 from notes_store import NotesStore
 from queue_io import read_queue, queue_dir
+from queue_path import queue_dir_ensure
 from plan_manager import flatten_leaves
 
 
@@ -52,8 +53,10 @@ class TestQueueDirResolution:
     def test_queue_dir_returns_notes_when_available(self, workspace_with_notes):
         assert queue_dir(workspace_with_notes) == workspace_with_notes / ".notes"
 
-    def test_queue_dir_returns_workspace_when_no_notes(self, workspace_without_notes):
-        assert queue_dir(workspace_without_notes) == workspace_without_notes
+    def test_queue_dir_pure_returns_workspace_when_no_notes(self, workspace_without_notes):
+        """queue_dir is pure — returns workspace when no .notes exists, no mutation."""
+        result = queue_dir(workspace_without_notes)
+        assert result == workspace_without_notes
 
 
 class TestReadQueueWithNotes:
@@ -95,7 +98,8 @@ class TestReadQueueWithNotes:
         leaves = flatten_leaves(tree)
         assert leaves[0].ref.number == 1
 
-    def test_falls_back_to_workspace_when_no_notes_store(self, workspace_without_notes):
+    def test_reads_plan_from_workspace_root(self, workspace_without_notes):
+        """Git repo with .plan at root reads it directly (no auto-migration)."""
         (workspace_without_notes / ".plan").write_text(
             "# Work Plan — test\n\n"
             "## Queue\n"
@@ -174,6 +178,114 @@ class TestWritePlanWithNotes:
         assert leaves[0].completed
         assert leaves[1].active
         assert tree.state.get("branch", "") == "issue-2"
+
+
+class TestAutoProvisionNotes:
+    """queue_dir_ensure auto-provisions .notes on write paths.
+
+    This prevents .plan from being committed to project repos — the corruption
+    that destroyed mvel's git history (#342 follow-up).
+
+    queue_dir() remains pure (no side effects).
+    queue_dir_ensure() provisions .notes for git repos that have no queue yet.
+    """
+
+    def test_ensure_provisions_notes_for_fresh_git_repo(self, workspace_without_notes):
+        """A git repo with no .plan and no .notes → queue_dir_ensure provisions .notes."""
+        result = queue_dir_ensure(workspace_without_notes)
+        assert result == workspace_without_notes / ".notes"
+        assert (workspace_without_notes / ".notes").is_dir()
+        store = NotesStore(workspace_without_notes)
+        assert store.available
+
+    def test_pure_queue_dir_does_not_provision(self, workspace_without_notes):
+        """queue_dir() never provisions — it returns workspace for a bare git repo."""
+        result = queue_dir(workspace_without_notes)
+        assert result == workspace_without_notes
+        assert not (workspace_without_notes / ".notes").exists()
+
+    def test_non_git_dir_still_falls_back_to_self(self, tmp_path):
+        """A plain directory (no .git) → queue_dir_ensure returns the directory itself."""
+        result = queue_dir_ensure(tmp_path)
+        assert result == tmp_path
+        assert not (tmp_path / ".notes").exists()
+
+    def test_ensure_is_idempotent(self, workspace_without_notes):
+        """Calling queue_dir_ensure twice doesn't break anything."""
+        result1 = queue_dir_ensure(workspace_without_notes)
+        result2 = queue_dir_ensure(workspace_without_notes)
+        assert result1 == result2 == workspace_without_notes / ".notes"
+
+    def test_ensure_with_existing_plan_returns_workspace(self, workspace_without_notes):
+        """When .plan already exists at workspace root, queue_dir_ensure returns workspace.
+
+        Migration of existing .plan is a separate operation (migrate_plan_to_notes).
+        """
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        (workspace_without_notes / ".plan").write_text(plan_content)
+        result = queue_dir_ensure(workspace_without_notes)
+        assert result == workspace_without_notes
+
+    def test_plan_written_through_notes_readable(self, workspace_without_notes):
+        """When .plan is written through the notes store, read_queue finds it."""
+        qdir = queue_dir_ensure(workspace_without_notes)
+        assert qdir == workspace_without_notes / ".notes"
+
+        store = NotesStore(workspace_without_notes)
+        store.write(".plan", (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        ), "test seed")
+
+        tree = read_queue(workspace_without_notes)
+        assert tree is not None
+        leaves = flatten_leaves(tree)
+        assert len(leaves) == 1
+        assert leaves[0].ref.number == 500
+
+
+class TestMigratePlanToNotes:
+    """Explicit migration of .plan from project root to .notes."""
+
+    def test_migrate_moves_plan_and_commits(self, workspace_without_notes):
+        from queue_path import _ensure_notes_for_git_repo, _migrate_plan_to_notes
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        (workspace_without_notes / ".plan").write_text(plan_content)
+        notes_path = _ensure_notes_for_git_repo(workspace_without_notes)
+        assert notes_path is not None
+
+        _migrate_plan_to_notes(workspace_without_notes, notes_path)
+
+        assert not (workspace_without_notes / ".plan").exists()
+        assert (notes_path / ".plan").is_file()
+        assert (notes_path / ".plan").read_text() == plan_content
+
+        tree = read_queue(workspace_without_notes)
+        assert tree is not None
+        leaves = flatten_leaves(tree)
+        assert len(leaves) == 1
+        assert leaves[0].ref.number == 500
 
 
 class TestPlanManagerWithNotes:

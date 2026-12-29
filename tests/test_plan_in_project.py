@@ -38,15 +38,24 @@ class TestCheckPlanInProject:
         project = _init_repo(tmp_path / "project")
         assert check_plan_in_project(project) == []
 
-    def test_plan_without_wksp_ok(self, tmp_path):
-        """No workspace → .plan in project is fine (single-repo mode)."""
+    def test_plan_in_git_repo_always_error(self, tmp_path):
+        """.plan in any git repo root is always wrong — should be in .notes."""
         from verification.repo_checks import check_plan_in_project
         project = _init_repo(tmp_path / "project")
         (project / ".plan").write_text("branch: issue-42\nstate: active\n")
-        assert check_plan_in_project(project) == []
+        findings = check_plan_in_project(project)
+        assert len(findings) == 1
+        assert findings[0].category == "plan-in-project"
+        assert findings[0].severity == "ERROR"
+
+    def test_plan_in_non_git_dir_ok(self, tmp_path):
+        """.plan in a plain directory (no .git) is acceptable."""
+        from verification.repo_checks import check_plan_in_project
+        (tmp_path / ".plan").write_text("branch: issue-42\nstate: active\n")
+        assert check_plan_in_project(tmp_path) == []
 
     def test_plan_with_wksp_error(self, tmp_path):
-        """Workspace exists → .plan in project is wrong."""
+        """Workspace exists → .plan in project is still wrong (caught by git check)."""
         from verification.repo_checks import check_plan_in_project
         project = _init_repo(tmp_path / "project")
         workspace = _init_repo(tmp_path / "workspace")
