@@ -63,16 +63,21 @@ Novel work needs enough context that a reader understands why it matters.
 Don't cap it; don't pad it. End when the point is made.
 
 **Length fits the content.** A small fix gets a short entry. A substantial
-architectural change gets a longer one. Word counts in style guides are
-guidance, not caps — meatier topics can and should exceed them. The failure
-mode is truncating a substantial session to hit an arbitrary limit, producing
-entries that summarise without informing. If the reader would need to read
-the git log to understand what happened, the entry is too short for its topic.
+architectural change gets a longer one. The depth assessment (Step 2b)
+makes this concrete — count the signals, determine the tier, use the
+floor as a guardrail. Word counts in style guides are guidance, not caps
+— meatier topics can and should exceed them. The failure mode is
+truncating a substantial session to hit an arbitrary limit, producing
+entries that summarise without informing. If the reader would need to
+read the git log to understand what happened, the entry is too short for
+its topic.
 
 **Eagerly look for every opportunity to include SVG diagrams.** A diagram
 that shows the reader what changed is worth more than three paragraphs
 describing it. Scan the entire entry for concepts that have structure —
-each one is a diagram opportunity. Most entries should have two or more.
+each one is a diagram opportunity. The depth assessment (Step 2b) sets a
+per-tier diagram floor that scales with session richness; most entries
+should meet or exceed it.
 
 Diagram types to actively look for:
 - **Before/after** — how data flow, architecture, or state changed
@@ -204,6 +209,50 @@ Do not silently skip.
 Extract from conversation context. Only ask for what's genuinely unclear:
 What was the goal? What was believed going in? What was built/tried/found?
 What failed? What changed direction?
+
+### Step 2b — Depth assessment
+
+Before drafting, inventory the session's content to calibrate depth
+expectations. Count these richness signals — observable things that
+indicate content a reader would want explained:
+
+| Signal | What to count |
+|--------|---------------|
+| **Decisions** | Architectural choices, design tradeoffs, rejected alternatives |
+| **Pivots** | Direction changes, failed approaches, things that didn't work first |
+| **Surprises** | Unexpected results, wrong assumptions surfaced, non-obvious bugs |
+| **New concepts** | Novel patterns, abstractions, or unfamiliar territory introduced |
+| **Artifacts** | Distinct files or components created that embody design choices |
+| **Domains** | Conceptual territories touched (data model, API, lifecycle, infrastructure, UI...) |
+
+Assess the depth tier:
+
+| Tier | Profile | Word floor | Diagram floor |
+|------|---------|------------|---------------|
+| **Light** | 1–2 decisions, single domain, no pivots | 300 | 0 |
+| **Standard** | 3–4 decisions, 1–2 domains | 500 | 2 |
+| **Rich** | 5+ decisions OR 2+ pivots/surprises, 2–3 domains | 800 | 3 |
+| **Substantial** | 7+ decisions, 3+ domains, major pivots, new patterns established | 1200 | 4 |
+
+Print the assessment explicitly before drafting:
+
+    Depth assessment:
+      Decisions: N    Pivots: N    Surprises: N
+      Concepts: N     Artifacts: N  Domains: N
+      → Tier: <tier> (word floor: N, diagram floor: N)
+
+**The floor is a minimum, not a target.** A draft under the word floor
+almost certainly truncates — decisions, constraints, or discoveries left
+out that a reader would want. A draft under the diagram floor skips
+structural concepts that would be clearer visually. The ceiling is still
+"end when the point is made."
+
+If the draft comes in under either floor, revisit before showing:
+- What decisions were summarised in one sentence that deserved a paragraph?
+- What structural concepts were described in prose that would be clearer
+  as a diagram?
+- Would a reader understand why this session mattered, or would they need
+  to read the spec to find out?
 
 ### Step 3 — Draft and confirm
 
