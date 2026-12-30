@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-work-resume executable blocks: checkout, rebase, reset-wip.
+work-resume executable blocks: checkout, rebase, reset-wip, restore-slug.
 
 Usage:
   resume_exec.py checkout-branches <project> <workspace> branch=<name>
   resume_exec.py rebase <project> <workspace> base-branch=<base>
   resume_exec.py reset-wip <project> <workspace>
+  resume_exec.py restore-slug <workspace> active_slug=<slug>
 """
 
 import os
