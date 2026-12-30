@@ -1552,8 +1552,14 @@ def _ceremony_root(ctx) -> Path:
     area = root_queue_area(Path(ctx.workspace))
     if area is not None:
         return area
-    if ctx.plan_path and Path(ctx.plan_path).parent.name != ".notes":
-        return Path(ctx.plan_path).parent
+    if ctx.plan_path:
+        plan = Path(ctx.plan_path)
+        notes = Path(ctx.workspace) / ".notes"
+        # Plan under .notes/ (flat or slug dir) → ceremony runs from workspace
+        if notes.is_dir() and str(plan).startswith(str(notes) + "/"):
+            return Path(ctx.workspace)
+        if plan.parent.name != ".notes":
+            return plan.parent
     return Path(ctx.workspace)
 
 
