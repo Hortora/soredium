@@ -121,12 +121,17 @@ def _detect_canonical_family(project: Path) -> tuple[bool, Path | None]:
 
 
 def _detect_slot(project: Path) -> tuple[Path | None, str | None]:
-    """Structural slot detection — requires .slot file in parent."""
-    slot_dir = project.parent
-    slot_file = slot_dir / ".slot"
-    if not slot_file.exists():
-        return None, None
+    """Structural slot detection — requires .slot file in project dir or parent."""
     from slot_io import parse_slot
+    # CWD is the slot root itself (which may be a git repo)
+    if (project / ".slot").exists():
+        info = parse_slot(project)
+        primary = info.primary if info else None
+        return project, primary
+    # CWD is a repo inside the slot
+    slot_dir = project.parent
+    if not (slot_dir / ".slot").exists():
+        return None, None
     info = parse_slot(slot_dir)
     primary = info.primary if info else None
     return slot_dir, primary

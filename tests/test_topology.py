@@ -149,6 +149,20 @@ class TestTopologyResolve:
         assert topo.project == neocortex.resolve()
         assert topo.workspace == neocortex.resolve()
 
+    def test_slot_detected_when_cwd_is_slot_root(self, tmp_path):
+        """When CWD is the slot root itself (a git repo), .slot is still found."""
+        slot_dir = tmp_path / "slots" / "2"
+        slot_dir.mkdir(parents=True)
+        (slot_dir / ".slot").write_text(
+            "# Slot 2 — test\n\n## Repos\n- mvel (primary)\n- engine\n"
+        )
+        init_repo(slot_dir)
+        init_repo(slot_dir / "mvel")
+        topo = _resolve(str(slot_dir))
+        assert topo.layout == "slot"
+        assert topo.slot_dir == slot_dir.resolve()
+        assert topo.primary_repo == "mvel"
+
     def test_no_slot_without_dot_slot_file(self, tmp_path):
         """Substring /slots/ in path is not enough — .slot file required."""
         slot_dir = tmp_path / "slots" / "110"
