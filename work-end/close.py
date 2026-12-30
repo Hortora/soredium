@@ -570,21 +570,6 @@ def reconcile_stamps(workspace: Path) -> list[str]:
             warnings.append(
                 f"{branch}: stamp SHA {sha[:12]} is not reachable from {base} — "
                 f"the stamp disagrees with what is on main")
-            continue
-        if not _branch_exists(workspace, branch):
-            continue
-        tip = _rev_parse(workspace, branch)
-        if not tip or _is_stamp_commit(workspace, branch):
-            parent = _rev_parse(workspace, f"{branch}~1") if tip else ""
-            if parent:
-                tip = parent
-            else:
-                continue
-        result = landed_check.content_on_base(workspace, tip, base)
-        if not result.landed:
-            warnings.append(
-                f"{branch}: stamped closed but content not on {base} "
-                f"({result.describe()})")
     return warnings
 
 
