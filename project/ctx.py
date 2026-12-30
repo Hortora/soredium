@@ -227,6 +227,11 @@ def resolve(cwd=None) -> dict[str, str]:
     wksp_declined = "workspace: declined" in scope_text or "workspace: declined" in root_text
     workspace_ok = "yes" if (wksp_ok or proj_ok or wksp_declined or notes_ok or slot_root_ok) else "no"
 
+    # #707: migrate flat .notes/.plan into queue/<slug>/ on first access
+    if topo.workspace and topo.workspace.is_dir():
+        from queue_path import migrate_flat_plan_to_slug
+        migrate_flat_plan_to_slug(Path(topo.workspace))
+
     # Identity — from .queue's ## State section (via read_queue), with
     # .plan fallback (via plan_manager.detect) and .meta fallback
     queue = read_queue(topo.workspace) if topo.workspace and topo.workspace.is_dir() else None
