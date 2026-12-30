@@ -208,6 +208,12 @@ def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_b
                 run_git(repo_path, "commit", "-m", f"WIP: pause {branch}")
                 print(f"SIBLING_COMMITTED={label}")
 
+    # Capture the active slug before any checkouts move us off the branch
+    saved_slug = ""
+    slug_file = Path(project) / ".notes" / ".active-slug"
+    if slug_file.is_file():
+        saved_slug = slug_file.read_text().strip()
+
     _commit_leftovers(project, branch)
     _commit_leftovers(workspace, branch)
 
@@ -245,12 +251,8 @@ def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_b
     ]
     if slot_dir is not None:
         push_args.append(f"slot={slot_dir}")
-
-    slug_file = Path(project) / ".notes" / ".active-slug"
-    if slug_file.is_file():
-        slug_val = slug_file.read_text().strip()
-        if slug_val:
-            push_args.append(f"active_slug={slug_val}")
+    if saved_slug:
+        push_args.append(f"active_slug={saved_slug}")
 
     plan_detect_dir = Path(__file__).resolve().parent.parent / "work-slot"
     if str(plan_detect_dir) not in sys.path:
