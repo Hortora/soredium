@@ -143,8 +143,11 @@ _KNOWN_STATE_FIELDS = {"branch", "issue-repo", "status", "covers"}
 
 from queue_path import (  # noqa: F401 — re-exported for backward compat
     ROOT_QUEUE_MARKER,
+    ACTIVE_SLUG_FILE,
     area_root,
     root_queue_area,
+    active_slug,
+    set_active_slug,
     queue_dir,
     queue_dir_ensure,
     _queue_fallback_dir,

@@ -15,6 +15,7 @@ from typing import Optional
 
 
 ROOT_QUEUE_MARKER = ".plan-root"
+ACTIVE_SLUG_FILE = ".active-slug"
 
 _log = logging.getLogger(__name__)
 
@@ -101,6 +102,34 @@ def _workspace_of(path: Path) -> Path:
     return path
 
 
+def active_slug(workspace: Path) -> Optional[str]:
+    """Read the active queue slug for a workspace. None when no slug is set."""
+    notes = workspace / ".notes"
+    pointer = notes / ACTIVE_SLUG_FILE
+    if pointer.is_file():
+        slug = pointer.read_text().strip()
+        return slug if slug else None
+    return None
+
+
+def set_active_slug(workspace: Path, slug: str) -> None:
+    """Write the active queue slug pointer."""
+    notes = workspace / ".notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / ACTIVE_SLUG_FILE).write_text(slug + "\n")
+
+
+def _resolve_slug_dir(notes: Path, workspace: Path) -> Optional[Path]:
+    """If an active slug is set and its directory exists with a .plan, return it."""
+    slug = active_slug(workspace)
+    if slug is None:
+        return None
+    slug_dir = notes / "queue" / slug
+    if slug_dir.is_dir() and (slug_dir / ".plan").is_file():
+        return slug_dir
+    return None
+
+
 def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
     """Where an older `.queue` is looked for as fallback: beside the plan, except
     that a workspace using `.notes` keeps any old `.queue` in the workspace itself."""
@@ -114,7 +143,9 @@ def queue_dir(workspace: Path) -> Path:
     queue_dir_ensure() which provisions .notes for git repos.
 
     Resolution order:
+    0. active slug → ``.notes/queue/<slug>/`` when the slug dir has a ``.plan``.
     1. slot/clone with ``.plan-root`` marker → area root (or its ``.notes``).
+       Also checks slug resolution within the area's ``.notes``.
     2. ``.notes`` worktree with an existing plan → ``.notes``.
     3. workspace with ``.plan`` or ``.queue`` on disk → workspace.
     4. ``.notes`` worktree with no plan → ``.notes``.
@@ -124,10 +155,18 @@ def queue_dir(workspace: Path) -> Path:
     area = root_queue_area(workspace)
     if area is not None:
         area_notes = area / ".notes"
-        if (area_notes / ".plan").is_file() and _has_notes_store(area):
-            return area_notes
+        if _has_notes_store(area):
+            slug_dir = _resolve_slug_dir(area_notes, area)
+            if slug_dir is not None:
+                return slug_dir
+            if (area_notes / ".plan").is_file():
+                return area_notes
         return area
     notes = workspace / ".notes"
+    if notes.is_dir() and _has_notes_store(workspace):
+        slug_dir = _resolve_slug_dir(notes, workspace)
+        if slug_dir is not None:
+            return slug_dir
     # .queue checks are migration fallbacks — read_queue() cleans them up on contact
     if ((notes / ".plan").is_file() or (notes / ".queue").is_file()) and _has_notes_store(workspace):
         return notes

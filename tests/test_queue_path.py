@@ -126,3 +126,88 @@ def test_re_export_from_queue_io():
     assert callable(queue_dir)
     assert callable(area_root)
     assert callable(root_queue_area)
+
+
+# --- Slug-based queue directory resolution (#707) ---
+
+def test_active_slug_returns_none_when_no_pointer(tmp_path):
+    from queue_path import active_slug
+    assert active_slug(tmp_path) is None
+
+
+def test_active_slug_reads_pointer_file(tmp_path):
+    from queue_path import active_slug, ACTIVE_SLUG_FILE
+    notes = tmp_path / ".notes"
+    notes.mkdir()
+    (notes / ACTIVE_SLUG_FILE).write_text("issue-42-fix-bug\n")
+    assert active_slug(tmp_path) == "issue-42-fix-bug"
+
+
+def test_set_active_slug_writes_pointer(tmp_path):
+    from queue_path import set_active_slug, active_slug, ACTIVE_SLUG_FILE
+    notes = tmp_path / ".notes"
+    notes.mkdir()
+    set_active_slug(tmp_path, "issue-99-new-feature")
+    assert active_slug(tmp_path) == "issue-99-new-feature"
+    assert (notes / ACTIVE_SLUG_FILE).read_text().strip() == "issue-99-new-feature"
+
+
+def test_queue_dir_resolves_slug_when_pointer_exists(tmp_path):
+    """#707: queue_dir returns queue/<slug>/ when active slug is set."""
+    from queue_path import queue_dir, set_active_slug
+    from unittest.mock import patch
+    notes = tmp_path / ".notes"
+    notes.mkdir()
+    slug_dir = notes / "queue" / "issue-42-fix"
+    slug_dir.mkdir(parents=True)
+    (slug_dir / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    set_active_slug(tmp_path, "issue-42-fix")
+    with patch("queue_path._has_notes_store", return_value=True):
+        result = queue_dir(tmp_path)
+    assert result == slug_dir
+
+
+def test_queue_dir_falls_back_to_flat_plan_when_no_slug(tmp_path):
+    """#707: without an active slug, queue_dir still returns .notes/ (flat .plan)."""
+    from queue_path import queue_dir
+    from unittest.mock import patch
+    notes = tmp_path / ".notes"
+    notes.mkdir()
+    (notes / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    with patch("queue_path._has_notes_store", return_value=True):
+        result = queue_dir(tmp_path)
+    assert result == notes
+
+
+def test_queue_dir_ignores_slug_pointer_when_slug_dir_missing(tmp_path):
+    """Stale pointer — slug dir was deleted. Fall back to flat .notes/.plan."""
+    from queue_path import queue_dir, set_active_slug
+    from unittest.mock import patch
+    notes = tmp_path / ".notes"
+    notes.mkdir()
+    (notes / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    set_active_slug(tmp_path, "deleted-slug")
+    with patch("queue_path._has_notes_store", return_value=True):
+        result = queue_dir(tmp_path)
+    assert result == notes
+
+
+def test_queue_dir_slug_resolution_in_plan_root_slot(tmp_path):
+    """#707: slug resolution works through .plan-root slots too."""
+    from queue_path import queue_dir, set_active_slug, ROOT_QUEUE_MARKER
+    from unittest.mock import patch
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    (slot / ".slot").write_text("state: active\n")
+    (slot / ROOT_QUEUE_MARKER).touch()
+    notes = slot / ".notes"
+    notes.mkdir()
+    slug_dir = notes / "queue" / "issue-10-work"
+    slug_dir.mkdir(parents=True)
+    (slug_dir / ".plan").write_text("# plan\n## State\nstatus: active\n")
+    set_active_slug(slot, "issue-10-work")
+    repo = slot / "myrepo"
+    repo.mkdir()
+    with patch("queue_path._has_notes_store", return_value=True):
+        result = queue_dir(repo)
+    assert result == slug_dir
