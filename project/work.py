@@ -1072,6 +1072,11 @@ RESUME_STEPS: list[StepDef] = [
                 "python3", str(_project_dir / "stack.py"), "pop",
                 str(ctx.workspace / ".pause-stack"),
                 ctx.progress.get("selected_branch", ctx.branch)]),
+    StepDef("restore_slug", "resume", StepType.MECHANICAL,
+            script_fn=lambda ctx: [
+                "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
+                "restore-slug", str(ctx.workspace),
+                f"active_slug={ctx.progress.get('selected_slug') or ctx.last_output.get('ACTIVE_SLUG', '')}"]),
     StepDef("checkout_branches", "resume", StepType.MECHANICAL,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),

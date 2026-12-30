@@ -273,6 +273,18 @@ def reset_wip(project: str, workspace: str) -> int:
     return 0
 
 
+def restore_slug(workspace: str, active_slug: str) -> int:
+    """Restore the active queue slug pointer after resuming."""
+    if not active_slug:
+        print("RESTORED_SLUG=skipped")
+        return 0
+    notes = Path(workspace) / ".notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / ".active-slug").write_text(active_slug + "\n")
+    print(f"RESTORED_SLUG={active_slug}")
+    return 0
+
+
 RESUME_STEPS = ["stack_pop", "checkout", "rebase", "wip_reset"]
 
 
@@ -401,6 +413,18 @@ def main() -> int:
             return 1
         step = step_arg[0].split("=", 1)[1]
         return update_intent(workspace, step)
+
+    elif cmd == "restore-slug":
+        if len(sys.argv) < 3:
+            print("ERROR=missing_args")
+            return 1
+        workspace = sys.argv[2]
+        slug_arg = [a for a in sys.argv[3:] if a.startswith("active_slug=")]
+        if not slug_arg:
+            print("ERROR=missing_active_slug")
+            return 1
+        slug = slug_arg[0].split("=", 1)[1]
+        return restore_slug(workspace, slug)
 
     elif cmd == "clear-intent":
         if len(sys.argv) < 3:

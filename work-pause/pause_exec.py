@@ -246,6 +246,12 @@ def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_b
     if slot_dir is not None:
         push_args.append(f"slot={slot_dir}")
 
+    slug_file = Path(project) / ".notes" / ".active-slug"
+    if slug_file.is_file():
+        slug_val = slug_file.read_text().strip()
+        if slug_val:
+            push_args.append(f"active_slug={slug_val}")
+
     plan_detect_dir = Path(__file__).resolve().parent.parent / "work-slot"
     if str(plan_detect_dir) not in sys.path:
         sys.path.insert(0, str(plan_detect_dir))

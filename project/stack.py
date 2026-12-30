@@ -58,6 +58,7 @@ def _parse_entries(text: str) -> list[dict]:
 def _entries_to_text(entries: list[dict]) -> str:
     """Serialise entries back to YAML-block format."""
     known_order = ("issue", "paused", "wip_project", "wip_workspace", "slot",
+                   "active_slug",
                    "epic_batch", "epic_active_issue",
                    "plan_active_issue", "plan_position")
     lines = []
@@ -91,25 +92,31 @@ class StackEntry:
     paused: str
     wip_project: bool
     wip_workspace: bool
+    active_slug: str | None = None
 
 
 def _entry_to_dict(entry: StackEntry) -> dict:
-    return {
+    d: dict = {
         "branch": entry.branch,
         "issue": str(entry.issue),
         "paused": entry.paused,
         "wip_project": "yes" if entry.wip_project else "no",
         "wip_workspace": "yes" if entry.wip_workspace else "no",
     }
+    if entry.active_slug:
+        d["active_slug"] = entry.active_slug
+    return d
 
 
 def _dict_to_entry(d: dict) -> StackEntry:
+    slug = d.get("active_slug")
     return StackEntry(
         branch=d.get("branch", ""),
         issue=int(d.get("issue", 0)),
         paused=d.get("paused", ""),
         wip_project=d.get("wip_project", "no") == "yes",
         wip_workspace=d.get("wip_workspace", "no") == "yes",
+        active_slug=slug if slug else None,
     )
 
 
@@ -165,7 +172,8 @@ def cmd_list(stack_file: Path) -> int:
     entries = _read_entries(stack_file)
     print(f"ENTRY_COUNT={len(entries)}")
     known_keys = ("BRANCH", "ISSUE", "PAUSED", "WIP_PROJECT", "WIP_WORKSPACE",
-                  "SLOT", "EPIC_BATCH", "EPIC_ACTIVE_ISSUE",
+                  "SLOT", "ACTIVE_SLUG",
+                  "EPIC_BATCH", "EPIC_ACTIVE_ISSUE",
                   "PLAN_ACTIVE_ISSUE", "PLAN_POSITION")
     defaults = {"wip_project": "no", "wip_workspace": "no"}
     for i, e in enumerate(entries, 1):
@@ -205,6 +213,7 @@ def cmd_pop(stack_file: Path, branch_name: str) -> int:
     """Remove the named branch from the stack."""
     entries = _read_entries(stack_file)
     before = len(entries)
+    popped = [e for e in entries if e.get("branch") == branch_name]
     entries = [e for e in entries if e.get("branch") != branch_name]
     removed = len(entries) < before
 
@@ -213,6 +222,8 @@ def cmd_pop(stack_file: Path, branch_name: str) -> int:
 
     print(f"REMOVED={'yes' if removed else 'no'}")
     print(f"STACK_DEPTH={len(entries)}")
+    slug = popped[0].get("active_slug", "") if popped else ""
+    print(f"ACTIVE_SLUG={slug}")
     return 0
 
 

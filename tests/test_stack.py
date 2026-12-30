@@ -346,6 +346,66 @@ class TestEpicFields:
         assert data["ENTRY_1_EPIC_BATCH"] == "2/4"
 
 
+class TestActiveSlugField:
+    """Tests for active_slug stack field (#708)."""
+
+    def test_push_with_active_slug_persists_in_list(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        run("push", str(stack), "branch=issue-50-feature", "issue=50",
+            "active_slug=issue-42-auth-flow")
+        result = run("list", str(stack))
+        out = parse_output(result)
+        assert out["ENTRY_1_ACTIVE_SLUG"] == "issue-42-auth-flow"
+
+    def test_push_without_active_slug_lists_empty(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        push(stack, "issue-42-auth")
+        result = run("list", str(stack))
+        out = parse_output(result)
+        assert out["ENTRY_1_ACTIVE_SLUG"] == ""
+
+    def test_active_slug_survives_pop_of_other(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        run("push", str(stack), "branch=slug-branch", "issue=42",
+            "active_slug=issue-42-auth-flow")
+        push(stack, "other-branch", issue="99")
+        run("pop", str(stack), "other-branch")
+        result = run("list", str(stack))
+        out = parse_output(result)
+        assert out["ENTRY_1_ACTIVE_SLUG"] == "issue-42-auth-flow"
+
+    def test_active_slug_written_to_file(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        run("push", str(stack), "branch=issue-60-slug", "issue=60",
+            "active_slug=issue-55-queue-work")
+        content = stack.read_text()
+        assert "active_slug: issue-55-queue-work" in content
+
+    def test_pop_outputs_active_slug(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        run("push", str(stack), "branch=issue-42-auth", "issue=42",
+            "active_slug=issue-42-auth-flow")
+        result = run("pop", str(stack), "issue-42-auth")
+        out = parse_output(result)
+        assert out["REMOVED"] == "yes"
+        assert out["ACTIVE_SLUG"] == "issue-42-auth-flow"
+
+    def test_pop_outputs_empty_active_slug_when_absent(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        push(stack, "issue-42-auth")
+        result = run("pop", str(stack), "issue-42-auth")
+        out = parse_output(result)
+        assert out["REMOVED"] == "yes"
+        assert out["ACTIVE_SLUG"] == ""
+
+    def test_backward_compat_no_active_slug(self, tmp_path):
+        stack = tmp_path / ".pause-stack"
+        stack.write_text("- branch: old-branch\n  issue: 5\n  paused: 2026-01-01\n")
+        result = run("list", str(stack))
+        data = parse_output(result)
+        assert data["ENTRY_1_ACTIVE_SLUG"] == ""
+
+
 class TestPlanFields:
     """Tests for plan_active_issue and plan_position stack fields."""
 
