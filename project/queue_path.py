@@ -130,6 +130,47 @@ def _resolve_slug_dir(notes: Path, workspace: Path) -> Optional[Path]:
     return None
 
 
+def _extract_branch_from_plan(content: str) -> Optional[str]:
+    """Extract the branch: field from a .plan file's ## State section."""
+    in_state = False
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped == "## State":
+            in_state = True
+            continue
+        if in_state and stripped.startswith("## "):
+            break
+        if in_state and stripped.startswith("branch:"):
+            val = stripped.split(":", 1)[1].strip()
+            return val if val else None
+    return None
+
+
+def migrate_flat_plan_to_slug(workspace: Path) -> bool:
+    """Move flat .notes/.plan into queue/<slug>/.plan and set the active slug.
+
+    The slug is derived from the ``branch:`` field in ``.plan``'s ``## State``.
+    Returns True when a migration happened.  Skipped when no flat plan exists
+    or an active slug is already set.
+    """
+    notes = workspace / ".notes"
+    flat_plan = notes / ".plan"
+    if not flat_plan.is_file():
+        return False
+    if active_slug(workspace) is not None:
+        return False
+    content = flat_plan.read_text()
+    slug = _extract_branch_from_plan(content)
+    if not slug:
+        return False
+    slug_dir = notes / "queue" / slug
+    slug_dir.mkdir(parents=True, exist_ok=True)
+    (slug_dir / ".plan").write_text(content)
+    set_active_slug(workspace, slug)
+    flat_plan.unlink()
+    return True
+
+
 def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
     """Where an older `.queue` is looked for as fallback: beside the plan, except
     that a workspace using `.notes` keeps any old `.queue` in the workspace itself."""
