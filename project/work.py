@@ -30,7 +30,7 @@ import worktrace
 from conflict_resolution import make_rebase_error_handler
 
 VALID_COMMANDS = {"start", "continue", "pause", "resume", "next", "done", "find",
-                  "wrap", "end"}
+                  "wrap", "end", "skip", "defer"}
 
 _WORK_END_DIR = _project_dir.parent / "work-end"
 _WORK_START_DIR = _project_dir.parent / "work-start"
@@ -1285,8 +1285,58 @@ CONTINUE_STEPS: list[StepDef] = [
 # Next pipeline — advance to next issue in queue
 # ---------------------------------------------------------------------------
 
+_LIFECYCLE_FILES = frozenset({
+    ".plan", ".active-slug", "JOURNAL.md", ".work-progress",
+    ".wrap-log.jsonl", ".land-ledger.jsonl", ".pause-stack",
+})
+
+
+def _has_code_changes(repo: str, branch: str, base_branch: str) -> bool:
+    """True when ``branch`` has source code commits beyond lifecycle files.
+
+    Returns True on the base branch (no fork point to compare).
+    Returns False when the branch has zero commits or only lifecycle file changes.
+    """
+    if branch == base_branch:
+        return True
+    result = subprocess.run(
+        ["git", "-C", repo, "diff", "--name-only", f"{base_branch}...{branch}"],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return True
+    changed = {Path(f).name for f in result.stdout.strip().splitlines() if f.strip()}
+    return bool(changed - _LIFECYCLE_FILES)
+
+
 def _skip_no_deferred(ctx) -> bool:
     return "has_deferred" not in ctx.last_output
+
+
+def _empty_branch_guard(ctx) -> list[str] | None:
+    """Refuse `work done` when no source code was committed on the branch.
+
+    Returns a script that prints REFUSED lines with skip/defer/remove options.
+    Skipped when the command is `next` (already went through the move-on gate)
+    or when on the base branch.
+    """
+    if ctx.command != "done":
+        return None
+    if not ctx.branch or not ctx.base_branch or ctx.branch == ctx.base_branch:
+        return None
+    if _has_code_changes(ctx.project, ctx.branch, ctx.base_branch):
+        return None
+    print("REFUSED=no_code_changes")
+    print("MESSAGE=No code was committed on this branch. The work is not done.")
+    print("OPTION_1=work skip — leave item in queue position, move to next")
+    print("OPTION_2=work defer — move item down in queue, move to next")
+    print("OPTION_3=work defer --remove — remove from queue (GitHub issue stays open)")
+    return ["false"]
+
+
+def _skip_empty_branch_guard(ctx) -> bool:
+    """Skip the guard for `next` — it already went through the move-on gate."""
+    return ctx.command != "done"
 
 
 def _finish_active_command(ctx) -> list[str] | None:
@@ -1305,6 +1355,9 @@ def _finish_active_command(ctx) -> list[str] | None:
 
 
 NEXT_STEPS: list[StepDef] = [
+    StepDef("empty_branch_guard", "next", StepType.MECHANICAL,
+            skip_fn=_skip_empty_branch_guard,
+            script_fn=_empty_branch_guard),
     StepDef("lifecycle_next", "next", StepType.LIFECYCLE,
             from_state="active", to_state="transitioning", event="work_next"),
     StepDef("advance_issue", "next", StepType.MECHANICAL,
@@ -1315,6 +1368,80 @@ NEXT_STEPS: list[StepDef] = [
             skip_fn=_skip_no_deferred,
             action_context_fn=lambda ctx: {"CONTEXT": "deferred_check"},
             handler="handlers/deferred-check.md"),
+]
+
+
+# ---------------------------------------------------------------------------
+# Skip / defer pipelines — abandon work without marking done (#711)
+# ---------------------------------------------------------------------------
+
+
+def _skip_active_item(ctx) -> list[str] | None:
+    """Skip: leave the item in its current queue position, move past it."""
+    if not ctx.plan_path:
+        return None
+    return ["python3", str(_PLAN_MANAGER), "skip-active", str(ctx.plan_path)]
+
+
+def _defer_active_item(ctx) -> list[str] | None:
+    """Defer: move the item to the deferred section or remove from queue."""
+    if not ctx.plan_path:
+        return None
+    cmd = ["python3", str(_PLAN_MANAGER), "defer-active", str(ctx.plan_path)]
+    reason = ctx.progress.get("reason", "")
+    if reason:
+        cmd.append(f"reason={reason}")
+    return cmd
+
+
+def _remove_active_item(ctx) -> list[str] | None:
+    """Defer --remove: remove from queue entirely (GitHub issue stays open)."""
+    if not ctx.plan_path:
+        return None
+    from queue_io import read_queue
+    q = read_queue(Path(ctx.workspace))
+    if not q:
+        return None
+    active = next((l for l in _plan_manager().flatten_leaves(q) if l.active), None)
+    if not active:
+        return None
+    ref = str(active.ref)
+    return ["python3", str(_PLAN_MANAGER), "remove", str(ctx.plan_path),
+            f"issues={ref}"]
+
+
+def _checkout_base_branch(ctx) -> list[str] | None:
+    """Return to the base branch after skip/defer."""
+    if not ctx.base_branch or not ctx.project:
+        return None
+    if ctx.branch == ctx.base_branch:
+        return None
+    return ["git", "-C", ctx.project, "checkout", ctx.base_branch]
+
+
+def _select_skip_or_defer(ctx) -> list[str] | None:
+    """Route to the right queue operation based on command and args."""
+    if ctx.command == "skip":
+        return _skip_active_item(ctx)
+    remove = ctx.progress.get("remove", "")
+    if remove in ("yes", "true", "1"):
+        return _remove_active_item(ctx)
+    return _defer_active_item(ctx)
+
+
+SKIP_STEPS: list[StepDef] = [
+    StepDef("abandon_item", "skip", StepType.MECHANICAL,
+            script_fn=_select_skip_or_defer),
+    StepDef("return_to_base", "skip", StepType.MECHANICAL,
+            script_fn=_checkout_base_branch),
+]
+
+
+DEFER_STEPS: list[StepDef] = [
+    StepDef("abandon_item", "defer", StepType.MECHANICAL,
+            script_fn=_select_skip_or_defer),
+    StepDef("return_to_base", "defer", StepType.MECHANICAL,
+            script_fn=_checkout_base_branch),
 ]
 
 
@@ -1736,6 +1863,8 @@ PIPELINES: dict[str, list[StepDef]] = {
     # like `continue` (work_route).
     "next": NEXT_STEPS,
     "done": NEXT_STEPS,
+    "skip": SKIP_STEPS,
+    "defer": DEFER_STEPS,
     "find": FIND_STEPS,
     "wrap": WRAP_STEPS,
     "end": END_STEPS,

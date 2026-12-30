@@ -897,6 +897,31 @@ def _remove_ref(items: list[QueueItem], ref: IssueRef) -> bool:
     return False
 
 
+def skip_active(plan_path: Path) -> dict:
+    """Skip the active item: deactivate it in place and activate the next one.
+
+    The item stays in its queue position — next time through the queue it will
+    be encountered again.  Used when an item isn't ready but shouldn't be
+    removed or moved.
+    """
+    tree = parse_plan(plan_path)
+    active = _find_active_leaf(tree.queue)
+    if not active:
+        raise MarkDoneError("no_active_issue", "no active item to skip")
+    ref = active.ref
+    active.active = False
+    leaves = flatten_leaves(tree)
+    next_leaf = next((l for l in leaves if not l.completed and not l.done_branch
+                      and not l.active and l.ref != ref), None)
+    if next_leaf:
+        _mark_active(tree.queue, next_leaf.ref)
+    tree.current_issue = next_leaf.ref if next_leaf else None
+    tree.state["branch"] = ""
+    tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
+    rewrite_plan(plan_path, tree)
+    return {"skipped": str(ref), "next": str(next_leaf.ref) if next_leaf else ""}
+
+
 def defer_active(plan_path: Path, reason: str = "") -> dict:
     """Defer the active item: remove from queue, add to deferred, activate next."""
     tree = parse_plan(plan_path)
@@ -1759,6 +1784,7 @@ Commands:
   set-scale     Set scale/complexity on an item
   set-base      Set stack/main base for an item
   defer         Add to deferred section
+  skip-active   Skip the active item (stays in position, next item activated)
   defer-active  Defer the active item
   move-down     Move active item down in queue
   remove        Remove an item from the queue
@@ -1801,6 +1827,17 @@ Repair commands (require reason= for audit trail):
         repos = [r.strip() for r in repos_str.split(",") if r.strip()] if repos_str else []
         append_deferred(plan_path, title, scale, complexity, repos, reason)
         print(f"DEFERRED={title}")
+        return 0
+
+    elif command == "skip-active":
+        try:
+            result = skip_active(plan_path)
+        except MarkDoneError as e:
+            print(f"ERROR={e.code}", file=_sys.stderr)
+            print(f"ERROR_DETAIL={e}", file=_sys.stderr)
+            return 1
+        print(f"SKIPPED={result['skipped']}")
+        print(f"NEXT={result['next']}")
         return 0
 
     elif command == "defer-active":
