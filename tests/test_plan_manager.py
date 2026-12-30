@@ -441,6 +441,60 @@ class TestAppendToQueue:
         assert len(tree.queue) == 3
 
 
+PLAN_WITH_ISSUE_REPO = """\
+# Work Plan — issue-42-fix-login
+
+## Queue
+- [ ] test/repo#42 — Fix login validation ← active
+
+## State
+branch: issue-42-fix-login
+issue-repo: test/repo
+status: active
+"""
+
+
+class TestAppendRejectsWrongRepo:
+    """Cross-queue contamination guard: reject issues from a different repo."""
+
+    def test_wrong_repo_rejected(self, tmp_path):
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text(PLAN_WITH_ISSUE_REPO)
+        wrong = [plan_manager.QueueItem(ref=IssueRef("other/project", 99), title="Wrong repo")]
+        result = plan_manager.append_to_queue(plan_file, wrong, skip_state_check=True)
+        assert result == []
+        tree = plan_manager.parse_plan(plan_file)
+        assert len(tree.queue) == 1
+
+    def test_mixed_repos_keeps_correct_rejects_wrong(self, tmp_path):
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text(PLAN_WITH_ISSUE_REPO)
+        items = [
+            plan_manager.QueueItem(ref=IssueRef("test/repo", 99), title="Same repo"),
+            plan_manager.QueueItem(ref=IssueRef("other/project", 100), title="Wrong repo"),
+        ]
+        result = plan_manager.append_to_queue(plan_file, items, skip_state_check=True)
+        assert len(result) == 1
+        assert result[0].ref.number == 99
+        tree = plan_manager.parse_plan(plan_file)
+        assert len(tree.queue) == 2
+
+    def test_same_repo_accepted(self, tmp_path):
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text(PLAN_WITH_ISSUE_REPO)
+        items = [plan_manager.QueueItem(ref=IssueRef("test/repo", 99), title="Same")]
+        result = plan_manager.append_to_queue(plan_file, items, skip_state_check=True)
+        assert len(result) == 1
+
+    def test_no_issue_repo_allows_anything(self, tmp_path):
+        """Queues without issue-repo can accept any repo (legacy compat)."""
+        plan_file = tmp_path / ".plan"
+        plan_file.write_text(SINGLE_ISSUE_PLAN)
+        items = [plan_manager.QueueItem(ref=IssueRef("any/repo", 99), title="Anything")]
+        result = plan_manager.append_to_queue(plan_file, items, skip_state_check=True)
+        assert len(result) == 1
+
+
 class TestAppendRejectsClosedIssues:
     """#363: append_to_queue must validate GitHub issue state."""
 

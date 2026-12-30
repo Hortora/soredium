@@ -1331,6 +1331,16 @@ def append_to_queue(plan_path: Path, new_items: list[QueueItem],
                 if "state: landed" in content:
                     slot_file.write_text(content.replace("state: landed", "state: active"))
     tree = parse_plan(plan_path)
+    queue_repo = tree.state.get("issue-repo", "").lower() if tree.state else ""
+    if queue_repo:
+        wrong_repo = [item for item in new_items
+                      if item.ref.repo and item.ref.repo.lower() != queue_repo]
+        if wrong_repo:
+            for item in wrong_repo:
+                print(f"REJECTED_WRONG_REPO={item.ref} queue_repo={queue_repo}")
+            new_items = [item for item in new_items if item not in wrong_repo]
+            if not new_items:
+                return []
     existing_refs = _collect_refs(tree.queue)
     for item in new_items:
         if item.is_epic:
