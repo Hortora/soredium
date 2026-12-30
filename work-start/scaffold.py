@@ -81,14 +81,20 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
             f"workspace path looks like a project repo (has wksp/ symlink, "
             f"no proj/ symlink, no .workspace marker): {workspace}")
 
-    from queue_path import queue_dir_ensure
+    from queue_path import queue_dir_ensure, _has_notes_store, set_active_slug
     qdir = queue_dir_ensure(workspace)
     queue_path = qdir / ".plan"
     plan_path = workspace / ".plan"
     journal_path = workspace / "JOURNAL.md"
     if qdir != workspace and not queue_path.exists():
-        # A slot or clone using its root queue, or a workspace using its notes
-        # store, with no queue yet (#577/#580): the queue starts there.
+        # #707: create queue/<slug>/ directory when notes store is available
+        notes = workspace / ".notes"
+        if notes.is_dir() and _has_notes_store(workspace) and branch:
+            slug_dir = notes / "queue" / branch
+            slug_dir.mkdir(parents=True, exist_ok=True)
+            set_active_slug(workspace, branch)
+            qdir = slug_dir
+            queue_path = slug_dir / ".plan"
         if plan_content:
             write_plan(queue_path, plan_content)
         else:
