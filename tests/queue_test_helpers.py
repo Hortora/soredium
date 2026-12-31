@@ -69,3 +69,11 @@ def write_queue(workspace: Path, queue: Queue) -> Path:
     tmp.write_text(content)
     tmp.replace(plan_path)
     return plan_path
+
+
+def set_active_slug(workspace, slug: str) -> None:
+    """Lay out an area as it was before #721: the pointer to a slug folder plan.
+    Nothing creates this any more; areas not merged yet still have it."""
+    notes = Path(workspace) / ".notes"
+    (notes / "queue" / slug).parent.mkdir(parents=True, exist_ok=True)
+    (notes / ".active-slug").write_text(slug + "\n")

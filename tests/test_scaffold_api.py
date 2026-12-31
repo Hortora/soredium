@@ -181,28 +181,6 @@ class TestSlugDirectories:
         (notes / ".git").mkdir()
         return ws, notes
 
-    def test_new_plan_created_in_slug_dir(self, monkeypatch):
-        import queue_path as _qp
-        import queue_io as _qio
-        with tempfile.TemporaryDirectory() as tmp:
-            ws, notes = self._notes_layout(tmp)
-            monkeypatch.setattr(_qp, "queue_dir_ensure", lambda ws: notes)
-            monkeypatch.setattr(_qp, "queue_dir", lambda ws: notes)
-            monkeypatch.setattr(_qio, "queue_dir", lambda ws: notes)
-            monkeypatch.setattr(_qp, "_has_notes_store", lambda ws: True)
-
-            result = scaffold(ws, branch="issue-42-fix", project_sha="abc123",
-                              issue="42", issue_repo="org/repo")
-
-            slug_dir = notes / "queue" / "issue-42-fix"
-            assert slug_dir.is_dir(), "slug directory should be created"
-            assert (slug_dir / ".plan").is_file(), ".plan should be in slug dir"
-            assert result.plan_path == str(slug_dir / ".plan")
-            assert not (notes / ".plan").exists(), "flat .plan should not exist"
-
-            from queue_path import active_slug
-            assert active_slug(ws) == "issue-42-fix"
-
     def test_existing_slug_plan_is_preserved(self, monkeypatch):
         import queue_path as _qp
         import queue_io as _qio
@@ -218,7 +196,7 @@ class TestSlugDirectories:
                 "- [ ] org/repo#42 — Fix the bug ← active\n"
             )
             (slug_dir / ".plan").write_text(existing)
-            _qp.set_active_slug(ws, "issue-42-fix")
+            (notes / ".active-slug").write_text("issue-42-fix\n")
 
             monkeypatch.setattr(_qp, "queue_dir_ensure", lambda ws: slug_dir)
             monkeypatch.setattr(_qp, "queue_dir", lambda ws: slug_dir)

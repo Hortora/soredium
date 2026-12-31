@@ -82,7 +82,7 @@ Show to user, allow override.
 ```bash
 python3 ~/.claude/skills/work-slot/slot_manager.py create-slot <family-root> \
   repos=<csv> branch=<branch-name> issue=<N> issue-repo=<owner/repo> \
-  covers=<csv> context=<text>
+  covers=<csv> title=<primary issue title> context=<text>
 ```
 
 If `--isx` was specified, pass `isx=yes template=<name>` to `create-slot`.
@@ -93,16 +93,17 @@ isolation metadata.
 Read output: `SLOT_NUMBER`, `SLOT_DIR`, `BRANCH`. If `ERROR=`, report
 and stop.
 
-### Step 5 — Write `.plan`
+### Step 5 — Check the queue
 
-Write the `.plan` file at the slot root (alongside `.slot`):
+Creating the slot also created its one queue, from `covers=`. **Never write a
+`.plan` yourself:** a second plan in a slot stops every `work` command
+(Hortora/soredium#721). Show the queue, then change it only through the tool,
+naming the slot directory rather than a file:
 
 ```bash
-python3 -c "
-import sys; sys.path.insert(0, '$HOME/.claude/skills/work-slot')
-from plan_manager import build_plan_content, rewrite_plan
-# ... build and write .plan from the approved queue
-"
+python3 ~/.claude/skills/work-slot/plan_manager.py detect <slot-dir>
+python3 ~/.claude/skills/work-slot/plan_manager.py append <slot-dir> issues=<owner/repo#N:title,...>
+python3 ~/.claude/skills/work-slot/plan_manager.py reorder <slot-dir> order=<owner/repo#N,...>
 ```
 
 ### Step 6 — Activate issues on project board
@@ -152,7 +153,7 @@ Slot <N> created: <branch-name>
   Queue: <issue-count> issues (<batch-count> batches)
   Workspace: work (shared) / work-iot (external)
   .m2: slots/<N>/.m2
-  .plan: slots/<N>/.plan
+  Queue file: the path `detect` printed
   .slot: slots/<N>/.slot
   iTerm2: tab opened / skipped
 
@@ -183,7 +184,7 @@ Delegates to the unified `work next` command (see work/SKILL.md Step 5).
 The `.plan` file is the single source of truth — same behaviour in branch
 and slot mode.
 
-**Precondition:** `.plan` must exist at the slot root.
+**Precondition:** the slot has a queue (`plan_manager.py detect <slot-dir>`).
 
 ---
 
@@ -199,7 +200,7 @@ Show queue progress for the current or specified slot.
 ### Step 1 — Get status
 
 ```bash
-python3 ~/.claude/skills/work-slot/plan_manager.py detect <slot-dir>/.plan
+python3 ~/.claude/skills/work-slot/plan_manager.py detect <slot-dir>
 ```
 
 ### Step 2 — Format output
@@ -230,7 +231,7 @@ Cross-check `.plan` against the GitHub epic body. Report if:
 ```
 ⚠️ Divergence detected:
   - #118 added to epic on GitHub — not in batch plan
-  Action: add to .plan via plan_manager.append_to_queue().
+  Action: `plan_manager.py append <slot-dir> issues=...`
 ```
 
 ---

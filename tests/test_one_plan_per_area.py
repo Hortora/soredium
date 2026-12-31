@@ -294,7 +294,7 @@ def test_merge_leaves_other_files_in_the_notes_store_alone(slot):
     notes.write_text("mid-edit by another session\n")
     run("project/queue_home.py", "merge", str(slot), "--apply", cwd=slot)
     assert notes.read_text() == "mid-edit by another session\n"
-    assert "WORK-NOTES.md" in git(slot / ".notes", "status", "--porcelain")
+    assert "WORK-NOTES.md" in git(slot / ".notes", "status", "--porcelain", "-uall")
 
 
 def test_merge_again_changes_nothing(slot):

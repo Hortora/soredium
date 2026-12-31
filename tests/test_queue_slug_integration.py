@@ -1,4 +1,6 @@
-"""Integration tests for queue slug resolution on real git repos (#710).
+"""An area whose plan is still in a slug folder keeps working (#710, #721).
+
+Nothing creates that layout any more; `queue_home.py merge` retires it.
 
 Exercises the full stack: scaffold → queue_dir → read_queue → plan_manager
 through .notes/queue/<slug>/ paths on real git repositories.
@@ -17,10 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
 from notes_store import NotesStore
 from queue_io import read_queue, queue_dir
 from queue_path import (
-    active_slug, set_active_slug,
-    migrate_flat_plan_to_slug, _resolve_slug_dir,
+    active_slug, _resolve_slug_dir,
 )
 from plan_manager import flatten_leaves
+from queue_test_helpers import set_active_slug
 from plan_io import write_plan, write_fields, _write_and_commit
 
 
@@ -76,7 +78,7 @@ class TestEndToEndScaffoldReadPlanManager:
         branch = "issue-710-queue-slug-tests"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
 
         slug_dir = ws / ".notes" / "queue" / branch
@@ -96,7 +98,7 @@ class TestEndToEndScaffoldReadPlanManager:
         branch = "issue-42-feature"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         write_plan(slug_dir / ".plan", _make_plan(
@@ -113,7 +115,7 @@ class TestEndToEndScaffoldReadPlanManager:
         branch = "issue-99-slugged"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         write_plan(slug_dir / ".plan", _make_plan(
@@ -141,7 +143,7 @@ class TestEndToEndScaffoldReadPlanManager:
         branch = "issue-50-append-test"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         write_plan(slug_dir / ".plan", _make_plan(
@@ -168,7 +170,7 @@ class TestEndToEndScaffoldReadPlanManager:
         branch = "issue-60-fields"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
@@ -185,94 +187,6 @@ class TestEndToEndScaffoldReadPlanManager:
         assert "branch: " + branch in content
 
 
-class TestMigrateFlatPlanToSlug:
-    """Test 2: flat .notes/.plan → queue/<slug>/.plan migration on a real repo."""
-
-    def test_migrate_moves_plan_to_slug_dir(self, workspace_with_notes):
-        ws = workspace_with_notes
-        branch = "issue-200-migrate"
-
-        store = NotesStore(ws)
-        flat_plan = ws / ".notes" / ".plan"
-        store.write(".plan", _make_plan(
-            branch=branch,
-            items="- [ ] Hortora/soredium#200 — Migrate me ← active",
-            covers="Hortora/soredium#200",
-        ), "seed flat plan")
-        assert flat_plan.is_file()
-
-        result = migrate_flat_plan_to_slug(ws)
-
-        assert result is True
-        assert not flat_plan.exists()
-        slug_dir = ws / ".notes" / "queue" / branch
-        assert slug_dir.is_dir()
-        assert (slug_dir / ".plan").is_file()
-        assert active_slug(ws) == branch
-
-    def test_migrated_plan_readable_by_read_queue(self, workspace_with_notes):
-        ws = workspace_with_notes
-        branch = "issue-201-migrate-read"
-
-        store = NotesStore(ws)
-        store.write(".plan", _make_plan(
-            branch=branch,
-            items="- [ ] Hortora/soredium#201 — After migrate ← active",
-            covers="Hortora/soredium#201",
-        ), "seed")
-
-        migrate_flat_plan_to_slug(ws)
-
-        tree = read_queue(ws)
-        assert tree is not None
-        leaves = flatten_leaves(tree)
-        assert len(leaves) == 1
-        assert leaves[0].ref.number == 201
-        assert tree.state.get("branch") == branch
-
-    def test_migrate_committed_on_notes_branch(self, workspace_with_notes):
-        """Migration result is committed on the notes branch."""
-        ws = workspace_with_notes
-        branch = "issue-202-commit-check"
-
-        store = NotesStore(ws)
-        store.write(".plan", _make_plan(
-            branch=branch,
-            items="- [ ] Hortora/soredium#202 — Commit check ← active",
-            covers="Hortora/soredium#202",
-        ), "seed")
-
-        migrate_flat_plan_to_slug(ws)
-
-        slug_dir = ws / ".notes" / "queue" / branch
-        assert (slug_dir / ".plan").is_file()
-
-        # The slug dir was written to disk but migrate_flat_plan_to_slug
-        # writes directly — verify via queue_dir resolution
-        qdir = queue_dir(ws)
-        assert qdir == slug_dir
-
-    def test_migrate_skips_when_slug_already_set(self, workspace_with_notes):
-        ws = workspace_with_notes
-        branch = "issue-203-already-set"
-
-        store = NotesStore(ws)
-        store.write(".plan", _make_plan(
-            branch=branch,
-            items="- [ ] Hortora/soredium#203 — Already set ← active",
-            covers="Hortora/soredium#203",
-        ), "seed")
-        set_active_slug(ws, "some-other-slug")
-
-        result = migrate_flat_plan_to_slug(ws)
-        assert result is False
-        assert (ws / ".notes" / ".plan").is_file()
-
-    def test_migrate_skips_when_no_flat_plan(self, workspace_with_notes):
-        result = migrate_flat_plan_to_slug(workspace_with_notes)
-        assert result is False
-
-
 class TestBranchSwitchingImmunity:
     """Test 3: checkout different code branches, verify queue_dir still
     returns the slug directory — the core invariant of the notes store."""
@@ -282,7 +196,7 @@ class TestBranchSwitchingImmunity:
         branch = "issue-300-immunity"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         write_plan(slug_dir / ".plan", _make_plan(
@@ -310,7 +224,7 @@ class TestBranchSwitchingImmunity:
         branch = "issue-301-read-immune"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         write_plan(slug_dir / ".plan", _make_plan(
@@ -342,7 +256,7 @@ class TestBranchSwitchingImmunity:
         branch = "issue-302-write-survive"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
@@ -371,7 +285,7 @@ class TestWriteAndCommitThroughSlugPaths:
         branch = "issue-400-commit"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
         content = _make_plan(
@@ -394,7 +308,7 @@ class TestWriteAndCommitThroughSlugPaths:
         branch = "issue-401-tree"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
         content = _make_plan(
@@ -412,7 +326,7 @@ class TestWriteAndCommitThroughSlugPaths:
         branch = "issue-402-multi"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
 
@@ -436,7 +350,7 @@ class TestWriteAndCommitThroughSlugPaths:
         branch = "issue-403-write-plan"
 
         store = NotesStore(ws)
-        store.ensure_queue_dir(branch)
+        (ws / ".notes" / "queue" / branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, branch)
         slug_dir = ws / ".notes" / "queue" / branch
         plan_path = slug_dir / ".plan"
@@ -513,7 +427,7 @@ class TestStalePointerRecovery:
 
         new_branch = "issue-501-recovered"
         store = NotesStore(ws)
-        store.ensure_queue_dir(new_branch)
+        (ws / ".notes" / "queue" / new_branch).mkdir(parents=True, exist_ok=True)
         set_active_slug(ws, new_branch)
         slug_dir = ws / ".notes" / "queue" / new_branch
         write_plan(slug_dir / ".plan", _make_plan(

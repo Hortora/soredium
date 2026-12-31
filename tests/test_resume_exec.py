@@ -525,67 +525,6 @@ class TestSingleRepoResetWip:
 # ---------------------------------------------------------------------------
 
 
-class TestRestoreSlug:
-    """Tests for restore-slug subcommand (#708)."""
-
-    def test_restore_slug_writes_active_slug(self, resume_exec, tmp_path):
-        """restore-slug writes the slug to .notes/.active-slug."""
-        workspace = tmp_path / "workspace"
-        notes = workspace / ".notes"
-        notes.mkdir(parents=True)
-
-        exit_code, stdout, _ = run_script(
-            resume_exec, "restore-slug",
-            str(workspace), "active_slug=issue-42-auth-flow",
-        )
-
-        assert exit_code == 0
-        assert "RESTORED_SLUG=issue-42-auth-flow" in stdout
-        assert (notes / ".active-slug").read_text().strip() == "issue-42-auth-flow"
-
-    def test_restore_slug_overwrites_existing(self, resume_exec, tmp_path):
-        """restore-slug overwrites an existing .active-slug."""
-        workspace = tmp_path / "workspace"
-        notes = workspace / ".notes"
-        notes.mkdir(parents=True)
-        (notes / ".active-slug").write_text("old-slug\n")
-
-        exit_code, stdout, _ = run_script(
-            resume_exec, "restore-slug",
-            str(workspace), "active_slug=new-slug",
-        )
-
-        assert exit_code == 0
-        assert (notes / ".active-slug").read_text().strip() == "new-slug"
-
-    def test_restore_slug_empty_is_noop(self, resume_exec, tmp_path):
-        """restore-slug with empty slug does nothing."""
-        workspace = tmp_path / "workspace"
-        notes = workspace / ".notes"
-        notes.mkdir(parents=True)
-
-        exit_code, stdout, _ = run_script(
-            resume_exec, "restore-slug",
-            str(workspace), "active_slug=",
-        )
-
-        assert exit_code == 0
-        assert "RESTORED_SLUG=skipped" in stdout
-        assert not (notes / ".active-slug").exists()
-
-    def test_restore_slug_missing_arg(self, resume_exec, tmp_path):
-        """restore-slug without active_slug= fails."""
-        workspace = tmp_path / "workspace"
-        workspace.mkdir()
-
-        exit_code, stdout, _ = run_script(
-            resume_exec, "restore-slug",
-            str(workspace),
-        )
-
-        assert exit_code == 1
-
-
 # ---------------------------------------------------------------------------
 # pop-stack — #720 pop + commit on base branch
 # ---------------------------------------------------------------------------

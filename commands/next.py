@@ -25,16 +25,16 @@ def execute(cwd: str | None = None, **_kwargs) -> list:
         return events
 
     slot_dir = Path(__file__).parent.parent / "work-slot"
-    if str(slot_dir) not in sys.path:
-        sys.path.insert(0, str(slot_dir))
+    for needed in (slot_dir, slot_dir.parent / "project"):
+        if str(needed) not in sys.path:
+            sys.path.insert(0, str(needed))
 
     try:
         from plan_manager import parse_plan, advance, flatten
 
         workspace = Path(ctx.workspace_path) if ctx.workspace_path else Path(ctx.project_path)
-        plan_path = workspace / ".plan"
-        if not plan_path.exists():
-            plan_path = workspace / "design" / ".plan"
+        from queue_path import queue_dir
+        plan_path = queue_dir(workspace) / ".plan"
 
         if not plan_path.exists():
             events.append(CommandFailed("next", None, "plan_not_found",

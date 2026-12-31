@@ -192,37 +192,6 @@ def test_push_and_stack_pushes_nothing(workspace_with_stack, clean_git_repo, tmp
     assert "refs/backup/repo/issue-2-test" in _refs(project)
 
 
-def test_push_and_stack_captures_active_slug(workspace_with_stack, clean_git_repo):
-    """push-and-stack saves .notes/.active-slug to the stack entry (#708)."""
-    workspace = workspace_with_stack
-    project = clean_git_repo
-
-    # Set up active slug in project's .notes
-    notes = project / ".notes"
-    notes.mkdir()
-    (notes / ".active-slug").write_text("issue-42-auth-flow\n")
-
-    subprocess.run(["git", "-C", str(workspace), "checkout", "-b", "issue-1-test"],
-                   check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(project), "checkout", "-b", "issue-1-test"],
-                   check=True, capture_output=True)
-
-    result = subprocess.run(
-        ["python3", str(PAUSE_EXEC), "push-and-stack",
-         str(workspace), str(project),
-         "branch=issue-1-test", "issue=1", "base-branch=main"],
-        capture_output=True,
-        text=True
-    )
-
-    assert result.returncode == 0, result.stdout
-    assert "STACKED=yes" in result.stdout
-
-    stack_file = workspace / ".pause-stack"
-    content = stack_file.read_text()
-    assert "active_slug: issue-42-auth-flow" in content
-
-
 def test_push_and_stack_no_slug_when_absent(workspace_with_stack, clean_git_repo):
     """push-and-stack omits active_slug when .notes/.active-slug is absent (#708)."""
     workspace = workspace_with_stack
