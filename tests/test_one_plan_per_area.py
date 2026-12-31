@@ -563,3 +563,23 @@ def test_merge_reports_finished_work_the_plan_in_use_does_not_know_about(slot):
     (slot / ".plan").write_text(plan_text("- [ ] o/proj#1 — one ← done on issue-1-one"))
     report = queue_home.merge(slot)
     assert report["differs"] == ["o/proj#1 kept=open other=done on issue-1-one"]
+
+
+def test_a_plan_no_command_reads_is_named_as_such_and_merge_recovers_it(tmp_path):
+    """A `.notes` folder that is not a notes store: its plan is invisible."""
+    area = tmp_path / "repo"
+    (area / ".notes").mkdir(parents=True)
+    git(area, "init", "-q")
+    (area / "f").write_text("x")
+    git(area, "add", "f")
+    git(area, "commit", "-qm", "init")
+    lost = area / ".notes" / ".plan"
+    lost.write_text(plan_text("- [ ] o/proj#4 — four ← active"))
+    import work
+    lines, stop = work.apply_one_plan_gate({"workspace": str(area)})
+    detail = next(l for l in lines if l.startswith("DETAIL="))
+    assert stop and "no command reads" in detail and "more than one" not in detail
+    assert "PLAN_IN_USE=none" in lines
+    queue_home.merge(area, apply=True)
+    assert [str(i.ref) for i in queue_io.read_queue(area).queue] == ["o/proj#4"]
+    assert work.apply_one_plan_gate({"workspace": str(area)}) == ([], False)

@@ -174,10 +174,13 @@ def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
         return [], False
     home = plan_in_use(workspace)
     script = Path(__file__).resolve().parent / "queue_home.py"
-    return ["ACTION=stop", "STOP_REASON=competing_plans", f"PLAN_IN_USE={home}",
+    found = ", ".join(map(str, others))
+    detail = (f"this area has more than one plan with open items: {home} is in use, also found {found}"
+              if home.is_file() else f"this area has open items in a plan no command reads: {found}")
+    return ["ACTION=stop", "STOP_REASON=competing_plans",
+            f"PLAN_IN_USE={home if home.is_file() else 'none'}",
             *[f"OTHER_PLAN={plan}" for plan in others],
-            f"DETAIL=this area has more than one plan with open items: {home} is in use, "
-            f"also found {', '.join(map(str, others))}",
+            f"DETAIL={detail}",
             f"NEXT=show the user python3 {script} merge {workspace} (a dry run), then repeat "
             f"it with --apply once they agree"], True
 
