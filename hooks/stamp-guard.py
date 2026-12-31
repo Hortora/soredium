@@ -49,9 +49,6 @@ def _is_stamp_attempt(command):
     """True when the command contains a git commit whose message looks like a stamp."""
     for words in _segments(command):
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
-            env_assign = words[0]
-            if env_assign.startswith("SOREDIUM_STAMP_VERIFIED="):
-                return False
             words = words[1:]
         if not words:
             continue

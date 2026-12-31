@@ -111,10 +111,11 @@ class TestAllows:
         result = hook(cmd, repo, env={"SOREDIUM_STAMP_VERIFIED": "1"})
         assert result.returncode == 0
 
-    def test_stamp_with_inline_env_var_is_allowed(self, repo):
+    def test_inline_env_var_does_not_bypass(self, repo):
+        """Inline SOREDIUM_STAMP_VERIFIED=1 must NOT bypass the guard — it's a trivial LLM bypass."""
         cmd = 'SOREDIUM_STAMP_VERIFIED=1 git commit --allow-empty -m "chore: branch closed — landed as abc on main"'
         result = hook(cmd, repo)
-        assert result.returncode == 0
+        assert result.returncode == 2
 
     def test_non_bash_tool_is_allowed(self, repo):
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Edit",
