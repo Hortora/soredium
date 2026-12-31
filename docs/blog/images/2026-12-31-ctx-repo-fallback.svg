@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 340">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 14px; font-weight: bold; }
+    .label { font-size: 11px; fill: #555; }
+    .code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; }
+    .box { rx: 6; ry: 6; stroke-width: 1.5; }
+    .arrow { stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .fail { stroke: #c0392b; fill: #fce4e4; }
+    .pass { stroke: #27ae60; fill: #e8f8e8; }
+    .neutral { stroke: #2c3e50; fill: #f0f4f8; }
+    .new { stroke: #2980b9; fill: #e8f0fe; }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#555"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="310" y="24" text-anchor="middle" class="title">ctx.py repo name resolution — before and after</text>
+
+  <!-- BEFORE column -->
+  <text x="155" y="52" text-anchor="middle" class="label">BEFORE</text>
+
+  <rect x="30" y="62" width="250" height="36" class="box neutral"/>
+  <text x="155" y="84" text-anchor="middle" class="code">CLAUDE.md → "Repository: acme/proj"</text>
+
+  <line x1="155" y1="98" x2="155" y2="122" class="arrow" stroke="#555"/>
+
+  <rect x="30" y="122" width="250" height="36" class="box neutral"/>
+  <text x="155" y="144" text-anchor="middle" class="code">regex: /GitHub repo:\s*(\S+)/</text>
+
+  <line x1="155" y1="158" x2="155" y2="182" class="arrow" stroke="#c0392b"/>
+
+  <rect x="30" y="182" width="250" height="36" class="box fail"/>
+  <text x="155" y="204" text-anchor="middle">OWNER_REPO = "" (no match)</text>
+
+  <line x1="155" y1="218" x2="155" y2="242" class="arrow" stroke="#c0392b"/>
+
+  <rect x="15" y="242" width="280" height="50" class="box fail"/>
+  <text x="155" y="262" text-anchor="middle">_named_start: "nothing to register"</text>
+  <text x="155" y="278" text-anchor="middle" class="label">→ active-item check silently skipped</text>
+
+  <!-- AFTER column -->
+  <text x="465" y="52" text-anchor="middle" class="label">AFTER</text>
+
+  <rect x="340" y="62" width="250" height="36" class="box neutral"/>
+  <text x="465" y="84" text-anchor="middle" class="code">CLAUDE.md → "Repository: acme/proj"</text>
+
+  <line x1="465" y1="98" x2="465" y2="122" class="arrow" stroke="#555"/>
+
+  <rect x="325" y="122" width="280" height="36" class="box new"/>
+  <text x="465" y="144" text-anchor="middle" class="code">regex: /(?:GitHub repo|Repository)/</text>
+
+  <line x1="465" y1="158" x2="465" y2="182" class="arrow" stroke="#27ae60"/>
+
+  <rect x="340" y="182" width="250" height="36" class="box pass"/>
+  <text x="465" y="204" text-anchor="middle">OWNER_REPO = "acme/proj" ✓</text>
+
+  <line x1="465" y1="218" x2="465" y2="242" class="arrow" stroke="#27ae60"/>
+
+  <rect x="340" y="242" width="250" height="50" class="box pass"/>
+  <text x="465" y="262" text-anchor="middle">_named_start: checks active item</text>
+  <text x="465" y="278" text-anchor="middle" class="label">→ DECISION=another_item_active</text>
+</svg>

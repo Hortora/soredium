@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 400">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 14px; font-weight: bold; }
+    .label { font-size: 11px; fill: #555; }
+    .code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; }
+    .box { rx: 6; ry: 6; stroke-width: 1.5; }
+    .arrow { stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .fail { stroke: #c0392b; fill: #fce4e4; }
+    .pass { stroke: #27ae60; fill: #e8f8e8; }
+    .neutral { stroke: #7f8c8d; fill: #f0f4f8; }
+    .step { stroke: #2c3e50; fill: #fff; }
+    .ghost { stroke: #bdc3c7; fill: #f8f8f8; stroke-dasharray: 4,3; }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#555"/>
+    </marker>
+  </defs>
+
+  <text x="310" y="24" text-anchor="middle" class="title">Resume pipeline — the three-bug chain</text>
+
+  <!-- Bug 1: stack_depth -->
+  <text x="30" y="55" class="label">Bug 1: _skip_single_stack reads ctx.progress (never written)</text>
+  <rect x="30" y="62" width="260" height="34" class="box fail"/>
+  <text x="160" y="83" text-anchor="middle" class="code">progress["stack_depth"] → "0"</text>
+  <text x="310" y="83" class="label">always skips stack_pick</text>
+
+  <!-- Arrow down -->
+  <line x1="160" y1="96" x2="160" y2="120" class="arrow" stroke="#c0392b"/>
+
+  <!-- Bug 2: selected_branch -->
+  <text x="30" y="135" class="label">Bug 2: no selected_branch in progress → falls back to ctx.branch</text>
+  <rect x="30" y="142" width="260" height="34" class="box fail"/>
+  <text x="160" y="163" text-anchor="middle" class="code">selected_branch → ctx.branch</text>
+  <rect x="310" y="142" width="140" height="34" class="box fail"/>
+  <text x="380" y="163" text-anchor="middle">= "main" ✗</text>
+
+  <!-- Arrow down -->
+  <line x1="160" y1="176" x2="160" y2="200" class="arrow" stroke="#c0392b"/>
+
+  <!-- Bug 3: uncommitted .pause-stack -->
+  <text x="30" y="215" class="label">Bug 3: pop_stack modifies .pause-stack without committing</text>
+  <rect x="30" y="222" width="260" height="34" class="box fail"/>
+  <text x="160" y="243" text-anchor="middle" class="code">git checkout issue-42</text>
+  <rect x="310" y="222" width="260" height="34" class="box fail"/>
+  <text x="440" y="243" text-anchor="middle">error: local changes would be</text>
+  <text x="440" y="256" text-anchor="middle" class="label">overwritten by checkout</text>
+
+  <!-- Divider -->
+  <line x1="20" y1="275" x2="600" y2="275" stroke="#ddd" stroke-width="1"/>
+  <text x="310" y="295" text-anchor="middle" class="title" fill="#27ae60">Fix: read the file, auto-select, commit before checkout</text>
+
+  <!-- Fix flow -->
+  <rect x="30" y="310" width="170" height="40" class="box pass"/>
+  <text x="115" y="326" text-anchor="middle" class="code">read_entries()</text>
+  <text x="115" y="340" text-anchor="middle" class="label">actual .pause-stack</text>
+
+  <line x1="200" y1="330" x2="220" y2="330" class="arrow" stroke="#27ae60"/>
+
+  <rect x="220" y="310" width="170" height="40" class="box pass"/>
+  <text x="305" y="326" text-anchor="middle" class="code">auto-select branch</text>
+  <text x="305" y="340" text-anchor="middle" class="label">+ slug into progress</text>
+
+  <line x1="390" y1="330" x2="410" y2="330" class="arrow" stroke="#27ae60"/>
+
+  <rect x="410" y="310" width="180" height="40" class="box pass"/>
+  <text x="500" y="326" text-anchor="middle" class="code">pop + git commit</text>
+  <text x="500" y="340" text-anchor="middle" class="label">then checkout safely</text>
+</svg>
