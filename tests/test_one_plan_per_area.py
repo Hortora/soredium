@@ -442,9 +442,11 @@ def test_a_recovered_plan_never_replaces_one_in_use(slot):
     assert (workspace / ".orphaned-plan").exists()
 
 
-def test_no_plan_is_offered_to_an_area_that_has_one(slot):
+@pytest.mark.parametrize("place", [".notes/.plan", ".queue"])
+def test_no_plan_is_offered_to_an_area_that_has_one(slot, place):
     workspace = slot
-    (workspace / ".notes" / ".plan").write_text(plan_text("- [ ] o/proj#9 \u2014 nine \u2190 active"))
+    (workspace / place).write_text(plan_text("- [ ] o/proj#9 \u2014 nine \u2190 active")
+                                   if place.endswith(".plan") else OLD_QUEUE)
     out = subprocess.run([sys.executable, "-c",
         "import sys; sys.argv=['recover_plan.py','workspace=%s','project=%s','branch=x'];"
         "sys.path.insert(0, %r); import recover_plan as r;"
