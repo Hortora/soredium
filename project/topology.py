@@ -273,13 +273,16 @@ def resolve(cwd: str | None = None) -> Topology:
         layout: Literal["single", "dual", "slot"] = "slot"
         from slot_io import read_active_repo, parse_slot
         active_repo = read_active_repo(slot_dir)
-        if active_repo:
+        # Fall back to primary_repo only when CWD is the slot root itself —
+        # when CWD is already inside a subrepo, project is already correct.
+        redirect_repo = active_repo or (primary_repo if project == slot_dir else None)
+        if redirect_repo:
             slot_info = parse_slot(slot_dir)
-            if slot_info and active_repo in slot_info.repos:
-                active_path = slot_dir / active_repo
-                if active_path.is_dir():
-                    project = active_path.resolve()
-                    wksp_sym = active_path / "wksp"
+            if slot_info and redirect_repo in slot_info.repos:
+                redirect_path = slot_dir / redirect_repo
+                if redirect_path.is_dir():
+                    project = redirect_path.resolve()
+                    wksp_sym = redirect_path / "wksp"
                     if wksp_sym.is_symlink() and wksp_sym.exists():
                         workspace = wksp_sym.resolve()
                     else:
@@ -292,7 +295,7 @@ def resolve(cwd: str | None = None) -> Topology:
                         workspace_root = Path(ws_root_str).resolve() if ws_root_str else workspace
                     else:
                         workspace_root = workspace
-            else:
+            elif active_repo:
                 import sys as _sys
                 print(f"WARN: .slot-active names unknown repo '{active_repo}'", file=_sys.stderr)
     elif workspace != project:

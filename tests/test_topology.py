@@ -163,6 +163,34 @@ class TestTopologyResolve:
         assert topo.slot_dir == slot_dir.resolve()
         assert topo.primary_repo == "mvel"
 
+    def test_slot_root_falls_back_to_primary_repo(self, tmp_path):
+        """When CWD is slot root and .slot-active is absent, fall back to primary_repo."""
+        slot_dir = tmp_path / "slots" / "2"
+        slot_dir.mkdir(parents=True)
+        (slot_dir / ".slot").write_text(
+            "# Slot 2 — test\n\n## Repos\n- mvel (primary)\n- engine\n"
+        )
+        init_repo(slot_dir)
+        mvel = init_repo(slot_dir / "mvel")
+        init_repo(slot_dir / "engine")
+        topo = _resolve(str(slot_dir))
+        assert topo.layout == "slot"
+        assert topo.project == mvel.resolve()
+
+    def test_subrepo_cwd_not_redirected_by_primary(self, tmp_path):
+        """When CWD is inside a subrepo (not slot root), primary_repo does NOT redirect."""
+        slot_dir = tmp_path / "slots" / "2"
+        slot_dir.mkdir(parents=True)
+        (slot_dir / ".slot").write_text(
+            "# Slot 2 — test\n\n## Repos\n- mvel (primary)\n- engine\n"
+        )
+        mvel = init_repo(slot_dir / "mvel")
+        engine = init_repo(slot_dir / "engine")
+        # CWD is engine, primary is mvel — project should stay as engine
+        topo = _resolve(str(engine))
+        assert topo.layout == "slot"
+        assert topo.project == engine.resolve()
+
     def test_no_slot_without_dot_slot_file(self, tmp_path):
         """Substring /slots/ in path is not enough — .slot file required."""
         slot_dir = tmp_path / "slots" / "110"
