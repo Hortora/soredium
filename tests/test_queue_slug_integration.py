@@ -17,10 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "work-slot"))
 from notes_store import NotesStore
 from queue_io import read_queue, queue_dir
 from queue_path import (
-    queue_dir_ensure, active_slug, set_active_slug,
+    active_slug, set_active_slug,
     migrate_flat_plan_to_slug, _resolve_slug_dir,
 )
-from plan_manager import flatten_leaves, build_plan_content, QueueItem as PMItem, IssueRef
+from plan_manager import flatten_leaves
 from plan_io import write_plan, write_fields, _write_and_commit
 
 
