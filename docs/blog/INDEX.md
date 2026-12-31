@@ -24,3 +24,4 @@
 | [2026-12-31-co02-testing-the-queue-slug-invariant.md](2026-12-31-co02-testing-the-queue-slug-invariant.md) | 2026-12-31 | Integration tests for queue slug resolution — why the branch-switching invariant needs real git repos |
 | [2026-12-31-mdp01-the-command-that-didnt-exist.md](2026-12-31-mdp01-the-command-that-didnt-exist.md) | 2026-12-31 | Implementing work skip/defer/defer --remove: the guard that surfaces alternatives when work done is called on an empty branch |
 | [2026-12-31-MP01-stop-fixing-things-silently.md](2026-12-31-MP01-stop-fixing-things-silently.md) | 2026-12-31 | Replacing silent reconciliation with hard-stop assertions — fail loudly in the right session |
+| [2026-12-31-mdp02-the-stamp-the-llm-cant-forge.md](2026-12-31-mdp02-the-stamp-the-llm-cant-forge.md) | 2026-12-31 | PreToolUse hook blocks manual stamp commits — enforcement moved from instructions to code |
