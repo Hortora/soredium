@@ -64,6 +64,11 @@ def write_queue(workspace: Path, queue: Queue) -> Path:
     content = "\n".join(lines)
     workspace = _workspace_of(Path(workspace))
     qdir = queue_dir(workspace)
+    # A fixture for a clone of an unmarked slot belongs in that clone, also when
+    # the slot root already has a plan and the resolver would name that one.
+    own = _workspace_of(Path(workspace))
+    if qdir.resolve() == own.resolve().parent and not (qdir / ".plan-root").is_file():
+        qdir = own
     plan_path = qdir / ".plan"
     tmp = plan_path.with_suffix(".plan.tmp")
     tmp.write_text(content)

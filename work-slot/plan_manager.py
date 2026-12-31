@@ -2354,5 +2354,16 @@ Repair commands (require reason= for audit trail):
         return 1
 
 
+def _run() -> int:
+    try:
+        return main()
+    except FileNotFoundError as missing:
+        if Path(str(missing.filename or "")).name != ".plan":
+            raise
+        print("ERROR=no_plan")
+        print(f"DETAIL=this area has no plan yet ({missing.filename}); `work start` creates it")
+        return 1
+
+
 if __name__ == "__main__":
-    _sys.exit(main())
+    _sys.exit(_run())

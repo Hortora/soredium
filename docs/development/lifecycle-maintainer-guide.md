@@ -208,16 +208,17 @@ An area of work has **one plan, at one fixed place**. `project/queue_path.py:que
 1. a slot or clone with `.slot` **and** the marker `.plan-root`: `.notes/` at the area root when there is a notes store with a plan, else the area root, whichever directory inside it you asked from
 2. a workspace whose `.notes` worktree (branch `notes`) already holds the plan: `.notes`
 3. a workspace with its own `.plan`: the workspace
-4. a workspace with a `.notes` worktree and no plan yet: `.notes`
-5. otherwise the workspace
+4. a slot or clone without the marker whose plan is not where you asked from: its root, or the only clone that has one
+5. a workspace with a `.notes` worktree and no plan yet: `.notes`
+6. otherwise the workspace
 
 An area not converted since #707 still has its plan in `.notes/queue/<slug>/` with a pointer in `.notes/.active-slug`. It is read there until it is merged (5.3). Nothing creates that layout any more.
 
 Three things hold the rule, so that no caller has to remember it:
 
 - **Writers refuse any other file.** `plan_io._write_and_commit` calls `check_plan_path`, which raises `WrongPlanError` naming the plan in use. `plan_manager.py` takes the slot, clone or workspace directory; given another plan file it prints `ERROR=wrong_plan` and `USE=`.
-- **Every command stops on a second plan.** `work.py:apply_one_plan_gate` runs before any pipeline and returns `ACTION=stop`, `STOP_REASON=competing_plans` with both files when another plan of the area has open items.
-- **Nothing else creates, moves or deletes one.** `scaffold.py`, `clone_manager` and `recover_plan.py carry-forward` are the only creators, and each refuses when a plan exists. No skill or handler tells a session to write one.
+- **Every command stops on a second plan.** `work.py:one_plan_problem` finds it. `apply_one_plan_gate` runs before any pipeline and returns `ACTION=stop`, `STOP_REASON=competing_plans` with both files, and `close.py` makes the same check itself because `work sync` runs it directly. A plan under `design/`, or in a `.notes` folder that is not a notes store, counts as well: no command reads it.
+- **Nothing else creates, moves or deletes one.** `scaffold.py` keeps a plan that exists, `recover_plan.py carry-forward` refuses, and `clone_manager` copies the backlog a new clone inherited into its notes store once, at creation. No skill or handler tells a session to write one.
 
 ### 5.2 Why
 
@@ -231,7 +232,9 @@ python3 ~/.claude/skills/project/queue_home.py merge <dir> [drop=<ref,ref>] [--a
 python3 ~/.claude/skills/project/queue_home.py adopt <slot-dir> from=<dir> [--apply]
 ```
 
-`merge` leaves the area with one plan at the fixed place. The plan in use wins on order and state; items and deferred entries only another plan has are added; placeholder titles and missing scales are filled in. Read `STATE_DIFFERS` lines before applying: one plan says done and the other open. `drop=` leaves out items the user says are obsolete. Every original is kept as `.plan.before-merge-<date>`.
+`merge` leaves the area with one plan at the fixed place. The plan in use wins on order and state; items and deferred entries only another plan has are added; placeholder titles and missing scales are filled in. Read `STATE_DIFFERS` lines before applying: one plan says done and the other open. `drop=` leaves out items the user says are obsolete. Queue lines the parser cannot read are kept under Deferred (`UNREADABLE_KEPT_AS_DEFERRED`). Every original is kept as `.plan.before-merge-<date>`. `TRACKED_FILE_REMOVED` names a plan that git tracked: commit its removal on the base branch (`scripts/untrack_plan.py`), or the next checkout brings it back and work stops again.
+
+A slot without the marker is refused (`adopt_first`): merging from inside one clone would take the queue away from the rest of the slot.
 
 `adopt` gives an unmarked slot its root queue (#577). Both are dry runs without `--apply`, and both belong to the owner of the area: ask before running them anywhere but your own.
 
@@ -242,7 +245,7 @@ python3 ~/.claude/skills/project/queue_home.py adopt <slot-dir> from=<dir> [--ap
 - A plan is never a stale marker. Re-entering a slot used to delete `.plan` from its clones, also when that was the live queue.
 - `read_queue` changes no file. An old `.queue` is understood where it lies; only `ensure_queue_file`, on a write path, converts it, and the original stays as `.queue.bak`.
 - `queue/<branch>/` in a notes store holds work notes only, never a plan.
-- Import `queue_path` before `worklog` in a script. The installed copy of `worklog` puts the installed `project/` first on the path, and repo code then runs against installed modules.
+- Import `queue_path` before `worklog` in a script. Copies of `worklog` installed before #721 put the installed `project/` first on the path, and repo code then ran against installed modules.
 
 ### 5.5 Other state files
 

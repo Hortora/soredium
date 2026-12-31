@@ -148,7 +148,8 @@ user typed. To skip: `outcome=skipped`. If blocked:
 **`STOP_REASON=competing_plans`** — This area has two plan files with
 open items, so no command can tell which queue is real. Name both files
 to the user, run the merge from `NEXT=` as a dry run, and show what it
-would add and every item whose state differs. Apply it only once they
+would add, every item whose state differs, and every tracked file it
+would remove. Apply it only once they
 agree. Never edit, move or delete either file yourself.
 
 **`ACTION=decision`** with `DECISION=`, `DETAIL=`, `OPTIONS=` — Present

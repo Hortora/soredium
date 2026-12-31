@@ -160,6 +160,22 @@ ALIGNMENT_OPTIONS: dict[str, str] = {
 }
 
 
+def one_plan_problem(workspace: Path) -> tuple[str, list[Path], str]:
+    """(what is wrong, the other plans, the command that repairs it), or empty.
+    Shared by the commands and the landing ceremony."""
+    from queue_io import area_root, competing_plans, is_unmarked_slot, plan_in_use
+    others = competing_plans(workspace)
+    if not others:
+        return "", [], ""
+    home, found = plan_in_use(workspace), ", ".join(map(str, others))
+    detail = (f"this area has more than one plan with open items: {home} is in use, also found {found}"
+              if home.is_file() else f"this area has open items in a plan no command reads: {found}")
+    script, area = Path(__file__).resolve().parent / "queue_home.py", area_root(workspace)
+    repair = (f"python3 {script} adopt {area} from=<directory of the slot's own queue>"
+              if is_unmarked_slot(area) else f"python3 {script} merge {workspace}")
+    return detail, others, repair
+
+
 def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
     """Stop every command while the area has a second plan with open items (#721).
 
@@ -167,22 +183,17 @@ def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
     that carries on makes the two differ further. Nothing is chosen here:
     the stop names both files and the command that merges them.
     """
-    from queue_io import competing_plans, plan_in_use
+    from queue_io import plan_in_use
     workspace = Path(args.get("workspace", "."))
-    others = competing_plans(workspace)
-    if not others:
+    detail, others, repair = one_plan_problem(workspace)
+    if not detail:
         return [], False
     home = plan_in_use(workspace)
-    script = Path(__file__).resolve().parent / "queue_home.py"
-    found = ", ".join(map(str, others))
-    detail = (f"this area has more than one plan with open items: {home} is in use, also found {found}"
-              if home.is_file() else f"this area has open items in a plan no command reads: {found}")
     return ["ACTION=stop", "STOP_REASON=competing_plans",
             f"PLAN_IN_USE={home if home.is_file() else 'none'}",
             *[f"OTHER_PLAN={plan}" for plan in others],
             f"DETAIL={detail}",
-            f"NEXT=show the user python3 {script} merge {workspace} (a dry run), then repeat "
-            f"it with --apply once they agree"], True
+            f"NEXT=show the user {repair} (a dry run), then repeat it with --apply once they agree"], True
 
 
 def apply_clone_guard(args: dict[str, str]) -> tuple[list[str], bool]:

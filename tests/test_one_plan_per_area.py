@@ -583,3 +583,163 @@ def test_a_plan_no_command_reads_is_named_as_such_and_merge_recovers_it(tmp_path
     queue_home.merge(area, apply=True)
     assert [str(i.ref) for i in queue_io.read_queue(area).queue] == ["o/proj#4"]
     assert work.apply_one_plan_gate({"workspace": str(area)}) == ([], False)
+
+
+# --- found by the independent review ---
+
+@pytest.fixture
+def unmarked(slot):
+    """The same slot without the marker, with a second clone."""
+    (slot / ".plan-root").unlink()
+    subprocess.run(["git", "clone", "-q", str(slot / "proj"), str(slot / "other")], check=True)
+    return slot
+
+
+ONE = "- [ ] o/proj#1 — one ← active"
+
+
+@pytest.mark.parametrize("where", ["slot-notes", "slot-root", "clone-notes"])
+def test_an_unmarked_slot_gives_the_same_plan_from_every_way_in(unmarked, where):
+    import scaffold
+    if where == "clone-notes":
+        NotesStore(unmarked / "proj").ensure()
+        live = with_flat(unmarked / "proj", plan_text(ONE))
+        ways = (unmarked, unmarked / "proj")
+    else:
+        live = with_flat(unmarked, plan_text(ONE)) if where == "slot-notes" else unmarked / ".plan"
+        live.write_text(plan_text(ONE))
+        ways = (unmarked, unmarked / "proj", unmarked / "other")
+    for way in ways:
+        assert queue_path.plan_in_use(way) == live, way
+        assert queue_path.resolve_plan_arg(way) == live, way
+        assert queue_path.queue_dir(way) / ".plan" == live, way
+        assert queue_path.competing_plans(way) == [], way
+        assert [str(i.ref) for i in queue_io.read_queue(way).queue] == ["o/proj#1"], way
+    scaffold.scaffold(unmarked / "proj", branch="issue-1-x", project_sha="abc", issue="1",
+                      issue_repo="o/proj", covers="o/proj#1")
+    left = list(unmarked.rglob(".plan"))
+    assert len(left) == 1, "scaffold must not add a second plan"
+    assert items_of(left[0]) == [("o/proj#1", False, True)]
+
+
+def test_an_unmarked_slot_with_two_plans_is_never_merged_into_a_clone(unmarked):
+    """It has to be given its root queue first: merging from inside one clone
+    would take the queue away from the rest of the slot."""
+    (unmarked / ".plan").write_text(plan_text(ONE))
+    (unmarked / "proj" / ".plan").write_text(plan_text("- [ ] o/x#9 — inherited ← active"))
+    before = files_under(unmarked)
+    for way in (unmarked, unmarked / "proj"):
+        with pytest.raises(queue_home.AdoptError) as refused:
+            queue_home.merge(way, apply=True)
+        assert refused.value.code == "adopt_first"
+    import work
+    lines, stop = work.apply_one_plan_gate({"workspace": str(unmarked / "proj")})
+    assert stop and any(l.startswith("NEXT=") and " adopt " in l and " merge " not in l for l in lines)
+    assert files_under(unmarked) == before
+
+
+@pytest.mark.parametrize("place", [".plan", ".notes/.plan", ".notes/queue/s/.plan"])
+def test_the_archive_guard_sees_every_plan_of_an_unmarked_slot(unmarked, place):
+    import slot_lifecycle
+    plan = unmarked / "other" / place
+    plan.parent.mkdir(parents=True, exist_ok=True)
+    plan.write_text(plan_text(ONE))
+    assert slot_lifecycle._has_active_plan(unmarked) == str(plan)
+
+
+def test_a_plan_left_under_design_stops_work_and_merge_recovers_it(slot):
+    (slot / "design").mkdir()
+    (slot / "design" / ".plan").write_text(plan_text(ONE))
+    assert queue_path.competing_plans(slot) == [slot / "design" / ".plan"]
+    queue_home.merge(slot, apply=True)
+    assert [str(i.ref) for i in queue_io.read_queue(slot).queue] == ["o/proj#1"]
+    assert not (slot / "design" / ".plan").exists()
+
+
+def test_a_command_on_an_area_without_a_plan_says_so(slot):
+    code, out = run("work-slot/plan_manager.py", "append", str(slot), "issues=o/proj#9:nine", cwd=slot)
+    assert code == 1 and "ERROR=no_plan" in out and "Traceback" not in out
+
+
+def test_merge_keeps_lines_it_cannot_read_and_says_so(slot):
+    with_slug(slot, plan_text(ONE + "\n- [ ] write the guide"))
+    (slot / ".plan").write_text(plan_text("- [ ] o/proj#5: five\n- [ ] #6 — six"))
+    report = queue_home.merge(slot, apply=True)
+    text = (slot / ".notes" / ".plan").read_text()
+    assert report["unread"] == ["- [ ] write the guide", "- [ ] o/proj#5: five"]
+    assert "write the guide" in text and "o/proj#5: five" in text
+    assert "o/proj#6 — six" in text, "a bare number belongs to the plan's issue-repo"
+
+
+def test_merge_names_the_file_when_a_bare_number_has_no_repo(slot):
+    with_slug(slot, plan_text(ONE))
+    stray = slot / ".plan"
+    stray.write_text("## Queue\n- [ ] #6 — six\n\n## State\nstatus: active\n")
+    before = files_under(slot)
+    code, out = run("project/queue_home.py", "merge", str(slot), "--apply", cwd=slot)
+    assert code == 1 and "ERROR=unreadable" in out and str(stray) in out and "Traceback" not in out
+    assert files_under(slot) == before
+
+
+def test_merge_puts_a_new_child_under_the_epic_it_belongs_to(slot):
+    with_slug(slot, plan_text("- [ ] o/proj#1 — big (epic)\n  - [ ] o/proj#2 — two ← active"))
+    (slot / ".plan").write_text(plan_text("- [ ] o/proj#1 — big (epic)\n  - [ ] o/proj#3 — three"))
+    queue_home.merge(slot, apply=True)
+    queue = plan_manager.parse_plan(slot / ".notes" / ".plan").queue
+    assert [str(i.ref) for i in queue] == ["o/proj#1"]
+    assert [str(c.ref) for c in queue[0].children] == ["o/proj#2", "o/proj#3"]
+
+
+def test_merge_carries_tasks_and_sections_and_reports_the_other_plans_active_item(slot):
+    with_slug(slot, plan_text("- [ ] o/proj#1 — one\n- [ ] o/proj#2 — two"))
+    (slot / ".plan").write_text(plan_text(
+        "- [ ] o/proj#1 — one ← active\n  - [ ] Batch 1: core\n    - [ ] Task 1: write it",
+        branch="issue-1-one", extra="\n## Reading\n- a paper\n"))
+    report = queue_home.merge(slot, apply=True)
+    text = (slot / ".notes" / ".plan").read_text()
+    assert "write it" in text and "## Reading" in text and "- a paper" in text
+    assert "o/proj#1 active in " + str(slot / ".plan") + " on branch issue-1-one, not carried over" in report["differs"]
+
+
+def test_merge_makes_a_drained_plan_active_when_it_gains_open_work(slot):
+    with_slug(slot, plan_text("- [x] o/proj#1 — one").replace("status: active", "status: drained"))
+    (slot / ".plan").write_text(plan_text("- [ ] o/proj#2 — two\n", extra="## Deferred\n- something noted\n"))
+    queue_home.merge(slot, apply=True)
+    tree = queue_io.read_queue(slot)
+    assert tree.state["status"] == "active"
+    assert not any(i.active for i in tree.queue)
+    assert "- something noted" in tree.deferred_raw
+
+
+def test_merge_reports_a_tracked_file_it_removed(slot):
+    with_slug(slot, plan_text(ONE))
+    stray = slot / ".plan"
+    stray.write_text(plan_text("- [ ] o/proj#2 — two"))
+    git(slot, "add", "-f", ".plan")
+    git(slot, "commit", "-qm", "tracked")
+    assert queue_home.merge(slot, apply=True)["tracked"] == [str(stray)]
+
+
+def test_an_unconverted_queue_file_is_never_displaced(tmp_path):
+    area = tmp_path / "r"
+    (area / "design").mkdir(parents=True)
+    (area / ".queue").write_text(OLD_QUEUE)
+    (area / "design" / ".plan").write_text(plan_text("- [ ] o/proj#2 — two"))
+    with pytest.raises(queue_home.AdoptError) as refused:
+        queue_home.merge(area, apply=True)
+    assert refused.value.code == "old_queue_file"
+    _marker(area, "- [ ] o/proj#7 — seven")
+    done = _recover("carry-forward", area)
+    assert done.returncode == 1 and "ERROR=plan_exists" in done.stdout
+
+
+def test_the_ceremony_itself_stops_on_a_second_plan(slot):
+    """`work sync` runs close.py directly, past the check in work.py."""
+    sys.path.insert(0, str(ROOT / "work-end"))
+    import close
+    with_flat(slot, plan_text(ONE))
+    (slot / ".plan").write_text(plan_text("- [ ] o/proj#2 — two"))
+    before = files_under(slot)
+    result = close.close(slot)
+    assert not result.success and "more than one plan" in result.errors[0]
+    assert files_under(slot) == before

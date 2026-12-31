@@ -1132,6 +1132,11 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     leaves the active item exactly as it is: still active, its branch unlanded
     and still checked out (#571). That is `work end` run part-way through the
     queue while the current item is unfinished."""
+    from work import one_plan_problem
+    detail, _, repair = one_plan_problem(workspace)
+    if detail:
+        return CloseResult(success=False, errors=[f"{detail}; repair it with {repair}"])
+
     busy = check_repos_idle(workspace)
     if busy:
         return CloseResult(success=False, errors=busy)

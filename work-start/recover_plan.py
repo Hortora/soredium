@@ -33,8 +33,8 @@ _project_dir = str(Path(__file__).resolve().parent.parent / "project")
 if _project_dir not in sys.path:
     sys.path.insert(0, _project_dir)
 
-# Before worklog: its installed copy puts the installed project modules first on the path.
-from queue_path import plan_in_use, queue_dir_ensure  # noqa: E402
+# Before worklog: an older installed copy puts the installed project modules first on the path.
+from queue_path import has_plan, plan_in_use, queue_dir_ensure  # noqa: E402
 
 try:
     import worklog as _wl
@@ -73,7 +73,7 @@ def carry_forward(workspace: Path) -> int:
     if not marker.is_file():
         print("ERROR=nothing_to_recover")
         return 1
-    if plan_in_use(workspace).exists():
+    if has_plan(workspace):
         print("ERROR=plan_exists")
         print(f"DETAIL=this area already uses {plan_in_use(workspace)}")
         return 1
@@ -106,7 +106,7 @@ def main() -> int:
         print("ORPHANED_PLAN=no")
         return 0
 
-    if plan_in_use(Path(workspace)).exists():
+    if has_plan(Path(workspace)):
         print("ORPHANED_PLAN=no")
         return 0
 

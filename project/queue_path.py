@@ -141,6 +141,36 @@ def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
     return workspace if qdir.name == ".notes" else qdir
 
 
+def is_unmarked_slot(area: Optional[Path]) -> bool:
+    """A numbered slot not yet switched to its root queue (`queue_home.py adopt`)."""
+    return (area is not None and not (area / ROOT_QUEUE_MARKER).is_file()
+            and not (area / ".permanent").is_file())
+
+
+def _own_plans(directory: Path) -> list[Path]:
+    """The plan files kept in one directory, in every place one has ever lived."""
+    return [plan for plan in (directory / ".plan", directory / ".notes" / ".plan",
+                              *sorted((directory / ".notes" / "queue").glob("*/.plan")),
+                              directory / "design" / ".plan") if plan.is_file()]
+
+
+def _unmarked_area_dir(workspace: Path) -> Optional[Path]:
+    """Where an unmarked area keeps its plan when `workspace` has none itself:
+    at the area's root or, asked from the root, in the only clone that has one."""
+    area = area_root(workspace)
+    if area is None:
+        return None
+    if (area / ".notes" / ".plan").is_file() and _has_notes_store(area):
+        return area / ".notes"
+    if (area / ".plan").is_file():
+        return area
+    if workspace.resolve() != area:
+        return None
+    homes = {queue_dir(sub).resolve(): queue_dir(sub) for sub in sorted(area.iterdir())
+             if sub.is_dir() and not sub.name.startswith(".") and _own_plans(sub)}
+    return next(iter(homes.values())) if len(homes) == 1 else None
+
+
 def queue_dir(workspace: Path) -> Path:
     """The one directory that holds the queue for work at `workspace`.
 
@@ -153,8 +183,10 @@ def queue_dir(workspace: Path) -> Path:
        Also checks slug resolution within the area's ``.notes``.
     2. ``.notes`` worktree with an existing plan → ``.notes``.
     3. workspace with ``.plan`` or ``.queue`` on disk → workspace.
-    4. ``.notes`` worktree with no plan → ``.notes``.
-    5. fallback → workspace.
+    4. a slot or clone without the marker that has its plan elsewhere: its root,
+       or the only clone that has one.
+    5. ``.notes`` worktree with no plan → ``.notes``.
+    6. fallback → workspace.
     """
     workspace = _workspace_of(Path(workspace))
     area = root_queue_area(workspace)
@@ -177,6 +209,9 @@ def queue_dir(workspace: Path) -> Path:
         return notes
     if (workspace / ".plan").exists() or (workspace / ".queue").exists():
         return workspace
+    elsewhere = _unmarked_area_dir(workspace)
+    if elsewhere is not None:
+        return elsewhere
     if notes.is_dir() and _has_notes_store(workspace):
         return notes
     return workspace
@@ -236,7 +271,7 @@ def check_plan_path(plan_path: Path) -> None:
     plan_path = Path(plan_path)
     if plan_path.name != ".plan":
         return
-    home = queue_dir(plan_owner(plan_path)) / ".plan"
+    home = plan_in_use(plan_owner(plan_path))
     if home.is_file() and home.resolve() != plan_path.resolve():
         raise WrongPlanError(plan_path, home)
 
@@ -246,7 +281,7 @@ def resolve_plan_arg(arg: Path) -> Path:
     directory, or the path of the plan itself. Any other plan file is refused."""
     arg = Path(arg)
     if arg.is_dir() or (arg.name == ".plan" and not arg.exists()):
-        home = queue_dir(plan_owner(arg)) / ".plan"
+        home = plan_in_use(plan_owner(arg))
         return home if arg.is_dir() or home.is_file() else arg
     check_plan_path(arg)
     return arg
@@ -273,28 +308,20 @@ def _area_plans(workspace: Path) -> list[Path]:
     owners = [marked] if marked else [workspace, area_root(workspace)]
     found: list[Path] = []
     for owner in owners:
-        if owner is None:
-            continue
-        for plan in (owner / ".plan", owner / ".notes" / ".plan",
-                     *sorted((owner / ".notes" / "queue").glob("*/.plan"))):
-            if plan.is_file() and plan not in found:
-                found.append(plan)
+        found += [plan for plan in (_own_plans(owner) if owner else []) if plan not in found]
     return found
 
 
 def plan_in_use(workspace: Path) -> Path:
-    """The plan file this area works from.
+    """The plan file this area works from, whether or not it exists yet."""
+    return queue_dir(_workspace_of(Path(workspace).absolute())) / ".plan"
 
-    An unmarked slot can have its only plan at the slot root, where the context
-    finds it although queue_dir() names the workspace clone.
-    """
-    workspace = _workspace_of(Path(workspace).absolute())
-    home = queue_dir(workspace) / ".plan"
-    if not home.is_file():
-        area = area_root(workspace)
-        if area is not None and (area / ".plan").is_file():
-            return area / ".plan"
-    return home
+
+def has_plan(workspace: Path) -> bool:
+    """Whether the area has a queue, also one still in an old `.queue` file."""
+    plan = plan_in_use(workspace)
+    fallback = _queue_fallback_dir(_workspace_of(Path(workspace).absolute()), plan.parent)
+    return plan.is_file() or (plan.parent / ".queue").is_file() or (fallback / ".queue").is_file()
 
 
 def other_plans(workspace: Path) -> list[Path]:
@@ -310,8 +337,9 @@ def slot_plans(slot_dir: Path) -> list[Path]:
     slot_dir = Path(slot_dir).absolute()
     found = _area_plans(slot_dir)
     if root_queue_area(slot_dir) is None:
-        found += [sub / ".plan" for sub in sorted(slot_dir.iterdir())
-                  if sub.is_dir() and (sub / ".plan").is_file()]
+        for sub in sorted(slot_dir.iterdir()):
+            if sub.is_dir() and not sub.name.startswith("."):
+                found += _own_plans(sub)
     return found
 
 

@@ -33,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from queue_io import (ROOT_QUEUE_MARKER, area_root, queue_dir, read_queue,  # noqa: E402,F401
                       root_queue_area)
 from git_util import git  # noqa: E402
-from queue_path import ACTIVE_SLUG_FILE, _has_notes_store, _workspace_of, other_plans, plan_in_use  # noqa: E402
+from queue_path import (ACTIVE_SLUG_FILE, _has_notes_store, _workspace_of, has_plan,  # noqa: E402
+                        is_unmarked_slot, other_plans, plan_in_use)
 
 MARKER = ROOT_QUEUE_MARKER
 
@@ -102,14 +103,16 @@ def _candidate(directory: Path) -> Optional[Candidate]:
 
 
 def candidates(area: Path | str) -> list[Candidate]:
-    """Every queue file in the area: the root's, then each workspace clone's."""
+    """Every queue file in the area: the root's, then each clone's. A clone's
+    notes store counts as a directory of its own."""
     area = Path(area).resolve()
     found = []
-    for directory in [area] + sorted(d for d in area.iterdir()
-                                     if d.is_dir() and (d / ".workspace").exists()):
-        candidate = _candidate(directory)
-        if candidate is not None:
-            found.append(candidate)
+    clones = sorted(d for d in area.iterdir() if d.is_dir() and not d.name.startswith("."))
+    for directory in [area, *clones]:
+        if directory == area or (directory / ".workspace").exists():
+            found.append(_candidate(directory))
+        found.append(_candidate(directory / ".notes"))
+    found = [candidate for candidate in found if candidate is not None]
     return found
 
 
@@ -208,8 +211,9 @@ def adopt(area: Path | str, source: Optional[Path | str] = None, apply: bool = F
         "backup": "",
         "applied": False,
     }
-    root_plan = area / ".plan"
-    replaces_root = chosen is not None and chosen.directory != area
+    root = area / ".notes" if (area / ".notes" / ".plan").is_file() and _has_notes_store(area) else area
+    root_plan = root / ".plan"
+    replaces_root = chosen is not None and chosen.directory != root
     if replaces_root and root_plan.exists():
         plan["backup"] = str(_backup_name(area))
     if not apply:
@@ -243,18 +247,45 @@ def _progress(item) -> str:
     return f"done on {item.done_branch}" if item.done_branch else "open"
 
 
+_BARE_ITEM = re.compile(r"^(\s*- \[[ x]\] )#(\d+)", re.M)
+
+
+def _read_for_merge(plan: Path):
+    """(tree, queue lines the parser does not understand) of one plan. A bare
+    issue number is completed with the plan's own issue-repo."""
+    from plan_manager import (_TASK_BATCH_RE, _TASK_ITEM_RE, _parse_queue_lines, _read_plan_state,
+                              parse_plan_text)
+    if not validate_queue(plan.parent):
+        raise AdoptError("unreadable", f"{plan} has conflict markers; resolve them first")
+    text = plan.read_text()
+    repo = _read_plan_state(plan).get("issue-repo", "")
+    if repo:
+        text = _BARE_ITEM.sub(rf"\g<1>{repo}#\g<2>", text)
+    try:
+        tree = parse_plan_text(text)
+    except ValueError as error:
+        raise AdoptError("unreadable", f"{plan}: {error}")
+    section = re.search(r"^## Queue\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    lines = [line.strip() for line in (section.group(1) if section else "").splitlines()
+             if re.match(r"\s*- \[[ x]\] ", line)]
+    return tree, [line for line in lines if not (_TASK_BATCH_RE.match(line) or _TASK_ITEM_RE.match(line)
+                                                 or _parse_queue_lines([line]))]
+
+
 def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> dict:
     """Bring every plan of an area together in one file at the fixed place.
 
     The plan in use keeps its order, state and item states. From each other plan
-    come the items and deferred entries it does not have, and real titles or
-    scales where it only has placeholders. Originals are kept in the notes store
-    (beside the plan without one) before anything is replaced.
+    come the items (a child under its own epic), tasks, deferred entries and
+    sections it does not have, and real titles or scales where it only has
+    placeholders. Whatever is not carried over is in the report. Originals are
+    kept in the notes store (beside the plan without one) before anything is
+    replaced.
     """
     _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
     if _slot_dir not in sys.path:
         sys.path.insert(0, _slot_dir)
-    from plan_manager import build_plan_content, parse_plan
+    from plan_manager import build_plan_content, flatten_leaves
 
     workspace = _workspace_of(Path(path).absolute())
     owner = root_queue_area(workspace) or workspace
@@ -263,23 +294,31 @@ def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> 
     notes = owner / ".notes" if _has_notes_store(owner) else None
     fixed = (notes or owner) / ".plan"
     report = {"home": str(home), "fixed": str(fixed), "others": [str(p) for p in others],
-              "added": [], "dropped": [], "differs": [], "backups": [], "tracked": [],
+              "added": [], "dropped": [], "differs": [], "unread": [], "backups": [], "tracked": [],
               "nothing": not others and (home == fixed or not home.is_file()),
               "applied": False}
     if report["nothing"]:
         return report
+    area = area_root(workspace)
+    if is_unmarked_slot(area):
+        raise AdoptError("adopt_first", f"{area} is a slot without a root queue; choose its queue "
+                                        f"with `adopt {area} from=<directory>` first")
+    if not home.is_file() and has_plan(workspace):
+        raise AdoptError("old_queue_file", f"{home.parent} still has its queue in an old .queue file; "
+                                           f"convert it with scripts/migrate_queues.py first")
 
     sources = ([home] if home.is_file() else []) + others
+    trees = []
     for plan in sources:
-        if not validate_queue(plan.parent):
-            raise AdoptError("unreadable", f"{plan} has conflict markers; resolve them first")
-    trees = [parse_plan(plan) for plan in sources]
+        tree, unread = _read_for_merge(plan)
+        trees.append(tree)
+        report["unread"].extend(line for line in unread if line not in report["unread"])
     result = trees[0]
     known = {str(i.ref): i for i in _all_items(result.queue)}
     unwanted = {ref.strip().lower() for ref in drop if ref.strip()}
 
     def take(items):
-        """The items not known yet, with their place under an epic kept."""
+        """The items not known yet; what a known item lacks is added to it."""
         for item in items:
             ref = str(item.ref)
             have = known.get(ref)
@@ -290,25 +329,41 @@ def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> 
                     have.scale, have.complexity = item.scale, item.complexity
                 if _progress(have) != _progress(item):
                     report["differs"].append(f"{ref} kept={_progress(have)} other={_progress(item)}")
-                yield from take(item.children)
+                if item.tasks and not have.tasks:
+                    have.tasks = item.tasks
+                elif item.tasks and item.tasks != have.tasks:
+                    report["differs"].append(f"{ref} has other tasks; those of the plan in use are kept")
+                new = list(take(item.children))
+                if have.is_epic:
+                    have.children.extend(new)
+                else:
+                    yield from new
                 continue
             if ref in unwanted:
                 report["dropped"].append(ref)
                 continue
-            item.children = list(take(item.children))
             item.active, item.phase = False, ""
             known[ref] = item
             report["added"].append(ref)
+            item.children = list(take(item.children))
             yield item
 
     entries = {d.title for d in result.deferred}
-    for tree in trees[1:]:
-        result.queue.extend(take(tree.queue))
+    for plan, tree in zip(sources[1:], trees[1:]):
+        active = next((leaf for leaf in flatten_leaves(tree) if leaf.active), None)
+        mine = next((leaf for leaf in flatten_leaves(result) if leaf.active), None)
+        if active is not None and (mine is None or mine.ref != active.ref):
+            report["differs"].append(f"{active.ref} active in {plan} on branch "
+                                     f"{tree.state.get('branch') or 'none'}, not carried over")
+        result.queue.extend(list(take(tree.queue)))
         for entry in tree.deferred:
             if entry.title not in entries:
                 entries.add(entry.title)
                 result.deferred.append(entry)
         result.deferred_raw.extend(l for l in tree.deferred_raw if l not in result.deferred_raw)
+        if tree.extra_sections and "\n".join(tree.extra_sections) not in "\n".join(result.extra_sections):
+            result.extra_sections += ([""] if result.extra_sections else []) + tree.extra_sections
+    result.deferred_raw.extend(l for l in report["unread"] if l not in result.deferred_raw)
     if result.state.get("status") in ("drained", "idle") and any(
             not known[ref].completed for ref in report["added"]):
         result.state["status"] = "active"
@@ -373,10 +428,14 @@ def _main_merge(argv: list[str]) -> int:
         return 0
     print(f"RESULT={done['fixed']}")
     for key, label in (("others", "OTHER_PLAN"), ("added", "ADD"), ("dropped", "DROPPED"),
-                       ("differs", "STATE_DIFFERS"), ("backups", "KEPT"),
+                       ("differs", "STATE_DIFFERS"),
+                       ("unread", "UNREADABLE_KEPT_AS_DEFERRED"), ("backups", "KEPT"),
                        ("tracked", "TRACKED_FILE_REMOVED")):
         for value in done[key]:
             print(f"{label}={value}")
+    if done["tracked"]:
+        print("NEXT=commit the removal of each tracked file on its base branch, or a checkout "
+              "brings it back (scripts/untrack_plan.py does this)")
     print(f"APPLIED={'yes' if done['applied'] else 'no (dry run; add --apply)'}")
     return 0
 

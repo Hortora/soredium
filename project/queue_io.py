@@ -150,6 +150,8 @@ from queue_path import (  # noqa: F401 — re-exported for backward compat
     check_plan_path,
     competing_plans,
     plan_in_use,
+    has_plan,
+    is_unmarked_slot,
     queue_dir,
     queue_dir_ensure,
     _queue_fallback_dir,
