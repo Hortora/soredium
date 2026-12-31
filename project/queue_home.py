@@ -237,6 +237,12 @@ def _all_items(items):
         yield from _all_items(item.children)
 
 
+def _progress(item) -> str:
+    if item.completed:
+        return "done"
+    return f"done on {item.done_branch}" if item.done_branch else "open"
+
+
 def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> dict:
     """Bring every plan of an area together in one file at the fixed place.
 
@@ -282,9 +288,8 @@ def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> 
                     have.title = item.title
                 if not have.scale and item.scale:
                     have.scale, have.complexity = item.scale, item.complexity
-                if have.completed != item.completed:
-                    report["differs"].append(
-                        f"{ref} kept={'done' if have.completed else 'open'}")
+                if _progress(have) != _progress(item):
+                    report["differs"].append(f"{ref} kept={_progress(have)} other={_progress(item)}")
                 yield from take(item.children)
                 continue
             if ref in unwanted:

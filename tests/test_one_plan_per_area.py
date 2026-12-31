@@ -555,3 +555,11 @@ def test_a_write_to_a_clones_leftover_root_plan_is_refused(clone):
     code, out = run("work-slot/plan_manager.py", "append", str(leftover), "issues=9:nine", cwd=clone)
     assert code == 1 and "ERROR=wrong_plan" in out and f"USE={live}" in out
     assert leftover.read_text() == before
+
+
+def test_merge_reports_finished_work_the_plan_in_use_does_not_know_about(slot):
+    """`done on <branch>` is the only record that a branch waits to be landed."""
+    with_slug(slot, plan_text("- [ ] o/proj#1 — one\n- [ ] o/proj#2 — two ← active"))
+    (slot / ".plan").write_text(plan_text("- [ ] o/proj#1 — one ← done on issue-1-one"))
+    report = queue_home.merge(slot)
+    assert report["differs"] == ["o/proj#1 kept=open other=done on issue-1-one"]
