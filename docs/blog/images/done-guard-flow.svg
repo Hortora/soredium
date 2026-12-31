@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#555"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="260" y="24" text-anchor="middle" font-size="15" font-weight="bold" fill="#333">work done — empty branch guard</text>
+
+  <!-- work done box -->
+  <rect x="180" y="42" width="160" height="36" rx="6" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.5"/>
+  <text x="260" y="65" text-anchor="middle" fill="#333" font-weight="600">work done</text>
+
+  <!-- Arrow down -->
+  <line x1="260" y1="78" x2="260" y2="102" stroke="#555" marker-end="url(#arrow)"/>
+
+  <!-- Diamond: code changes? -->
+  <polygon points="260,105 350,145 260,185 170,145" fill="#fff3e0" stroke="#f57c00" stroke-width="1.5"/>
+  <text x="260" y="142" text-anchor="middle" fill="#333" font-size="12">code changes</text>
+  <text x="260" y="155" text-anchor="middle" fill="#333" font-size="12">on branch?</text>
+
+  <!-- Yes arrow right -->
+  <line x1="350" y1="145" x2="430" y2="145" stroke="#555" marker-end="url(#arrow)"/>
+  <text x="380" y="138" text-anchor="middle" fill="#2e7d32" font-size="11" font-weight="600">yes</text>
+
+  <!-- Pipeline box -->
+  <rect x="435" y="127" width="80" height="36" rx="6" fill="#e8f5e9" stroke="#43a047" stroke-width="1.5"/>
+  <text x="475" y="149" text-anchor="middle" fill="#333" font-size="12">pipeline</text>
+
+  <!-- No arrow down -->
+  <line x1="260" y1="185" x2="260" y2="210" stroke="#555" marker-end="url(#arrow)"/>
+  <text x="248" y="200" text-anchor="end" fill="#c62828" font-size="11" font-weight="600">no</text>
+
+  <!-- Decision box -->
+  <rect x="130" y="215" width="260" height="36" rx="6" fill="#fce4ec" stroke="#e53935" stroke-width="1.5"/>
+  <text x="260" y="237" text-anchor="middle" fill="#333" font-weight="600">DECISION = no_code_changes</text>
+
+  <!-- Three option arrows -->
+  <line x1="195" y1="251" x2="100" y2="290" stroke="#555" marker-end="url(#arrow)"/>
+  <line x1="260" y1="251" x2="260" y2="290" stroke="#555" marker-end="url(#arrow)"/>
+  <line x1="325" y1="251" x2="420" y2="290" stroke="#555" marker-end="url(#arrow)"/>
+
+  <!-- Skip box -->
+  <rect x="30" y="295" width="140" height="50" rx="6" fill="#f3e5f5" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="100" y="316" text-anchor="middle" fill="#333" font-weight="600" font-size="12">work skip</text>
+  <text x="100" y="333" text-anchor="middle" fill="#666" font-size="10">stays in queue</text>
+
+  <!-- Defer box -->
+  <rect x="190" y="295" width="140" height="50" rx="6" fill="#e3f2fd" stroke="#1e88e5" stroke-width="1.5"/>
+  <text x="260" y="316" text-anchor="middle" fill="#333" font-weight="600" font-size="12">work defer</text>
+  <text x="260" y="333" text-anchor="middle" fill="#666" font-size="10">moves to deferred</text>
+
+  <!-- Remove box -->
+  <rect x="350" y="295" width="140" height="50" rx="6" fill="#fff8e1" stroke="#f9a825" stroke-width="1.5"/>
+  <text x="420" y="316" text-anchor="middle" fill="#333" font-weight="600" font-size="12">defer --remove</text>
+  <text x="420" y="333" text-anchor="middle" fill="#666" font-size="10">drops from queue</text>
+
+  <!-- All converge to base branch -->
+  <line x1="100" y1="345" x2="100" y2="370" stroke="#555"/>
+  <line x1="260" y1="345" x2="260" y2="370" stroke="#555"/>
+  <line x1="420" y1="345" x2="420" y2="370" stroke="#555"/>
+  <line x1="100" y1="370" x2="420" y2="370" stroke="#555"/>
+  <line x1="260" y1="370" x2="260" y2="390" stroke="#555" marker-end="url(#arrow)"/>
+
+  <!-- Checkout main -->
+  <rect x="175" y="393" width="170" height="28" rx="6" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.5"/>
+  <text x="260" y="412" text-anchor="middle" fill="#333" font-size="12">checkout base branch</text>
+</svg>
