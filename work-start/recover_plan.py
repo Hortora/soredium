@@ -8,6 +8,8 @@ so the LLM can offer to carry it forward.
 
 Usage:
     python3 recover_plan.py workspace=<path> project=<path> branch=<current>
+    python3 recover_plan.py carry-forward workspace=<path>   # make it this area's plan
+    python3 recover_plan.py discard workspace=<path>         # start fresh instead
 
 Output:
     ORPHANED_PLAN=yes|no
@@ -30,6 +32,9 @@ if _lib.exists():
 _project_dir = str(Path(__file__).resolve().parent.parent / "project")
 if _project_dir not in sys.path:
     sys.path.insert(0, _project_dir)
+
+# Before worklog: its installed copy puts the installed project modules first on the path.
+from queue_path import plan_in_use, queue_dir_ensure  # noqa: E402
 
 try:
     import worklog as _wl
@@ -59,8 +64,40 @@ def _parse_args(argv: list[str]) -> dict[str, str]:
     return result
 
 
+def carry_forward(workspace: Path) -> int:
+    """Write the plan found by the scan at the area's fixed place. Refused when
+    the area has a plan: replacing it would lose the queue in use."""
+    import json
+    from plan_io import _write_and_commit
+    marker = workspace / ".orphaned-plan"
+    if not marker.is_file():
+        print("ERROR=nothing_to_recover")
+        return 1
+    if plan_in_use(workspace).exists():
+        print("ERROR=plan_exists")
+        print(f"DETAIL=this area already uses {plan_in_use(workspace)}")
+        return 1
+    data = json.loads(marker.read_text())
+    target = queue_dir_ensure(workspace) / ".plan"
+    _write_and_commit(target, data["plan_content"], f"recover the plan of {data.get('branch', '')}")
+    marker.unlink()
+    print(f"PLAN={target}")
+    return 0
+
+
 def main() -> int:
     args = _parse_args(sys.argv[1:])
+    command = sys.argv[1] if len(sys.argv) > 1 and "=" not in sys.argv[1] else ""
+    if command:
+        if command not in ("carry-forward", "discard") or not args.get("workspace"):
+            print("ERROR=usage")
+            return 2
+        area = Path(args["workspace"])
+        if command == "carry-forward":
+            return carry_forward(area)
+        (area / ".orphaned-plan").unlink(missing_ok=True)
+        print("DISCARDED=yes")
+        return 0
     workspace = args.get("workspace", "")
     project = args.get("project", "")
     current_branch = args.get("branch", "")
@@ -69,8 +106,7 @@ def main() -> int:
         print("ORPHANED_PLAN=no")
         return 0
 
-    ws_plan = Path(workspace) / ".plan"
-    if ws_plan.exists():
+    if plan_in_use(Path(workspace)).exists():
         print("ORPHANED_PLAN=no")
         return 0
 

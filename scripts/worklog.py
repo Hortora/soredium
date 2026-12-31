@@ -19,7 +19,7 @@ for _candidate in (Path(__file__).resolve().parent.parent / "project",
                    Path.home() / ".claude" / "skills" / "project"):
     if (_candidate / "plan_io.py").exists():
         if str(_candidate) not in sys.path:
-            sys.path.insert(0, str(_candidate))
+            sys.path.append(str(_candidate))   # never ahead of the caller's own modules
         break
 from plan_io import parse_covers
 

@@ -3,7 +3,7 @@ name: work-end
 description: >
   Use when the current branch is complete and ready to close — user says
   "work end", "close this branch", or "wrap up this issue". Must be invoked
-  from a branch with active work or from main with a .queue. On main, skips
+  from a branch with active work or from main with a .plan. On main, skips
   branch-specific steps (merge, stamp, rebase, squash). Replaces "epic close".
 ---
 

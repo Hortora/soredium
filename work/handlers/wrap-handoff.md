@@ -2,8 +2,8 @@
 
 Update the work notes for the active queue item.
 
-The work notes live at `queue/<slug>/WORK-NOTES.md` in the notes store (`.notes/`)
-or the slot root. This is a persistent logbook, not a one-shot handoff — extend it,
+The work notes live at `queue/<branch>/WORK-NOTES.md` in the notes store (`.notes/`)
+or the slot root. The folder holds notes only: never put a plan there. This is a persistent logbook, not a one-shot handoff — extend it,
 don't replace it.
 
 1. What was finished this session, and what state the active item is in.

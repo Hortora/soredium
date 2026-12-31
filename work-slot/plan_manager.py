@@ -192,7 +192,10 @@ def _indent_level(line: str) -> int:
 
 
 def parse_plan(plan_path: Path) -> PlanTree:
-    content = plan_path.read_text()
+    return parse_plan_text(plan_path.read_text())
+
+
+def parse_plan_text(content: str) -> PlanTree:
     lines = content.splitlines()
 
     heading = ""

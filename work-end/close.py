@@ -979,23 +979,6 @@ def commit_and_push_queue(workspace: Path, closing_issue: str, refs_issue: str =
             f"queue commit failed in {workspace.name}: {result.stderr.strip()}")
 
 
-# --- elevate ---
-
-def elevate_queue(workspace: Path, slot_root: Optional[Path]) -> None:
-    if not slot_root:
-        return
-    if queue_dir(workspace) != workspace:
-        return      # the slot already uses its root queue (#577): nothing is copied up
-    ws_plan = workspace / ".plan"
-    slot_plan = slot_root / ".plan"
-    if not ws_plan.exists():
-        return
-    if slot_plan.exists():
-        return
-    import shutil
-    shutil.copy2(str(ws_plan), str(slot_plan))
-
-
 # --- checkout ---
 
 def checkout_all(targets: list[CloseTarget],
@@ -1335,8 +1318,6 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             if (slot_root / ".permanent").exists() and (workspace / ".git").exists():
                 commit_and_push_queue(workspace, ", ".join(closed) or closing_issue,
                                       closed[-1] if closed else covers_issue)
-            else:
-                elevate_queue(workspace, slot_root)
             warnings.extend(checkout_all(targets, topology, all_closed_branches))
         else:
             warnings.extend(checkout_all(targets, topology, all_closed_branches))
@@ -1428,8 +1409,6 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                 if slot_root:
                     if (slot_root / ".permanent").exists() and (workspace / ".git").exists():
                         commit_and_push_queue(workspace, ", ".join(closed), closed[-1])
-                    else:
-                        elevate_queue(workspace, slot_root)
                 else:
                     commit_and_push_queue(workspace, ", ".join(closed), closed[-1])
             except RuntimeError as commit_error:

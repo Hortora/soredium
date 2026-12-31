@@ -8,9 +8,8 @@ branch), the plan is read from and written to ``.notes/.plan`` instead of
 ``workspace/.plan``.  Each write through the notes store is one commit on
 the ``notes`` branch.  When no notes worktree exists, behaviour is unchanged.
 
-Any legacy ``.queue`` file is migrated to ``.plan`` (or deleted when a
-``.plan`` already exists) on first access — read or write.  No code path
-reads from or writes to ``.queue``.
+An old ``.queue`` file is read where it lies when there is no ``.plan``, and is
+converted, or set aside as ``.queue.bak``, only by ensure_queue_file().
 """
 from __future__ import annotations
 
@@ -159,25 +158,12 @@ from queue_path import (  # noqa: F401 — re-exported for backward compat
 )
 
 
-def _cleanup_stale_queue(qdir: Path, workspace: Path) -> bool:
-    """Eagerly migrate or delete .queue files. Called on every queue access.
-
-    Returns True when a migration (not just a deletion) happened.
-    """
-    migrated = False
-    plan_path = qdir / ".plan"
-    fallback_dir = _queue_fallback_dir(workspace, qdir)
-
-    for directory in dict.fromkeys([qdir, fallback_dir]):
-        queue_file = directory / ".queue"
-        if not queue_file.exists():
-            continue
-        if plan_path.exists():
-            queue_file.unlink()
-        else:
-            migrate_queue_to_plan(directory)
-            migrated = True
-    return migrated
+def _old_queue_file(qdir: Path, workspace: Path) -> Optional[Path]:
+    """A `.queue` file from before the plan was called `.plan`, when there is one."""
+    for directory in dict.fromkeys([qdir, _queue_fallback_dir(workspace, qdir)]):
+        if (directory / ".queue").exists():
+            return directory / ".queue"
+    return None
 
 
 def read_queue(workspace: Path, exact: bool = False):
@@ -185,24 +171,22 @@ def read_queue(workspace: Path, exact: bool = False):
 
     Returns a PlanTree (from plan_manager) or None if no plan exists.
     ``exact=True`` reads from that directory directly, bypassing queue_dir().
+    Reading changes no file: an old ``.queue`` is understood where it lies.
     """
     import sys as _sys
     _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
     if _slot_dir not in _sys.path:
         _sys.path.insert(0, _slot_dir)
-    from plan_manager import parse_plan
+    from plan_manager import parse_plan, parse_plan_text
 
     workspace = Path(workspace) if exact else _workspace_of(Path(workspace))
     qdir = workspace if exact else queue_dir(workspace)
 
-    _cleanup_stale_queue(qdir, workspace)
-
     plan_path = qdir / ".plan"
     if plan_path.exists():
         return parse_plan(plan_path)
-    return None
-
-
+    old = _old_queue_file(qdir, workspace)
+    return parse_plan_text(_queue_as_plan(old.read_text())) if old else None
 
 
 def ensure_queue_file(workspace: Path) -> bool:
@@ -214,7 +198,14 @@ def ensure_queue_file(workspace: Path) -> bool:
     """
     ws = _workspace_of(Path(workspace))
     qdir = queue_dir_ensure(ws)
-    return _cleanup_stale_queue(qdir, ws)
+    old = _old_queue_file(qdir, ws)
+    if old is None:
+        return False
+    if (qdir / ".plan").exists():
+        old.rename(old.with_name(".queue.bak"))
+        return False
+    migrate_queue_to_plan(old.parent)
+    return True
 
 
 def _migrate_lifecycle_state(state_val: str) -> str:
@@ -231,14 +222,8 @@ def _migrate_lifecycle_state(state_val: str) -> str:
     return mapping.get(state_val, "active")
 
 
-def migrate_queue_to_plan(workspace: Path) -> None:
-    """Rename a `.queue` file to `.plan`, migrating state: → status: if needed."""
-    queue_path = workspace / ".queue"
-    plan_path = workspace / ".plan"
-    if not queue_path.exists() or plan_path.exists():
-        return
-
-    content = queue_path.read_text()
+def _queue_as_plan(content: str) -> str:
+    """The text of an old `.queue` file as a plan: `state:` becomes `status:`."""
     lines = content.splitlines()
     out: list[str] = []
     in_state = False
@@ -276,8 +261,17 @@ def migrate_queue_to_plan(workspace: Path) -> None:
         if state_idx is not None:
             out.insert(state_idx + 1, "status: active")
 
+    return "\n".join(out) + "\n"
+
+
+def migrate_queue_to_plan(workspace: Path) -> None:
+    """Convert a `.queue` file to `.plan`, keeping the original as `.queue.bak`."""
+    queue_path = workspace / ".queue"
+    plan_path = workspace / ".plan"
+    if not queue_path.exists() or plan_path.exists():
+        return
     tmp = plan_path.with_suffix(".plan.tmp")
-    tmp.write_text("\n".join(out) + "\n")
+    tmp.write_text(_queue_as_plan(queue_path.read_text()))
     tmp.replace(plan_path)
     queue_path.rename(queue_path.parent / ".queue.bak")
 

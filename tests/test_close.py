@@ -699,47 +699,6 @@ class TestAdvance:
         assert not leaves[1].completed
 
 
-# --- elevate_queue tests ---
-
-class TestElevateQueue:
-    def test_elevate_copies_to_slot_root(self, tmp_path: Path) -> None:
-        from close import elevate_queue
-
-        ws = tmp_path / "workspace"
-        ws.mkdir()
-        (ws / ".plan").write_text("queue content")
-
-        slot_root = tmp_path / "slot"
-        slot_root.mkdir()
-
-        elevate_queue(ws, slot_root)
-        assert (slot_root / ".plan").exists()
-        assert (slot_root / ".plan").read_text() == "queue content"
-
-    def test_elevate_skips_non_slot(self, tmp_path: Path) -> None:
-        from close import elevate_queue
-
-        ws = tmp_path / "workspace"
-        ws.mkdir()
-        (ws / ".plan").write_text("queue content")
-
-        elevate_queue(ws, None)
-
-    def test_elevate_refuses_overwrite(self, tmp_path: Path) -> None:
-        from close import elevate_queue
-
-        ws = tmp_path / "workspace"
-        ws.mkdir()
-        (ws / ".plan").write_text("workspace queue")
-
-        slot_root = tmp_path / "slot"
-        slot_root.mkdir()
-        (slot_root / ".plan").write_text("slot-level epic queue")
-
-        elevate_queue(ws, slot_root)
-        assert (slot_root / ".plan").read_text() == "slot-level epic queue"
-
-
 # --- close orchestration integration test ---
 
 class TestCloseIntegration:

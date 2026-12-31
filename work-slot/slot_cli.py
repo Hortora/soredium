@@ -21,7 +21,7 @@ __doc__ = """
 slot_manager.py — Clone-based slot operations for multi-repo families
 
 Subcommands:
-  create-slot <family-root> repos=<csv> branch=<name> issue=<N> issue-repo=<o/r> [covers=<csv>] [context=<text>]
+  create-slot <family-root> repos=<csv> branch=<name> issue=<N> issue-repo=<o/r> [title=<issue title>] [covers=<csv>] [context=<text>]
   list-slots <family-root> [--all]
   remove-slot <family-root> slot=<N> [--force] [resolution=<delivered|superseded|obsolete>]
   scan-ready <family-root>
@@ -80,6 +80,7 @@ def main() -> None:
                 issue_repo=args.get("issue-repo", ""),
                 covers=args.get("covers", args.get("issue", "")),
                 context=args.get("context", ""),
+                title=args.get("title", ""),
                 isx=args.get("isx", "").lower() in ("yes", "true", "1"),
                 isx_template=args.get("template", ""),
                 isx_instance=args.get("instance", ""),

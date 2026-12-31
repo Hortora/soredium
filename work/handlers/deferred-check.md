@@ -2,7 +2,7 @@
 
 All planned issues complete but deferred items exist. Present them for triage.
 
-1. Read deferred items from `.queue`
+1. Read the deferred items of the plan in use (`plan_manager.py detect $WORKSPACE` names it)
 2. Present each with scale, complexity, and deferral reason:
    ```
    All planned issues complete. N deferred items:

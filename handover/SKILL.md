@@ -99,4 +99,4 @@ The orchestrator's `ACTION=complete` output is the summary. Print it.
 **Invokes:** `forage`, `protocol`, `write-content`, `update-claude-md` (via wrap checklist),
 `implementation-doc-sync`
 
-**Complements:** `work-slot` — slot sessions use work notes (`queue/<slug>/WORK-NOTES.md`)
+**Complements:** `work-slot` — slot sessions use work notes (`queue/<branch>/WORK-NOTES.md`)

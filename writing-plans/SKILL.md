@@ -503,8 +503,8 @@ git -C "$WORKSPACE" add plans/
 git -C "$WORKSPACE" commit -m "wip(plan): implementation plan for #<N> Refs #<N>"
 ```
 
-**Inject task summary into `.queue`:** After writing the plan doc, write
-a task summary into the unified `.queue` so the lifecycle queue shows both
+**Inject task summary into `.plan`:** After writing the plan doc, write
+a task summary into the unified `.plan` so the lifecycle queue shows both
 issue order AND task progress. Resolve the queue path first:
 
 ```bash
@@ -517,9 +517,9 @@ python3 ~/.claude/skills/work-slot/plan_manager.py inject-tasks <QUEUE_PATH> \
 
 Example: `tasks="Foundation:Create adapter,Foundation:Add validation,Wiring:Connect pipeline"`
 
-This adds indented batch/task checkboxes under the active issue in `.queue`.
+This adds indented batch/task checkboxes under the active issue in `.plan`.
 The detail plan doc (`plans/*.md`) remains the executor's reference; the
-`.queue` summary provides the at-a-glance view.
+`.plan` summary provides the at-a-glance view.
 
 **Default: invoke `executing-plans`** — inline execution with full access
 to skills, IntelliJ MCP, and project context. Review the diff after each

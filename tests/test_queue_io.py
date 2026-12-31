@@ -250,7 +250,7 @@ def _snapshot(directory: Path) -> dict[str, bytes]:
 
 
 class TestQueueMigration:
-    """Eager .queue → .plan migration (Hortora/soredium#574)"""
+    """An old `.queue` is read where it lies and converted only by a write (#574, #721)."""
 
     def test_reading_a_plan_file_leaves_the_directory_byte_identical(self, tmp_path):
         (tmp_path / ".plan").write_text(PLAN_TEXT)
@@ -267,16 +267,18 @@ class TestQueueMigration:
         assert active is not None and str(active.ref) == "test/repo#1"
         assert queue.state.get("covers", "") == "test/repo#1"
 
-    def test_reading_a_queue_migrates_it_to_plan(self, tmp_path):
+    def test_an_old_queue_reads_the_same_before_and_after_conversion(self, tmp_path):
+        from project.queue_io import ensure_queue_file
         (tmp_path / ".queue").write_text(PLAN_TEXT)
-        queue = read_queue(tmp_path)
-        assert (tmp_path / ".plan").exists()
-        assert not (tmp_path / ".queue").exists()
+        before = _snapshot(tmp_path)
+        first = [str(l.ref) for l in flatten_leaves(read_queue(tmp_path))]
+        assert _snapshot(tmp_path) == before
+        ensure_queue_file(tmp_path)
         assert (tmp_path / ".queue.bak").exists()
-        leaves = flatten_leaves(queue)
-        assert [str(l.ref) for l in leaves] == ["test/repo#1", "test/repo#0"]
+        assert [str(l.ref) for l in flatten_leaves(read_queue(tmp_path))] == first
+        assert first == ["test/repo#1", "test/repo#0"]
 
-    def test_the_plan_file_wins_and_queue_is_deleted_when_both_exist(self, tmp_path):
+    def test_the_plan_file_wins_when_both_exist_and_the_other_is_kept(self, tmp_path):
         (tmp_path / ".plan").write_text(PLAN_TEXT)
         (tmp_path / ".queue").write_text(
             "# Work Plan\n\n## Queue\n"
@@ -287,7 +289,7 @@ class TestQueueMigration:
         leaves = flatten_leaves(q)
         active = next((l for l in leaves if l.active), None)
         assert str(active.ref) == "test/repo#1"
-        assert not (tmp_path / ".queue").exists()
+        assert (tmp_path / ".queue").exists()
 
     def test_ensure_queue_file_converts_queue_to_plan(self, tmp_path):
         from project.queue_io import ensure_queue_file
@@ -303,20 +305,10 @@ class TestQueueMigration:
         converted = ensure_queue_file(tmp_path)
         assert converted is False
 
-    def test_ensure_queue_file_deletes_stale_queue_when_plan_exists(self, tmp_path):
+    def test_ensure_queue_file_sets_a_stale_queue_aside_when_plan_exists(self, tmp_path):
         from project.queue_io import ensure_queue_file
         (tmp_path / ".plan").write_text(PLAN_TEXT)
         (tmp_path / ".queue").write_text("stale")
         converted = ensure_queue_file(tmp_path)
         assert converted is False
         assert not (tmp_path / ".queue").exists()
-
-    def test_second_read_after_migration_finds_plan(self, tmp_path):
-        (tmp_path / ".queue").write_text(PLAN_TEXT)
-        read_queue(tmp_path)
-        assert (tmp_path / ".plan").exists()
-        assert not (tmp_path / ".queue").exists()
-        q = read_queue(tmp_path)
-        assert q is not None
-        leaves = flatten_leaves(q)
-        assert [str(l.ref) for l in leaves] == ["test/repo#1", "test/repo#0"]

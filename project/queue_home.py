@@ -86,9 +86,7 @@ def _candidate(directory: Path) -> Optional[Candidate]:
         queue = read_queue(directory, exact=True)
     except Exception:
         queue = None
-    # read_queue migrates .queue → .plan; reflect the actual file name
-    actual = ".plan" if (directory / ".plan").is_file() else name
-    found = Candidate(directory=directory, name=actual)
+    found = Candidate(directory=directory, name=name)
     if queue is None:
         found.readable = False
         return found

@@ -24,6 +24,7 @@ for _d in ("project", "work-slot", "work-start", "work-pause", "work-resume"):
 import plan_io  # noqa: E402
 import plan_manager  # noqa: E402
 import queue_home  # noqa: E402
+import queue_io  # noqa: E402
 import queue_path  # noqa: E402
 from notes_store import NotesStore  # noqa: E402
 
@@ -359,3 +360,114 @@ def test_the_story_of_721(slot):
     run("project/queue_home.py", "merge", str(slot), "--apply", cwd=slot)
     code, out = run("project/work.py", "continue", cwd=slot / "proj")
     assert "queue_empty" not in out and "ISSUE=o/proj#2" in out, out
+
+
+# --- nothing else may create, move or delete a plan ---
+
+OLD_QUEUE = "# Work Plan \u2014 t\n\n## Queue\n- [ ] o/proj#1 \u2014 one \u2190 active\n\n## State\nbranch: b\nstate: closing:review\n"
+
+
+def _files(directory):
+    return {str(f.relative_to(directory)): f.read_bytes() for f in directory.rglob("*")
+            if f.is_file() and ".git" not in f.relative_to(directory).parts}
+
+
+def test_reading_an_old_queue_file_changes_nothing(tmp_path):
+    (tmp_path / ".queue").write_text(OLD_QUEUE)
+    before = _files(tmp_path)
+    tree = queue_io.read_queue(tmp_path)
+    assert [str(i.ref) for i in tree.queue] == ["o/proj#1"]
+    assert tree.state["status"] == "active"
+    assert _files(tmp_path) == before
+
+
+def test_reading_never_deletes_an_old_queue_file_beside_a_plan(tmp_path):
+    (tmp_path / ".plan").write_text(plan_text("- [ ] o/proj#2 \u2014 two \u2190 active"))
+    (tmp_path / ".queue").write_text(OLD_QUEUE)
+    before = _files(tmp_path)
+    assert [str(i.ref) for i in queue_io.read_queue(tmp_path).queue] == ["o/proj#2"]
+    assert _files(tmp_path) == before
+
+
+def test_converting_beside_a_plan_keeps_the_old_file(tmp_path):
+    (tmp_path / ".plan").write_text(plan_text("- [ ] o/proj#2 \u2014 two \u2190 active"))
+    (tmp_path / ".queue").write_text(OLD_QUEUE)
+    queue_io.ensure_queue_file(tmp_path)
+    assert not (tmp_path / ".queue").exists()
+    assert (tmp_path / ".queue.bak").read_text() == OLD_QUEUE
+
+
+def test_closing_never_copies_the_plan_anywhere():
+    """The close ceremony used to copy a workspace plan to the slot root,
+    leaving the slot with two."""
+    source = (ROOT / "work-end" / "close.py").read_text()
+    assert "elevate_queue" not in source
+    assert "copy2" not in source
+
+
+def _recover(command, workspace):
+    return subprocess.run([sys.executable, str(ROOT / "work-start" / "recover_plan.py"), command,
+                           f"workspace={workspace}"], capture_output=True, text=True)
+
+
+def _marker(workspace, items):
+    import json
+    (workspace / ".orphaned-plan").write_text(json.dumps(
+        {"branch": "issue-1-old", "remaining": 1, "next_title": "one", "plan_content": plan_text(items)}))
+
+
+def test_a_recovered_plan_goes_to_the_fixed_place(slot):
+    workspace = slot
+    home = queue_path.queue_dir(workspace) / ".plan"
+    if home.exists():
+        home.unlink()
+    _marker(workspace, "- [ ] o/proj#1 \u2014 one")
+    done = _recover("carry-forward", workspace)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert queue_path.plan_in_use(workspace) == workspace / ".notes" / ".plan"
+    assert "o/proj#1" in (workspace / ".notes" / ".plan").read_text()
+    assert not (workspace / ".orphaned-plan").exists()
+    assert not list(workspace.rglob(".queue"))
+
+
+def test_a_recovered_plan_never_replaces_one_in_use(slot):
+    workspace = slot
+    home = workspace / ".notes" / ".plan"
+    home.write_text(plan_text("- [ ] o/proj#9 \u2014 nine \u2190 active"))
+    _marker(workspace, "- [ ] o/proj#1 \u2014 one")
+    done = _recover("carry-forward", workspace)
+    assert done.returncode == 1
+    assert "ERROR=plan_exists" in done.stdout
+    assert "o/proj#9" in home.read_text() and "o/proj#1" not in home.read_text()
+    assert (workspace / ".orphaned-plan").exists()
+
+
+def test_no_plan_is_offered_to_an_area_that_has_one(slot):
+    workspace = slot
+    (workspace / ".notes" / ".plan").write_text(plan_text("- [ ] o/proj#9 \u2014 nine \u2190 active"))
+    out = subprocess.run([sys.executable, "-c",
+        "import sys; sys.argv=['recover_plan.py','workspace=%s','project=%s','branch=x'];"
+        "sys.path.insert(0, %r); import recover_plan as r;"
+        "r._wl = type('W', (), {'connect': staticmethod(lambda: 1/0)}); sys.exit(r.main())"
+        % (workspace, workspace, str(ROOT / "work-start"))], capture_output=True, text=True)
+    assert out.stdout.strip() == "ORPHANED_PLAN=no", out.stderr
+
+
+@pytest.mark.parametrize("path", sorted((ROOT / "work" / "handlers").glob("*.md")), ids=lambda p: p.name)
+def test_no_handler_writes_a_plan_by_hand(path):
+    text = path.read_text()
+    assert ".queue`" not in text and "write_text(" not in text
+
+
+def test_create_slot_passes_the_title_on(tmp_path, monkeypatch):
+    import slot_cli
+    seen = {}
+    monkeypatch.setattr(slot_cli, "create_slot", lambda **kw: seen.update(kw) or {
+        "slot_number": 1, "slot_dir": tmp_path, "branch": "b"})
+    monkeypatch.setattr(sys, "argv", ["slot_manager.py", "create-slot", str(tmp_path), "repos=proj",
+                                      "branch=b", "issue=5", "issue-repo=o/proj", "title=Fix the thing"])
+    try:
+        slot_cli.main()
+    except KeyError:
+        pass          # the stub's result is only as long as the call needs
+    assert seen["title"] == "Fix the thing"
