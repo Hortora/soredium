@@ -945,6 +945,31 @@ def defer_active(plan_path: Path, reason: str = "") -> dict:
     return {"deferred": str(ref), "next": str(next_leaf.ref) if next_leaf else ""}
 
 
+def remove_active(plan_path: Path) -> dict:
+    """Remove the active item from the queue entirely and activate next.
+
+    Unlike defer_active, the item is NOT added to the deferred section.
+    The GitHub issue stays open — it's just removed from this queue's scope.
+    Used by `work defer --remove`.
+    """
+    tree = parse_plan(plan_path)
+    active = _find_active_leaf(tree.queue)
+    if not active:
+        raise MarkDoneError("no_active_issue", "no active item to remove")
+    ref = active.ref
+    active.active = False
+    _remove_ref(tree.queue, ref)
+    leaves = flatten_leaves(tree)
+    next_leaf = next((l for l in leaves if not l.completed and not l.done_branch), None)
+    if next_leaf:
+        _mark_active(tree.queue, next_leaf.ref)
+    tree.current_issue = next_leaf.ref if next_leaf else None
+    tree.state["branch"] = ""
+    tree.state["covers"] = str(next_leaf.ref) if next_leaf else ""
+    rewrite_plan(plan_path, tree)
+    return {"removed": str(ref), "next": str(next_leaf.ref) if next_leaf else ""}
+
+
 def move_down(plan_path: Path, position: str = "end") -> dict:
     """Move the active item down in the queue: deactivate, reposition, activate next."""
     tree = parse_plan(plan_path)
@@ -1785,7 +1810,8 @@ Commands:
   set-base      Set stack/main base for an item
   defer         Add to deferred section
   skip-active   Skip the active item (stays in position, next item activated)
-  defer-active  Defer the active item
+  defer-active  Defer the active item (moves to deferred section)
+  remove-active Remove the active item from queue entirely (not to deferred)
   move-down     Move active item down in queue
   remove        Remove an item from the queue
   reorder       Reorder queue items
@@ -1849,6 +1875,17 @@ Repair commands (require reason= for audit trail):
             print(f"ERROR_DETAIL={e}", file=_sys.stderr)
             return 1
         print(f"DEFERRED={result['deferred']}")
+        print(f"NEXT={result['next']}")
+        return 0
+
+    elif command == "remove-active":
+        try:
+            result = remove_active(plan_path)
+        except MarkDoneError as e:
+            print(f"ERROR={e.code}", file=_sys.stderr)
+            print(f"ERROR_DETAIL={e}", file=_sys.stderr)
+            return 1
+        print(f"REMOVED={result['removed']}")
         print(f"NEXT={result['next']}")
         return 0
 

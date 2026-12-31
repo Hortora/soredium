@@ -1,7 +1,7 @@
 """Tests for the empty-branch guard on `work done` (#711).
 
 When `work done` is called on a branch with no source code changes,
-it must refuse and surface skip/defer/remove options.
+it must refuse and surface skip/defer/remove options as a decision.
 """
 import subprocess
 import sys
@@ -83,3 +83,55 @@ class TestHasCodeChanges:
         from work import _has_code_changes
         repo = _init_repo(tmp_path)
         assert _has_code_changes(str(repo), "main", "main") is True
+
+
+class TestApplyEmptyBranchGuard:
+    """Tests for apply_empty_branch_guard: the pre-pipeline decision gate."""
+
+    def test_fires_on_empty_branch(self, tmp_path):
+        from work import apply_empty_branch_guard
+        repo = _init_repo(tmp_path)
+        _branch(repo, "issue-42-test")
+        args = {"command": "done", "branch": "issue-42-test",
+                "base_branch": "main", "project": str(repo)}
+        lines, stop = apply_empty_branch_guard(args)
+        assert stop is True
+        joined = "\n".join(lines)
+        assert "DECISION=no_code_changes" in joined
+        assert "skip" in joined
+        assert "defer" in joined
+
+    def test_passes_when_code_exists(self, tmp_path):
+        from work import apply_empty_branch_guard
+        repo = _init_repo(tmp_path)
+        _branch(repo, "issue-42-test")
+        _commit(repo, "code.py", "x = 1", "feat: code")
+        args = {"command": "done", "branch": "issue-42-test",
+                "base_branch": "main", "project": str(repo)}
+        lines, stop = apply_empty_branch_guard(args)
+        assert stop is False
+        assert lines == []
+
+    def test_skips_for_non_done_commands(self, tmp_path):
+        from work import apply_empty_branch_guard
+        for cmd in ("skip", "defer", "continue", "start"):
+            args = {"command": cmd, "branch": "issue-42-test",
+                    "base_branch": "main", "project": "/fake"}
+            lines, stop = apply_empty_branch_guard(args)
+            assert stop is False
+
+    def test_skips_on_base_branch(self, tmp_path):
+        from work import apply_empty_branch_guard
+        repo = _init_repo(tmp_path)
+        args = {"command": "done", "branch": "main",
+                "base_branch": "main", "project": str(repo)}
+        lines, stop = apply_empty_branch_guard(args)
+        assert stop is False
+
+    def test_skips_mid_pipeline(self, tmp_path):
+        from work import apply_empty_branch_guard
+        args = {"command": "done", "branch": "issue-42-test",
+                "base_branch": "main", "project": "/fake",
+                "step_done": "some_step"}
+        lines, stop = apply_empty_branch_guard(args)
+        assert stop is False

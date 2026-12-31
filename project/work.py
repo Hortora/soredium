@@ -53,6 +53,7 @@ class WorkContext(OrchestratorContextBase):
     has_protocols_dir: bool = False
     flyway_next_v: str = "none"
     design_repo_key: str = ""
+    remove: bool = False
 
 
 def parse_args(argv: list[str]) -> dict[str, str]:
@@ -1011,6 +1012,7 @@ def build_context(args: dict[str, str]) -> WorkContext:
         has_protocols_dir=args.get("has_protocols_dir", "no") == "yes",
         flyway_next_v=args.get("flyway_next_v", "none"),
         design_repo_key=args.get("design_repo_key", ""),
+        remove=args.get("remove", "") in ("yes", "true", "1"),
         repos=repos,
     )
 
@@ -1318,30 +1320,32 @@ def _skip_no_deferred(ctx) -> bool:
     return "has_deferred" not in ctx.last_output
 
 
-def _empty_branch_guard(ctx) -> list[str] | None:
+def apply_empty_branch_guard(args: dict[str, str]) -> tuple[list[str], bool]:
     """Refuse `work done` when no source code was committed on the branch.
 
-    Returns a script that prints REFUSED lines with skip/defer/remove options.
-    Skipped when the command is `next` (already went through the move-on gate)
-    or when on the base branch.
+    Pre-pipeline decision: when the branch has no code changes, `done` is
+    wrong. Present skip/defer/remove as a decision so the LLM routes the
+    user to the right command.
     """
-    if ctx.command != "done":
-        return None
-    if not ctx.branch or not ctx.base_branch or ctx.branch == ctx.base_branch:
-        return None
-    if _has_code_changes(ctx.project, ctx.branch, ctx.base_branch):
-        return None
-    print("REFUSED=no_code_changes")
-    print("MESSAGE=No code was committed on this branch. The work is not done.")
-    print("OPTION_1=work skip — leave item in queue position, move to next")
-    print("OPTION_2=work defer — move item down in queue, move to next")
-    print("OPTION_3=work defer --remove — remove from queue (GitHub issue stays open)")
-    return ["false"]
-
-
-def _skip_empty_branch_guard(ctx) -> bool:
-    """Skip the guard for `next` — it already went through the move-on gate."""
-    return ctx.command != "done"
+    command = args.get("command", "")
+    if command != "done" or args.get("step_done"):
+        return [], False
+    branch = args.get("branch", "")
+    base = args.get("base_branch", "main")
+    project = args.get("project", "")
+    if not branch or not base or branch == base or not project:
+        return [], False
+    if _has_code_changes(project, branch, base):
+        return [], False
+    return [
+        "ACTION=decision",
+        "DECISION=no_code_changes",
+        "DETAIL=No code was committed on this branch. The work is not done.",
+        "OPTIONS=skip,defer,defer_remove",
+        "OPTION_skip=work skip — leave item in queue position, move to next",
+        "OPTION_defer=work defer — move item down in queue, move to next",
+        "OPTION_defer_remove=work defer --remove — remove from queue (GitHub issue stays open)",
+    ], True
 
 
 def _finish_active_command(ctx) -> list[str] | None:
@@ -1360,9 +1364,6 @@ def _finish_active_command(ctx) -> list[str] | None:
 
 
 NEXT_STEPS: list[StepDef] = [
-    StepDef("empty_branch_guard", "next", StepType.MECHANICAL,
-            skip_fn=_skip_empty_branch_guard,
-            script_fn=_empty_branch_guard),
     StepDef("lifecycle_next", "next", StepType.LIFECYCLE,
             from_state="active", to_state="transitioning", event="work_next"),
     StepDef("advance_issue", "next", StepType.MECHANICAL,
@@ -1403,33 +1404,40 @@ def _remove_active_item(ctx) -> list[str] | None:
     """Defer --remove: remove from queue entirely (GitHub issue stays open)."""
     if not ctx.plan_path:
         return None
-    from queue_io import read_queue
-    q = read_queue(Path(ctx.workspace))
-    if not q:
-        return None
-    active = next((l for l in _plan_manager().flatten_leaves(q) if l.active), None)
-    if not active:
-        return None
-    ref = str(active.ref)
-    return ["python3", str(_PLAN_MANAGER), "remove", str(ctx.plan_path),
-            f"issues={ref}"]
+    return ["python3", str(_PLAN_MANAGER), "remove-active", str(ctx.plan_path)]
 
 
-def _checkout_base_branch(ctx) -> list[str] | None:
-    """Return to the base branch after skip/defer."""
+def _checkout_base_script(ctx) -> list[str] | None:
+    """Return to the base branch in all repos after skip/defer."""
     if not ctx.base_branch or not ctx.project:
         return None
     if ctx.branch == ctx.base_branch:
         return None
-    return ["git", "-C", ctx.project, "checkout", ctx.base_branch]
+    script = Path("/tmp/work_checkout_base.py")
+    repos = [str(ctx.project)]
+    if ctx.workspace.resolve() != ctx.project.resolve():
+        repos.append(str(ctx.workspace))
+    script.write_text(
+        "import subprocess, sys\n"
+        f"repos = {repos!r}\n"
+        f"base = {ctx.base_branch!r}\n"
+        "for repo in repos:\n"
+        "    r = subprocess.run(['git', '-C', repo, 'checkout', base],\n"
+        "                       capture_output=True, text=True)\n"
+        "    if r.returncode != 0:\n"
+        "        print(f'ERROR=checkout_failed')\n"
+        "        print(f'DETAIL={repo}: {r.stderr.strip()}')\n"
+        "        sys.exit(1)\n"
+        "    print(f'CHECKED_OUT={repo}:{base}')\n"
+    )
+    return ["python3", str(script)]
 
 
 def _select_skip_or_defer(ctx) -> list[str] | None:
     """Route to the right queue operation based on command and args."""
     if ctx.command == "skip":
         return _skip_active_item(ctx)
-    remove = ctx.progress.get("remove", "")
-    if remove in ("yes", "true", "1"):
+    if ctx.remove:
         return _remove_active_item(ctx)
     return _defer_active_item(ctx)
 
@@ -1438,7 +1446,7 @@ SKIP_STEPS: list[StepDef] = [
     StepDef("abandon_item", "skip", StepType.MECHANICAL,
             script_fn=_select_skip_or_defer),
     StepDef("return_to_base", "skip", StepType.MECHANICAL,
-            script_fn=_checkout_base_branch),
+            script_fn=_checkout_base_script),
 ]
 
 
@@ -1446,7 +1454,7 @@ DEFER_STEPS: list[StepDef] = [
     StepDef("abandon_item", "defer", StepType.MECHANICAL,
             script_fn=_select_skip_or_defer),
     StepDef("return_to_base", "defer", StepType.MECHANICAL,
-            script_fn=_checkout_base_branch),
+            script_fn=_checkout_base_script),
 ]
 
 
@@ -1964,6 +1972,12 @@ def main() -> int:
     if stop:
         trace_stop(args, route_lines)
         return 1 if "ACTION=error" in route_lines else 0
+    guard_lines, guard_stop = apply_empty_branch_guard(args)
+    for line in guard_lines:
+        print(line)
+    if guard_stop:
+        trace_stop(args, guard_lines)
+        return 0
     sequence_lines, stop = sequence_preflight(args)
     for line in sequence_lines:
         print(line)
