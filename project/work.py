@@ -709,7 +709,7 @@ def apply_state_assertions(args: dict[str, str]) -> tuple[dict[str, str], list[s
     lines = []
     for f in failures:
         lines.append(f"ASSERTION_FAILED={f['assertion']}")
-        lines.append(f"DETAIL={f['detail']}")
+        lines.append(f"ASSERTION_DETAIL={f['detail']}")
     lines.append("ACTION=error")
     lines.append("ERROR=state_inconsistency")
     lines.append(f"DETAIL={len(failures)} state assertion(s) failed — "
@@ -1874,13 +1874,12 @@ def run_audit(args: dict[str, str]) -> int:
 
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
-    effective_branch = "" if args.get("on_main") == "yes" else branch
     stamped = _is_active_branch_stamped(queue, args)
     paused = _read_paused_branches(args)
 
     from state_assertions import run_all
     failures = run_all(
-        queue, command="continue", branch=effective_branch,
+        queue, command="continue", branch=branch,
         base_branch=base, stamped=stamped, paused_branches=paused)
 
     if not failures:
