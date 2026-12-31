@@ -264,3 +264,45 @@ class TestNamedStartGate:
         result, lines, stop = apply_named_start_gate(args)
         assert not stop
         assert lines == []
+
+
+class TestNamedStartNoRepoName:
+    """work start #N with a queue but no resolvable repo name stops with error (#719)."""
+
+    def test_no_repo_stops_with_error(self, tmp_path):
+        """When a queue exists but no repo name can be resolved from args
+        or queue state, _named_start must stop with an error (#719)."""
+        from work import _named_start
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        write_queue(ws, Queue(
+            items=[
+                QueueItem(ref="o/r#11", title="Active", completed=False, active=True),
+            ],
+            state=QueueState(branch="issue-11-one", issue_repo="", status="active"),
+        ))
+        args = {
+            "issue_n": "22",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        routed, lines, stop = _named_start(args)
+        assert stop, "should stop when repo name is unresolvable"
+        joined = "\n".join(lines)
+        assert "ACTION=error" in joined
+        assert "no_repo_name" in joined
+
+    def test_no_queue_passes_through(self, tmp_path):
+        """When there is no queue at all, _named_start passes through
+        (the pipeline scaffolds everything from scratch)."""
+        from work import _named_start
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        args = {
+            "issue_n": "22",
+            "workspace": str(ws),
+            "plan_path": str(ws / ".plan"),
+        }
+        routed, lines, stop = _named_start(args)
+        assert not stop, "no queue → should pass through"
+        assert lines == []

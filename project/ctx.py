@@ -171,7 +171,7 @@ def resolve(cwd=None) -> dict[str, str]:
                 return m
         return None
 
-    m = _merge_search(r"GitHub repo:\s*(\S+)", scope_text_clean, root_text_clean)
+    m = _merge_search(r"(?:GitHub repo|Repository):\s*(\S+)", scope_text_clean, root_text_clean)
     owner_repo = m.group(1) if m else ""
 
     m = _merge_search(r"Project base branch:\s*`([^`]+)`", scope_text_clean, root_text_clean)

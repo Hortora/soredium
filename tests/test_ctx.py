@@ -346,6 +346,34 @@ GitHub repo: Hortora/soredium
         assert result.returncode == 0
         assert data["OWNER_REPO"] == "Hortora/soredium"
 
+    def test_owner_repo_from_repository_field(self, tmp_path):
+        """Extract OWNER_REPO from 'Repository: owner/name' (#719)."""
+        claude_md = """
+# Project
+
+Repository: acme/proj
+"""
+        repo = init_repo(tmp_path / "repo", claude_md)
+        result = run_ctx(repo)
+        data = parse(result)
+
+        assert result.returncode == 0
+        assert data["OWNER_REPO"] == "acme/proj"
+
+    def test_owner_repo_from_bold_repository_field(self, tmp_path):
+        """Extract OWNER_REPO from '**Repository:** owner/name' (#719)."""
+        claude_md = """
+# Project
+
+**Repository:** acme/proj
+"""
+        repo = init_repo(tmp_path / "repo", claude_md)
+        result = run_ctx(repo)
+        data = parse(result)
+
+        assert result.returncode == 0
+        assert data["OWNER_REPO"] == "acme/proj"
+
     def test_owner_repo_empty_when_missing(self, tmp_path):
         """OWNER_REPO empty when CLAUDE.md has no GitHub repo."""
         repo = init_repo(tmp_path / "repo", "# Project\n\nNo repo info here.")

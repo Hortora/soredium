@@ -358,8 +358,14 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
     number = args["issue_n"].lstrip("#")
     repo = args.get("issue_repo") or (tree.state.get("issue-repo", "") if tree else "") \
         or args.get("owner_repo", "")
-    if tree is None or not repo or not number.isdigit():
-        return args, [], False  # nothing to register against; the pipeline scaffolds it
+    if tree is None:
+        return args, [], False  # no queue; the pipeline scaffolds it
+    if not number.isdigit():
+        return args, [], False
+    if not repo:
+        return args, ["ACTION=error", "ERROR=no_repo_name",
+                       "DETAIL=queue exists but no repo name could be resolved from CLAUDE.md "
+                       "(needs 'GitHub repo:' or 'Repository:' field)"], True
     pm = _plan_manager()
     from plan_manager import flatten_leaves
     leaves = flatten_leaves(tree)

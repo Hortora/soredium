@@ -106,7 +106,7 @@ def infer_repo_from_claude_md(plan_path: Path) -> str:
         claude_md = parent / "CLAUDE.md"
         if claude_md.exists():
             text = claude_md.read_text().replace("**", "")
-            m = re.search(r"GitHub repo:\s*(\S+)", text)
+            m = re.search(r"(?:GitHub repo|Repository):\s*(\S+)", text)
             if m:
                 return m.group(1)
     return ""
