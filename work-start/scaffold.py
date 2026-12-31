@@ -19,6 +19,7 @@ Usage:
         [design-repo=<workspace|project|cross-repo:name>] \\
         [design-section-hashes=<pipe-sep-pairs>] \\
         [plan-content=<raw content>] \\
+        [title=<issue title>] [scale=<XS..XL>] [complexity=<Low|Med|High>] \\
         [force=yes]
 
 Output (KEY=value lines):
@@ -73,7 +74,8 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
              design_repo: str = "project",
              design_section_hashes: str = "",
              plan_content: str = "",
-             force: bool = False) -> ScaffoldResult:
+             force: bool = False,
+             title: str = "", scale: str = "", complexity: str = "") -> ScaffoldResult:
     """Create workspace branch scaffold: .plan and JOURNAL.md at workspace root."""
     wksp_link = workspace / "wksp"
     if wksp_link.is_symlink() and not (workspace / "proj").is_symlink() and not (workspace / ".workspace").exists():
@@ -81,20 +83,12 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
             f"workspace path looks like a project repo (has wksp/ symlink, "
             f"no proj/ symlink, no .workspace marker): {workspace}")
 
-    from queue_path import queue_dir_ensure, _has_notes_store, set_active_slug
+    from queue_path import queue_dir_ensure
     qdir = queue_dir_ensure(workspace)
     queue_path = qdir / ".plan"
     plan_path = workspace / ".plan"
     journal_path = workspace / "JOURNAL.md"
     if qdir != workspace and not queue_path.exists():
-        # #707: create queue/<slug>/ directory when notes store is available
-        notes = workspace / ".notes"
-        if notes.is_dir() and _has_notes_store(workspace) and branch:
-            slug_dir = notes / "queue" / branch
-            slug_dir.mkdir(parents=True, exist_ok=True)
-            set_active_slug(workspace, branch)
-            qdir = slug_dir
-            queue_path = slug_dir / ".plan"
         if plan_content:
             write_plan(queue_path, plan_content)
         else:
@@ -102,7 +96,8 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
             first = covers or (f"{issue_repo}#{issue}" if issue and issue_repo else "")
             if first and issue:
                 items = [_QI(ref=_IR(repo=issue_repo, number=int(issue)),
-                             title=f"Issue #{issue}", active=True)]
+                             title=title or f"Issue #{issue}", active=True,
+                             scale=scale, complexity=complexity)]
             else:
                 items = []
             state = {"branch": branch, "issue-repo": issue_repo,
@@ -193,7 +188,8 @@ def scaffold(workspace: Path, branch: str, project_sha: str,
 
         if issue:
             items = [QueueItem(ref=IssueRef(repo=issue_repo, number=int(issue)),
-                               title=f"Issue #{issue}", active=True)]
+                               title=title or f"Issue #{issue}", active=True,
+                             scale=scale, complexity=complexity)]
         else:
             items = []
         write_plan(plan_path, build_plan_content(branch, items, today, state=state))
@@ -258,6 +254,9 @@ def main() -> int:
             design_section_hashes=params.get("design-section-hashes", ""),
             plan_content=params.get("plan-content", ""),
             force=params.get("force", "") == "yes",
+            title=params.get("title", ""),
+            scale=params.get("scale", ""),
+            complexity=params.get("complexity", ""),
         )
     except OSError as e:
         print(f"ERROR=Failed to write scaffold: {e}", file=sys.stderr)

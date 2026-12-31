@@ -144,6 +144,21 @@ class NotesStore:
             fcntl.flock(lock_fd, fcntl.LOCK_UN)
             lock_fd.close()
 
+    def remove(self, filenames: list[str], what: str) -> None:
+        """Delete files from the store in one commit; everything else, including
+        another session's uncommitted edits, stays as it is."""
+        names = [n for n in filenames if (self.path / n).is_file()]
+        tracked = [n for n in names
+                   if _git(self.path, "ls-files", "--error-unmatch", "--", n).returncode == 0]
+        for name in names:
+            (self.path / name).unlink()
+        if not tracked:
+            return
+        done = _git(self.path, "commit", "-m", f"chore(queue): {what}",
+                    "-m", "no-issue: queue state", "--", *tracked)
+        if done.returncode != 0:
+            raise NotesError(f"git commit failed: {done.stdout.strip()} {done.stderr.strip()}")
+
     def _create_orphan_branch(self) -> None:
         tree = _git(self._workspace, "mktree", input="")
         if tree.returncode != 0:
@@ -178,36 +193,6 @@ class NotesStore:
             exclude_file.write_text(content)
         else:
             exclude_file.write_text(self._EXCLUDE_LINE + "\n")
-
-    # -- Queue directory management --
-
-    def ensure_queue_dir(self, slug: str) -> Path:
-        """Create ``queue/<slug>/`` under ``.notes/``, returning its path.
-
-        The directory is committed as a ``.gitkeep`` so it persists on the
-        ``notes`` branch even when empty.
-        """
-        if not self.available:
-            raise NotesError("notes worktree not available; call ensure() first")
-        queue_path = self.path / "queue" / slug
-        if queue_path.is_dir():
-            return queue_path
-        queue_path.mkdir(parents=True, exist_ok=True)
-        gitkeep = queue_path / ".gitkeep"
-        gitkeep.touch()
-        self.write(f"queue/{slug}/.gitkeep", "", f"create queue dir {slug}")
-        return queue_path
-
-    def list_queue_dirs(self) -> list[str]:
-        """List queue directory slugs under ``queue/``."""
-        queue_root = self.path / "queue"
-        if not queue_root.is_dir():
-            return []
-        return sorted(d.name for d in queue_root.iterdir() if d.is_dir())
-
-    def queue_dir_path(self, slug: str) -> Path:
-        """Path to ``queue/<slug>/``, whether it exists or not."""
-        return self.path / "queue" / slug
 
     # -- Internal helpers --
 

@@ -1798,7 +1798,10 @@ def main() -> int:
 
     if command == "help":
         print("""\
-plan_manager.py <command> <plan_path> [key=value ...]
+plan_manager.py <command> <slot, clone or workspace directory> [key=value ...]
+
+The directory is enough: the tool finds the plan the area uses. A path to that
+plan also works; a path to any other plan file is refused.
 
 Commands:
   append        Add issues to the queue
@@ -1839,6 +1842,18 @@ Repair commands (require reason= for audit trail):
         print(f"ERROR_DETAIL='{plan_path.name}' is a .slot file, not a .plan. "
               f"Use slot_state.transition() instead.",
               file=_sys.stderr)
+        return 1
+
+    _project_dir = str(Path(__file__).resolve().parent.parent / "project")
+    if _project_dir not in _sys.path:
+        _sys.path.insert(0, _project_dir)
+    from queue_path import WrongPlanError, resolve_plan_arg
+    try:
+        plan_path = resolve_plan_arg(plan_path)
+    except WrongPlanError as wrong:
+        print("ERROR=wrong_plan")
+        print(f"USE={wrong.home}")
+        print(f"DETAIL={wrong}")
         return 1
 
     if command == "defer":

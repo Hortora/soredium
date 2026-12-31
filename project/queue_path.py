@@ -1,7 +1,13 @@
 """Path resolution for .plan files.
 
 Single authority for where the queue lives. Every reader and writer
-goes through queue_dir() — no script builds the path itself.
+goes through queue_dir() — no script builds the path itself, and
+check_plan_path() refuses a write to any other plan file.
+
+An area of work has one plan at one fixed place: ``.notes/.plan`` where there
+is a notes store (#721). An area that still has its plan in the older
+``.notes/queue/<slug>/`` keeps being read there until `queue_home.py merge`
+moves it; nothing creates a slug folder plan any more.
 
 Extracted from queue_io.py to break a circular import between
 queue_io (facade) and plan_manager (parser).
@@ -9,6 +15,7 @@ queue_io (facade) and plan_manager (parser).
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from pathlib import Path
 from typing import Optional
@@ -112,13 +119,6 @@ def active_slug(workspace: Path) -> Optional[str]:
     return None
 
 
-def set_active_slug(workspace: Path, slug: str) -> None:
-    """Write the active queue slug pointer."""
-    notes = workspace / ".notes"
-    notes.mkdir(parents=True, exist_ok=True)
-    (notes / ACTIVE_SLUG_FILE).write_text(slug + "\n")
-
-
 def _resolve_slug_dir(notes: Path, workspace: Path) -> Optional[Path]:
     """If an active slug is set and its directory exists with a .plan, return it."""
     slug = active_slug(workspace)
@@ -128,47 +128,6 @@ def _resolve_slug_dir(notes: Path, workspace: Path) -> Optional[Path]:
     if slug_dir.is_dir() and (slug_dir / ".plan").is_file():
         return slug_dir
     return None
-
-
-def _extract_branch_from_plan(content: str) -> Optional[str]:
-    """Extract the branch: field from a .plan file's ## State section."""
-    in_state = False
-    for line in content.splitlines():
-        stripped = line.strip()
-        if stripped == "## State":
-            in_state = True
-            continue
-        if in_state and stripped.startswith("## "):
-            break
-        if in_state and stripped.startswith("branch:"):
-            val = stripped.split(":", 1)[1].strip()
-            return val if val else None
-    return None
-
-
-def migrate_flat_plan_to_slug(workspace: Path) -> bool:
-    """Move flat .notes/.plan into queue/<slug>/.plan and set the active slug.
-
-    The slug is derived from the ``branch:`` field in ``.plan``'s ``## State``.
-    Returns True when a migration happened.  Skipped when no flat plan exists
-    or an active slug is already set.
-    """
-    notes = workspace / ".notes"
-    flat_plan = notes / ".plan"
-    if not flat_plan.is_file():
-        return False
-    if active_slug(workspace) is not None:
-        return False
-    content = flat_plan.read_text()
-    slug = _extract_branch_from_plan(content)
-    if not slug:
-        return False
-    slug_dir = notes / "queue" / slug
-    slug_dir.mkdir(parents=True, exist_ok=True)
-    (slug_dir / ".plan").write_text(content)
-    set_active_slug(workspace, slug)
-    flat_plan.unlink()
-    return True
 
 
 def _queue_fallback_dir(workspace: Path, qdir: Path) -> Path:
@@ -184,7 +143,7 @@ def queue_dir(workspace: Path) -> Path:
     queue_dir_ensure() which provisions .notes for git repos.
 
     Resolution order:
-    0. active slug → ``.notes/queue/<slug>/`` when the slug dir has a ``.plan``.
+    0. not converted yet (#721): the active slug's ``.notes/queue/<slug>/.plan``.
     1. slot/clone with ``.plan-root`` marker → area root (or its ``.notes``).
        Also checks slug resolution within the area's ``.notes``.
     2. ``.notes`` worktree with an existing plan → ``.notes``.
@@ -234,11 +193,92 @@ def queue_dir_ensure(workspace: Path) -> Path:
     if qdir == workspace:
         if (workspace / ".plan").exists() and _has_notes_store(workspace):
             if _migrate_plan_to_notes(workspace):
-                notes = workspace / ".notes"
-                migrate_flat_plan_to_slug(workspace)
-                return notes
+                return workspace / ".notes"
         elif not (workspace / ".plan").exists():
             notes_path = _ensure_notes_for_git_repo(workspace)
             if notes_path is not None:
                 return notes_path
     return qdir
+
+
+class WrongPlanError(ValueError):
+    """A write was aimed at a plan file that is not the one its area uses."""
+
+    def __init__(self, given: Path, home: Path):
+        super().__init__(f"{given} is not the plan this area uses; the plan in use is {home}")
+        self.given, self.home = given, home
+
+
+def plan_owner(path: Path) -> Path:
+    """The workspace or area a plan path, or a directory, belongs to."""
+    path = Path(path).absolute()
+    if ".notes" in path.parts:
+        return Path(*path.parts[:path.parts.index(".notes")])
+    if path.name == ".plan" and not path.is_dir():
+        path = path.parent
+        if path.name == "design":
+            path = path.parent
+    return path
+
+
+def check_plan_path(plan_path: Path) -> None:
+    """Raise WrongPlanError unless `plan_path` is the plan its area uses.
+
+    An area without a plan yet has nothing to disagree with. Tools used to
+    accept any path, so a session that found a leftover file with `find` could
+    queue work in it that no command would ever read (#721).
+    """
+    plan_path = Path(plan_path)
+    if plan_path.name != ".plan":
+        return
+    home = queue_dir(plan_owner(plan_path)) / ".plan"
+    if home.is_file() and home.resolve() != plan_path.resolve():
+        raise WrongPlanError(plan_path, home)
+
+
+def resolve_plan_arg(arg: Path) -> Path:
+    """The plan meant by a command-line argument: a slot, clone or workspace
+    directory, or the path of the plan itself. Any other plan file is refused."""
+    arg = Path(arg)
+    if arg.is_dir() or (arg.name == ".plan" and not arg.exists()):
+        home = queue_dir(plan_owner(arg)) / ".plan"
+        return home if arg.is_dir() or home.is_file() else arg
+    check_plan_path(arg)
+    return arg
+
+
+_OPEN_ITEM_RE = re.compile(r"^- \[ \] ", re.M)
+
+
+def has_open_items(plan: Path) -> bool:
+    """Whether a plan file lists unfinished queue items. A file without a
+    readable queue section is judged on all of its text."""
+    text = plan.read_text(errors="replace")
+    found = re.search(r"^## Queue\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return bool(_OPEN_ITEM_RE.search(found.group(1) if found else text))
+
+
+def other_plans(workspace: Path) -> list[Path]:
+    """Plan files of this area other than the one in use.
+
+    The `.plan` that a slot's clones inherited from their repos is not the
+    area's own when the area is marked as using its root queue, and is left out.
+    """
+    workspace = _workspace_of(Path(workspace).absolute())
+    home = queue_dir(workspace) / ".plan"
+    marked = root_queue_area(workspace)
+    owners = [marked] if marked else [workspace, area_root(workspace)]
+    found: list[Path] = []
+    for owner in owners:
+        if owner is None:
+            continue
+        for plan in (owner / ".plan", owner / ".notes" / ".plan",
+                     *sorted((owner / ".notes" / "queue").glob("*/.plan"))):
+            if plan.is_file() and plan.resolve() != home.resolve() and plan not in found:
+                found.append(plan)
+    return found
+
+
+def competing_plans(workspace: Path) -> list[Path]:
+    """Other plan files of this area that still list open items (#721)."""
+    return [plan for plan in other_plans(workspace) if has_open_items(plan)]

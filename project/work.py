@@ -160,6 +160,28 @@ ALIGNMENT_OPTIONS: dict[str, str] = {
 }
 
 
+def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
+    """Stop every command while the area has a second plan with open items (#721).
+
+    Work queued in the plan that is not read is invisible, and every command
+    that carries on makes the two differ further. Nothing is chosen here:
+    the stop names both files and the command that merges them.
+    """
+    from queue_io import competing_plans, queue_dir
+    workspace = Path(args.get("workspace", "."))
+    others = competing_plans(workspace)
+    if not others:
+        return [], False
+    home = queue_dir(workspace) / ".plan"
+    script = Path(__file__).resolve().parent / "queue_home.py"
+    return ["ACTION=stop", "STOP_REASON=competing_plans", f"PLAN_IN_USE={home}",
+            *[f"OTHER_PLAN={plan}" for plan in others],
+            f"DETAIL=this area has more than one plan with open items: {home} is in use, "
+            f"also found {', '.join(map(str, others))}",
+            f"NEXT=show the user python3 {script} merge {workspace} (a dry run), then repeat "
+            f"it with --apply once they agree"], True
+
+
 def apply_clone_guard(args: dict[str, str]) -> tuple[list[str], bool]:
     """Present a decision when work is attempted in a canonical repo of a clone family.
 
@@ -1000,7 +1022,7 @@ def _sync_queue_branch_script(ctx):
 
 def _skip_single_stack(ctx) -> bool:
     """Skip stack_pick when there is 0 or 1 entry. With exactly 1, auto-select
-    the branch and slug so subsequent steps use them (#720)."""
+    the branch so subsequent steps use it (#720)."""
     from stack import read_entries
     stack_path = ctx.workspace / ".pause-stack"
     entries = read_entries(stack_path)
@@ -1010,9 +1032,6 @@ def _skip_single_stack(ctx) -> bool:
         entry = entries[0]
         ctx.progress.set("selected_branch", entry.branch)
         update_progress(ctx.workspace, "selected_branch", entry.branch)
-        if entry.active_slug:
-            ctx.progress.set("selected_slug", entry.active_slug)
-            update_progress(ctx.workspace, "selected_slug", entry.active_slug)
     return True
 
 
@@ -1030,11 +1049,6 @@ RESUME_STEPS: list[StepDef] = [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
                 "pop-stack", str(ctx.workspace),
                 f"branch={_selected_branch(ctx)}"]),
-    StepDef("restore_slug", "resume", StepType.MECHANICAL,
-            script_fn=lambda ctx: [
-                "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
-                "restore-slug", str(ctx.workspace),
-                f"active_slug={ctx.progress.get('selected_slug') or ctx.last_output.get('ACTIVE_SLUG', '')}"]),
     StepDef("checkout_branches", "resume", StepType.MECHANICAL,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
@@ -1884,23 +1898,26 @@ def run_audit(args: dict[str, str]) -> int:
     Runs every assertion and prints results. Does not modify any state.
     Returns 0 regardless — this is informational.
     """
-    from queue_io import read_queue
+    from queue_io import competing_plans, read_queue
+    others = competing_plans(Path(args.get("workspace", ".")))
     queue_dir = _queue_dir(args)
     queue = read_queue(queue_dir)
-    if queue is None:
+    if queue is None and not others:
         print("AUDIT=no_queue")
         print("DETAIL=no queue found — nothing to assert against")
         return 0
 
     branch = args.get("branch", "")
     base = args.get("base_branch", "main")
-    stamped = _is_active_branch_stamped(queue, args)
-    paused = _read_paused_branches(args)
-
-    from state_assertions import run_all
-    failures = run_all(
-        queue, command="continue", branch=branch,
-        base_branch=base, stamped=stamped, paused_branches=paused)
+    failures = [{"assertion": "one_plan_per_area", "detail": f"second plan with open items: {plan}"}
+                for plan in others]
+    if queue is not None:
+        stamped = _is_active_branch_stamped(queue, args)
+        paused = _read_paused_branches(args)
+        from state_assertions import run_all
+        failures += run_all(
+            queue, command="continue", branch=branch,
+            base_branch=base, stamped=stamped, paused_branches=paused)
 
     if not failures:
         print("AUDIT=passed")
@@ -1923,6 +1940,8 @@ def main() -> int:
     if args.get("command") == "audit":
         return run_audit(args)
     guard_lines, stop = apply_clone_guard(args)
+    if not stop:
+        guard_lines, stop = apply_one_plan_gate(args)
     for line in guard_lines:
         print(line)
     if stop:

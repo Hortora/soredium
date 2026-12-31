@@ -414,7 +414,7 @@ Each repo has its own CLAUDE.md with build commands and conventions — read the
 
 ## Queue
 
-The queue lives at this slot root (`.plan`). Read it to find the active item. Each item's ref names its target repo (e.g. `{issue_repo or 'org/repo'}#N`). That repo is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to. Issues must always be long-form: title, context, acceptance criteria, and scope.
+The queue is this slot's one plan; `plan_manager.py detect <this directory>` finds it. Read it to find the active item. Each item's ref names its target repo (e.g. `{issue_repo or 'org/repo'}#N`). That repo is where code, specs, blogs, and ADRs go for that item. When creating issues, create them in the repo the work belongs to. Issues must always be long-form: title, context, acceptance criteria, and scope.
 
 ## Work Notes
 
@@ -553,6 +553,7 @@ def create_slot(family_root: Path, repos: list[str], branch: str,
                 f"issue={issue}",
                 f"issue-repo={issue_repo}",
                 f"covers={covers}",
+                f"title={title}",
                 "force=yes",
             ]
             cover_refs = parse_covers_qualified(covers)

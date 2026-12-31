@@ -13,10 +13,16 @@ applies. Existing slots are switched one at a time with `adopt`.
 Usage:
     queue_home.py show <slot-or-clone-dir>
     queue_home.py adopt <slot-or-clone-dir> [from=<dir-holding-the-queue>] [--apply]
+    queue_home.py merge <slot, clone or workspace dir> [drop=<ref,ref>] [--apply]
+
+`merge` leaves an area with one plan at its fixed place (#721): items that only
+another plan of the area lists are added to the plan in use, whose own state
+wins, and every original file is kept under a dated name. Dry run unless --apply.
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -24,8 +30,10 @@ from pathlib import Path
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from queue_io import (ROOT_QUEUE_MARKER, area_root, read_queue,  # noqa: E402,F401
+from queue_io import (ROOT_QUEUE_MARKER, area_root, queue_dir, read_queue,  # noqa: E402,F401
                       root_queue_area)
+from git_util import git  # noqa: E402
+from queue_path import ACTIVE_SLUG_FILE, _has_notes_store, _workspace_of, other_plans  # noqa: E402
 
 MARKER = ROOT_QUEUE_MARKER
 
@@ -222,6 +230,154 @@ def adopt(area: Path | str, source: Optional[Path | str] = None, apply: bool = F
     return plan
 
 
+_PLACEHOLDER_TITLE = re.compile(r"^(issue )?#?\d+$", re.I)
+
+
+def _all_items(items):
+    for item in items:
+        yield item
+        yield from _all_items(item.children)
+
+
+def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> dict:
+    """Bring every plan of an area together in one file at the fixed place.
+
+    The plan in use keeps its order, state and item states. From each other plan
+    come the items and deferred entries it does not have, and real titles or
+    scales where it only has placeholders. Originals are kept in the notes store
+    (beside the plan without one) before anything is replaced.
+    """
+    _slot_dir = str(Path(__file__).resolve().parent.parent / "work-slot")
+    if _slot_dir not in sys.path:
+        sys.path.insert(0, _slot_dir)
+    from plan_manager import build_plan_content, parse_plan
+
+    workspace = _workspace_of(Path(path).absolute())
+    owner = root_queue_area(workspace) or workspace
+    home = queue_dir(workspace) / ".plan"
+    others = other_plans(workspace)
+    notes = owner / ".notes" if _has_notes_store(owner) else None
+    fixed = (notes or owner) / ".plan"
+    report = {"home": str(home), "fixed": str(fixed), "others": [str(p) for p in others],
+              "added": [], "dropped": [], "differs": [], "backups": [], "tracked": [],
+              "nothing": not others and (home == fixed or not home.is_file()),
+              "applied": False}
+    if report["nothing"]:
+        return report
+
+    sources = ([home] if home.is_file() else []) + others
+    for plan in sources:
+        if not validate_queue(plan.parent):
+            raise AdoptError("unreadable", f"{plan} has conflict markers; resolve them first")
+    trees = [parse_plan(plan) for plan in sources]
+    result = trees[0]
+    known = {str(i.ref): i for i in _all_items(result.queue)}
+    unwanted = {ref.strip().lower() for ref in drop if ref.strip()}
+
+    def take(items):
+        """The items not known yet, with their place under an epic kept."""
+        for item in items:
+            ref = str(item.ref)
+            have = known.get(ref)
+            if have is not None:
+                if _PLACEHOLDER_TITLE.match(have.title.strip()):
+                    have.title = item.title
+                if not have.scale and item.scale:
+                    have.scale, have.complexity = item.scale, item.complexity
+                if have.completed != item.completed:
+                    report["differs"].append(
+                        f"{ref} kept={'done' if have.completed else 'open'}")
+                yield from take(item.children)
+                continue
+            if ref in unwanted:
+                report["dropped"].append(ref)
+                continue
+            item.children = list(take(item.children))
+            item.active, item.phase = False, ""
+            known[ref] = item
+            report["added"].append(ref)
+            yield item
+
+    entries = {d.title for d in result.deferred}
+    for tree in trees[1:]:
+        result.queue.extend(take(tree.queue))
+        for entry in tree.deferred:
+            if entry.title not in entries:
+                entries.add(entry.title)
+                result.deferred.append(entry)
+        result.deferred_raw.extend(l for l in tree.deferred_raw if l not in result.deferred_raw)
+    if result.state.get("status") in ("drained", "idle") and any(
+            not known[ref].completed for ref in report["added"]):
+        result.state["status"] = "active"
+    if not apply:
+        return report
+
+    from notes_store import NotesStore
+    store = NotesStore(owner) if notes else None
+    text = build_plan_content(re.sub(r"^(?:Work Plan\s*—\s*)+", "", result.heading).strip(),
+                              result.queue, result.started, last_wrap=result.last_wrap,
+                              deferred=result.deferred, state=result.state or {"status": "active"},
+                              deferred_raw=result.deferred_raw,
+                              extra_sections=result.extra_sections)
+
+    def keep(content: str) -> None:
+        stem = f".plan.before-merge-{date.today().isoformat()}"
+        name, n = stem, 1
+        while (fixed.parent / name).exists():
+            n += 1
+            name = f"{stem}.{n}"
+        if store:
+            store.write(name, content, "keep a plan as it was before merging")
+        else:
+            _write_atomically(fixed.parent / name, content)
+        report["backups"].append(str(fixed.parent / name))
+
+    for plan in sources:
+        keep(plan.read_text())
+    if store:
+        store.write(".plan", text, "one plan for this area")
+    else:
+        _write_atomically(fixed, text)
+    inside = []
+    for plan in sources:
+        if plan == fixed:
+            continue
+        if notes and notes in plan.parents:
+            inside.append(str(plan.relative_to(notes)))
+            continue
+        if git(plan.parent, "ls-files", "--error-unmatch", "--", plan.name).returncode == 0:
+            report["tracked"].append(str(plan))
+        plan.unlink()
+    if store:
+        store.remove([*inside, ACTIVE_SLUG_FILE], "retire the plans that were merged")
+    report["applied"] = True
+    return report
+
+
+def _main_merge(argv: list[str]) -> int:
+    path = Path(argv[0]).resolve()
+    options = dict(a.split("=", 1) for a in argv[1:] if "=" in a)
+    try:
+        done = merge(path, drop=tuple(options.get("drop", "").lower().split(",")),
+                     apply="--apply" in argv)
+    except AdoptError as error:
+        print(f"ERROR={error.code}")
+        print(f"DETAIL={error.detail}")
+        return 1
+    print(f"PLAN_IN_USE={done['home']}")
+    if done["nothing"]:
+        print("NOTHING_TO_MERGE=yes")
+        return 0
+    print(f"RESULT={done['fixed']}")
+    for key, label in (("others", "OTHER_PLAN"), ("added", "ADD"), ("dropped", "DROPPED"),
+                       ("differs", "STATE_DIFFERS"), ("backups", "KEPT"),
+                       ("tracked", "TRACKED_FILE_REMOVED")):
+        for value in done[key]:
+            print(f"{label}={value}")
+    print(f"APPLIED={'yes' if done['applied'] else 'no (dry run; add --apply)'}")
+    return 0
+
+
 def _describe(candidate: Candidate, area: Path) -> str:
     where = "(root)" if candidate.directory == area else candidate.directory.name
     if not candidate.readable:
@@ -233,9 +389,11 @@ def _describe(candidate: Candidate, area: Path) -> str:
 
 def main(argv: Optional[list[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) < 2 or argv[0] not in ("show", "adopt"):
+    if len(argv) < 2 or argv[0] not in ("show", "adopt", "merge"):
         print(__doc__.strip())
         return 2
+    if argv[0] == "merge":
+        return _main_merge(argv[1:])
     area = Path(argv[1]).resolve()
     if not (area / ".slot").is_file():
         print("ERROR=not_an_area")
@@ -243,6 +401,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     print(f"AREA={area}")
     print(f"USES_ROOT_QUEUE={'yes' if uses_root(area) else 'no'}")
+    in_use = queue_dir(area) / ".plan"
+    print(f"PLAN_IN_USE={in_use if in_use.is_file() else 'none'}")
+    for plan in other_plans(area):
+        print(f"OTHER_PLAN={plan}")
     for candidate in candidates(area):
         print("QUEUE=" + _describe(candidate, area))
     if argv[0] == "show":
