@@ -153,13 +153,16 @@ In `work.py main()`, in this order. Each can stop the command and print why.
 1. `apply_clone_guard`: presents `DECISION=clone_guard` when work is attempted in a canonical repo of a clone-enabled family. Options: open the existing clone or create one (if none exists), or stop.
 2. `sequence_branch_check` (wrap, end): the branch the queue names must be checked out somewhere here. Checked **before** any repair.
 3. `apply_alignment`: project and workspace must agree on a branch. Two states are repaired automatically; anything else is `ACTION=decision` with `OPTIONS=`.
-4. `apply_move_on_gate`: handles `step_done=move_on_gate` from a prior `current_item_not_released` decision. Executes the user's choice (mark-done, defer-active, move-down) and re-routes as `continue`.
-5. `apply_route`: for the routed commands; `_named_start` registers a named issue in the queue. For `start`/`next` with an active item, checks for dirty tree then returns `DECISION=current_item_not_released`.
-6. `apply_empty_branch_guard` (done): refuses `work done` on a branch with no source code commits; presents `DECISION=no_code_changes` with skip/defer/remove options. Defense against marking work done when nothing was done.
-7. `sequence_preflight` (wrap, end): prints `SCOPE=`, `RESUMING=`, `PREFLIGHT_WARN=` (end only: scans for unpromoted artifacts and unreviewed squashes), or stops with `nothing_to_end`.
-8. `begin_run`: step progress in `.work-progress` belongs to one run. For `wrap` and `end` the run key is the command alone, so a retry resumes whatever the queue now says.
+4. `apply_state_assertions` (#717): hard-stop on state inconsistency. Checks four invariants (active item not stamped, paused branches not all closed, queue branch matches checkout, active branch checked out). Replaces the old `apply_reconciliation` which silently fixed these — now they stop with `ASSERTION_FAILED=` and `ACTION=error`. Detection reuses `project/reconcile.py`; the assertion layer is `project/state_assertions.py`. Changes nothing on failure.
+5. `apply_move_on_gate`: handles `step_done=move_on_gate` from a prior `current_item_not_released` decision. Executes the user's choice (mark-done, defer-active, move-down) and re-routes as `continue`.
+6. `apply_route`: for the routed commands; `_named_start` registers a named issue in the queue. For `start`/`next` with an active item, checks for dirty tree then returns `DECISION=current_item_not_released`.
+7. `apply_empty_branch_guard` (done): refuses `work done` on a branch with no source code commits; presents `DECISION=no_code_changes` with skip/defer/remove options. Defense against marking work done when nothing was done.
+8. `sequence_preflight` (wrap, end): prints `SCOPE=`, `RESUMING=`, `PREFLIGHT_WARN=` (end only: scans for unpromoted artifacts and unreviewed squashes), or stops with `nothing_to_end`.
+9. `begin_run`: step progress in `.work-progress` belongs to one run. For `wrap` and `end` the run key is the command alone, so a retry resumes whatever the queue now says.
 
-Stops and decisions you will see: `clone_guard`, `nothing_to_end`, `active_branch_not_checked_out`, `current_item_not_released`, `done_items_informational`, `workspace_not_level`, `alignment_*`, `named_issue_already_closed`, `named_issue_done_awaiting_close`, `another_item_active`, `item_never_started` (#668: `done` on an item with no branch), `on_completed_branch` (#668: checkout on a branch whose item is closed), `active_branch_missing` (#668: `start #N` for an item whose branch was deleted), `paused_items_all_closed` (#668: all paused branches belong to closed items), `no_code_changes` (#711: `done` on a branch with no source code commits — offers skip/defer/remove).
+**Audit command.** `work audit` runs all state assertions and reports results without stopping. Returns 0 regardless — informational only. Use it to inspect state without trying to work.
+
+Stops and decisions you will see: `clone_guard`, `nothing_to_end`, `active_branch_not_checked_out`, `current_item_not_released`, `done_items_informational`, `workspace_not_level`, `alignment_*`, `state_inconsistency` (#717: one or more state assertions failed — `ASSERTION_FAILED=` lines name each), `named_issue_already_closed`, `named_issue_done_awaiting_close`, `another_item_active`, `item_never_started` (#668: `done` on an item with no branch), `on_completed_branch` (#668: checkout on a branch whose item is closed), `active_branch_missing` (#668: `start #N` for an item whose branch was deleted), `paused_items_all_closed` (#668: all paused branches belong to closed items), `no_code_changes` (#711: `done` on a branch with no source code commits — offers skip/defer/remove).
 
 ### 4.3 An item's states in the queue
 
@@ -267,6 +270,8 @@ New permanent clones activate the notes store at creation (`clone_manager.create
 | `project/branch_base.py`, `squash_marker.py` | small | The refs that record branch origin and squash review |
 | `project/topology.py`, `ctx.py`, `work_state.py` | medium | Where am I: layout, context, state. Read-only |
 | `project/alignment.py` | small | Project and workspace branch agreement |
+| `project/reconcile.py` | small | Detection functions for state inconsistencies (pure detection, no side effects) |
+| `project/state_assertions.py` | small | Pre-command state assertions (#717): wraps `reconcile.py` detection as hard-stop failures |
 | `project/clone_manager.py` | small | Permanent clones |
 | `work-slot/slot_lifecycle.py` | large | Slot create, archive, restore |
 | `project/worktrace.py` | small | The one worklog recorder |

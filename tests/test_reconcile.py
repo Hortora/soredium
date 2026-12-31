@@ -188,38 +188,41 @@ class TestActiveBranchNotCheckedOut:
         assert result is None
 
 
-class TestApplyReconciliation:
-    """Integration: apply_reconciliation in work.py wires detection to side effects."""
+class TestApplyStateAssertions:
+    """Integration: apply_state_assertions replaces apply_reconciliation (#717).
+
+    Previously these conditions were silently fixed. Now they hard-stop.
+    """
 
     def test_skips_non_routed_commands(self):
-        from work import apply_reconciliation
+        from work import apply_state_assertions
         args = {"command": "pause", "workspace": "/tmp/fake"}
-        result_args, lines, stop = apply_reconciliation(args)
+        result_args, lines, stop = apply_state_assertions(args)
         assert result_args == args
         assert lines == []
         assert not stop
 
     def test_skips_mid_pipeline_calls(self):
-        from work import apply_reconciliation
+        from work import apply_state_assertions
         args = {"command": "continue", "step_done": "load_context",
                 "workspace": "/tmp/fake"}
-        result_args, lines, stop = apply_reconciliation(args)
+        result_args, lines, stop = apply_state_assertions(args)
         assert result_args == args
         assert lines == []
         assert not stop
 
     def test_skips_when_no_queue(self):
-        from work import apply_reconciliation
+        from work import apply_state_assertions
         with patch("queue_io.read_queue", return_value=None):
             with patch("work._queue_dir", return_value=Path("/tmp")):
                 args = {"command": "continue", "workspace": "/tmp/fake"}
-                result_args, lines, stop = apply_reconciliation(args)
+                result_args, lines, stop = apply_state_assertions(args)
                 assert lines == []
                 assert not stop
 
-    def test_never_stops(self):
-        """The reconciliation pass never stops — it fixes and passes through."""
-        from work import apply_reconciliation
+    def test_clean_state_does_not_stop(self):
+        """Clean state passes all assertions — no stop."""
+        from work import apply_state_assertions
         q = queue(active(1), item(2), branch="issue-1-x")
         with patch("queue_io.read_queue", return_value=q):
             with patch("work._queue_dir", return_value=Path("/tmp")):
@@ -228,27 +231,29 @@ class TestApplyReconciliation:
                         args = {"command": "continue", "workspace": "/tmp/fake",
                                 "branch": "issue-1-x", "base_branch": "main",
                                 "on_main": "no"}
-                        _, _, stop = apply_reconciliation(args)
+                        _, lines, stop = apply_state_assertions(args)
                         assert not stop
+                        assert lines == []
 
-    def test_r1_stale_active_emits_reconciled_line(self):
-        from work import apply_reconciliation
+    def test_r1_stale_active_stops_instead_of_fixing(self):
+        """Was: silently marks done. Now: hard stop."""
+        from work import apply_state_assertions
         q = queue(active(1), item(2), branch="issue-1-x")
         with patch("queue_io.read_queue", return_value=q), \
              patch("work._queue_dir", return_value=Path("/tmp")), \
              patch("work._is_active_branch_stamped", return_value=True), \
-             patch("work._read_paused_branches", return_value=None), \
-             patch("work._decided_queue_file", return_value=Path("/tmp/.plan")), \
-             patch("work.run_script", return_value={}):
+             patch("work._read_paused_branches", return_value=None):
             args = {"command": "continue", "workspace": "/tmp/fake",
                     "branch": "issue-1-x", "base_branch": "main",
                     "on_main": "no"}
-            _, lines, stop = apply_reconciliation(args)
-            assert not stop
-            assert any("RECONCILED=stale_active_item" in l for l in lines)
+            _, lines, stop = apply_state_assertions(args)
+            assert stop, "must stop — not silently fix"
+            assert any("ASSERTION_FAILED=active_item_not_stamped" in l for l in lines)
+            assert any("ACTION=error" in l for l in lines)
 
-    def test_r3_paused_all_closed_clears_stack(self, tmp_path):
-        from work import apply_reconciliation
+    def test_r3_paused_all_closed_stops_instead_of_clearing(self, tmp_path):
+        """Was: silently clears stack. Now: hard stop, stack untouched."""
+        from work import apply_state_assertions
         q = queue(closed(1), closed(2), item(3))
         stack_file = tmp_path / ".pause-stack"
         stack_file.write_text("issue-1-x|o/r#1\nissue-2-y|o/r#2\n")
@@ -259,27 +264,22 @@ class TestApplyReconciliation:
             args = {"command": "continue", "workspace": str(tmp_path),
                     "branch": "main", "base_branch": "main",
                     "on_main": "yes", "stack_depth": "2"}
-            result_args, lines, stop = apply_reconciliation(args)
-            assert not stop
-            assert any("RECONCILED=paused_items_all_closed" in l for l in lines)
-            assert not stack_file.exists()
-            assert result_args["stack_depth"] == "0"
+            _, lines, stop = apply_state_assertions(args)
+            assert stop, "must stop — not silently fix"
+            assert any("ASSERTION_FAILED=paused_branches_not_all_closed" in l for l in lines)
+            assert stack_file.exists(), "stack file must NOT be deleted"
 
-    def test_r4_queue_mismatch_updates_state_branch(self):
-        from work import apply_reconciliation
+    def test_r4_queue_mismatch_stops_instead_of_updating(self):
+        """Was: silently updates state.branch. Now: hard stop."""
+        from work import apply_state_assertions
         q = queue(active(2), item(3), branch="issue-1-old")
         with patch("queue_io.read_queue", return_value=q), \
              patch("work._queue_dir", return_value=Path("/tmp")), \
              patch("work._is_active_branch_stamped", return_value=False), \
-             patch("work._read_paused_branches", return_value=None), \
-             patch("work._decided_queue_file", return_value=Path("/tmp/.plan")), \
-             patch("work.run_script", return_value={}) as mock_run:
+             patch("work._read_paused_branches", return_value=None):
             args = {"command": "continue", "workspace": "/tmp/fake",
                     "branch": "issue-2-x", "base_branch": "main",
                     "on_main": "no"}
-            _, lines, stop = apply_reconciliation(args)
-            assert not stop
-            assert any("RECONCILED=queue_mismatch" in l for l in lines)
-            set_state_calls = [c for c in mock_run.call_args_list
-                               if "set-state" in str(c)]
-            assert len(set_state_calls) > 0
+            _, lines, stop = apply_state_assertions(args)
+            assert stop, "must stop — not silently fix"
+            assert any("ASSERTION_FAILED=queue_branch_matches_checkout" in l for l in lines)

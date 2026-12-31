@@ -3,7 +3,7 @@ name: work
 description: >
   Use when the user says "work", "work done", "work end", "work pause",
   "work resume", "work start", "work continue", "work next", "work sync",
-  "work skip", "work defer",
+  "work skip", "work defer", "work audit",
   or "work find" — detects current
   branch state and routes to the correct work lifecycle skill automatically.
   "work" or "work continue" carries on with the current item. "work start"
@@ -14,7 +14,7 @@ description: >
   "work end" closes the branch. "work pause" saves state. "work resume"
   restores a paused branch from the stack. "work sync" lands completed
   work without closing the branch. "work find" discovers and populates the
-  queue with new work.
+  queue with new work. "work audit" checks state assertions without stopping.
 ---
 
 # work
@@ -53,6 +53,7 @@ decision for you to present.
 | `work find` | `python3 ~/.claude/skills/project/work.py find` |
 | `work wrap` | `python3 ~/.claude/skills/project/work.py wrap` |
 | `work end` | `python3 ~/.claude/skills/project/work.py end` |
+| `work audit` | `python3 ~/.claude/skills/project/work.py audit` |
 | `work sync` | → **work-end** (close.py) |
 
 Stay where the session started. The script resolves context from cwd
