@@ -4,7 +4,7 @@
 Usage:
     python3 project/work.py <command> workspace=<path> project=<path> ...
 
-Commands: start, continue, pause, resume, next, find
+Commands: start, continue, done, skip, defer, pause, resume, next, find, wrap, end
 
 Each invocation runs mechanical steps up to the next judgment point,
 then prints ACTION= and exits. The LLM calls this in a loop until
