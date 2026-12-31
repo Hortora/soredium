@@ -160,6 +160,12 @@ python3 ~/.claude/skills/project/work.py <COMMAND> step_done=move_on_gate outcom
 If the working tree has uncommitted changes, the pipeline returns
 `ACTION=stop` instead — the user must commit or stash first.
 
+**`DECISION=no_code_changes`** — `work done` was called on a branch
+with no source code commits (only lifecycle files like `.plan`). The
+work is not done. Present the three options from `OPTIONS=` and
+recommend the one that fits the situation. After the user chooses,
+run `work skip`, `work defer`, or `work defer remove=yes`.
+
 **`ACTION=error`** — Report `ERROR=` and `DETAIL=`. If `RETRY=` is
 present, re-run the same command.
 
