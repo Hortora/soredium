@@ -49,6 +49,12 @@ PRETOOL_HOOKS = [
         "command": "~/.claude/hooks/push-guard.py",
     },
     {
+        # Blocks manual stamp commits without tree-diff verification (#718).
+        "source": "stamp-guard.py",
+        "matcher": "Bash",
+        "command": "~/.claude/hooks/stamp-guard.py",
+    },
+    {
         # Blocks a slot session from archiving itself (mv to attic, .archive-requested).
         "source": "archive-guard.py",
         "matcher": "Bash",

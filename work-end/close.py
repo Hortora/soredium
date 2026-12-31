@@ -13,6 +13,7 @@ checkout is switched while it runs.
 """
 from __future__ import annotations
 
+import os
 import re
 
 import subprocess
@@ -861,10 +862,14 @@ def stamp(target: CloseTarget, landed_sha: str, issue: str = "") -> None:
                 f"{target.repo.name}: refusing to stamp {target.branch} — "
                 f"content not on {target.base_branch} ({landed.describe()})")
 
+    stamp_env = {**os.environ, "SOREDIUM_STAMP_VERIFIED": "1"}
     with canonical_sync.checked_out(target.repo, target.branch) as tree:
-        result = _git(tree, "commit", "--allow-empty",
-                      "-m", f"chore: branch closed — landed as {landed_sha} on {target.base_branch}",
-                      "-m", _issue_trailer(issue, target.repo))
+        result = subprocess.run(
+            ["git", "-C", str(tree), "commit", "--allow-empty",
+             "-m", f"chore: branch closed — landed as {landed_sha} on {target.base_branch}",
+             "-m", _issue_trailer(issue, target.repo)],
+            capture_output=True, text=True, env=stamp_env,
+        )
     if result.returncode != 0:
         raise RuntimeError(
             f"stamp commit failed in {target.repo.name}: {result.stderr.strip()}")
