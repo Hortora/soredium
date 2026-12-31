@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 392" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="g" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#2e7d32"/></marker>
+    <marker id="o" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#ef6c00"/></marker>
+  </defs>
+  <rect width="760" height="392" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">Merging a second plan: carried over, or named</text>
+  <text x="140" y="62" text-anchor="middle" font-weight="600" fill="#555">Found in the second plan</text>
+  <text x="560" y="62" text-anchor="middle" font-weight="600" fill="#555">What happens to it</text>
+
+  <g fill="#fff" stroke="#888">
+    <rect x="20" y="78" width="240" height="40" rx="6"/><rect x="20" y="128" width="240" height="40" rx="6"/>
+    <rect x="20" y="178" width="240" height="40" rx="6"/><rect x="20" y="228" width="240" height="40" rx="6"/>
+    <rect x="20" y="278" width="240" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="140" y="103">item the first plan lacks</text>
+    <text x="140" y="153">child of an epic both have</text>
+    <text x="140" y="203">line the parser cannot read</text>
+    <text x="140" y="253">same item, different state</text>
+    <text x="140" y="303">its own active item</text>
+  </g>
+  <g stroke="#2e7d32" stroke-width="1.5" marker-end="url(#g)">
+    <line x1="260" y1="98" x2="376" y2="98"/><line x1="260" y1="148" x2="376" y2="148"/><line x1="260" y1="198" x2="376" y2="198"/>
+  </g>
+  <g stroke="#ef6c00" stroke-width="1.5" marker-end="url(#o)">
+    <line x1="260" y1="248" x2="376" y2="248"/><line x1="260" y1="298" x2="376" y2="298"/>
+  </g>
+  <g fill="#e8f5e9" stroke="#2e7d32">
+    <rect x="380" y="78" width="360" height="40" rx="6"/><rect x="380" y="128" width="360" height="40" rx="6"/><rect x="380" y="178" width="360" height="40" rx="6"/>
+  </g>
+  <g fill="#fff3e0" stroke="#ef6c00">
+    <rect x="380" y="228" width="360" height="40" rx="6"/><rect x="380" y="278" width="360" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="560" y="103" fill="#2e7d32">added to the queue</text>
+    <text x="560" y="153" fill="#2e7d32">added under that epic</text>
+    <text x="560" y="203" fill="#2e7d32">kept under Deferred, and listed</text>
+    <text x="560" y="253" fill="#b35300">first plan wins, both states printed</text>
+    <text x="560" y="303" fill="#b35300">not carried over, printed with its branch</text>
+  </g>
+  <rect x="380" y="342" width="14" height="14" fill="#e8f5e9" stroke="#2e7d32"/><text x="402" y="354" fill="#555">carried over</text>
+  <rect x="500" y="342" width="14" height="14" fill="#fff3e0" stroke="#ef6c00"/><text x="522" y="354" fill="#555">reported, not applied</text>
+  <text x="20" y="354" fill="#555">Originals are backed up before any write.</text>
+</svg>

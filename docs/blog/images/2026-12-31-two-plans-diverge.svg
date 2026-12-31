@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker>
+  </defs>
+  <rect width="760" height="330" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">Same area, two plans, two answers</text>
+
+  <text x="110" y="66" text-anchor="middle" font-weight="600" fill="#555">Who</text>
+  <text x="385" y="66" text-anchor="middle" font-weight="600" fill="#555">Which file</text>
+  <text x="650" y="66" text-anchor="middle" font-weight="600" fill="#555">What it sees</text>
+
+  <rect x="20" y="86" width="180" height="64" rx="6" fill="#fff" stroke="#888"/>
+  <text x="110" y="113" text-anchor="middle" font-weight="600">session, writing</text>
+  <text x="110" y="133" text-anchor="middle" font-size="12" fill="#555">finds a .plan with find</text>
+  <line x1="200" y1="118" x2="264" y2="118" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="268" y="86" width="234" height="64" rx="6" fill="#fff3e0" stroke="#ef6c00" stroke-width="2"/>
+  <text x="385" y="113" text-anchor="middle" font-family="ui-monospace, Menlo, monospace">.notes/.plan</text>
+  <text x="385" y="133" text-anchor="middle" font-size="12" fill="#ef6c00">left over, still editable</text>
+  <line x1="502" y1="118" x2="560" y2="118" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="564" y="86" width="172" height="64" rx="6" fill="#fff" stroke="#888"/>
+  <text x="650" y="113" text-anchor="middle">new item queued</text>
+  <text x="650" y="133" text-anchor="middle" font-size="12" fill="#555">marked active</text>
+
+  <rect x="20" y="196" width="180" height="64" rx="6" fill="#fff" stroke="#888"/>
+  <text x="110" y="223" text-anchor="middle" font-weight="600">work continue</text>
+  <text x="110" y="243" text-anchor="middle" font-size="12" fill="#555">follows .active-slug</text>
+  <line x1="200" y1="228" x2="264" y2="228" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="268" y="196" width="234" height="64" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="2"/>
+  <text x="385" y="223" text-anchor="middle" font-family="ui-monospace, Menlo, monospace">.notes/queue/&lt;slug&gt;/.plan</text>
+  <text x="385" y="243" text-anchor="middle" font-size="12" fill="#1565c0">the one the tools read</text>
+  <line x1="502" y1="228" x2="560" y2="228" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="564" y="196" width="172" height="64" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="650" y="223" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" fill="#c62828">queue_empty</text>
+  <text x="650" y="243" text-anchor="middle" font-size="12" fill="#c62828">stops</text>
+
+  <text x="380" y="300" text-anchor="middle" fill="#555">Nothing connects the two rows, so neither side can notice the other.</text>
+</svg>

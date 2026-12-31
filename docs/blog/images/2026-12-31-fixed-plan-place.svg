@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker>
+    <marker id="r" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#c62828"/></marker>
+  </defs>
+  <rect width="760" height="400" fill="#ffffff"/>
+  <text x="185" y="30" text-anchor="middle" font-size="15" font-weight="600" fill="#c62828">Before: look it up</text>
+  <text x="575" y="30" text-anchor="middle" font-size="15" font-weight="600" fill="#2e7d32">After: it is always here</text>
+  <line x1="380" y1="20" x2="380" y2="380" stroke="#ddd"/>
+
+  <rect x="85" y="50" width="200" height="40" rx="6" fill="#fff" stroke="#888"/>
+  <text x="185" y="75" text-anchor="middle">reader or writer</text>
+  <line x1="185" y1="90" x2="185" y2="122" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="85" y="126" width="200" height="40" rx="6" fill="#fff3e0" stroke="#ef6c00"/>
+  <text x="185" y="151" text-anchor="middle" font-family="ui-monospace, Menlo, monospace">.active-slug</text>
+  <line x1="145" y1="166" x2="82" y2="216" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="185" y1="166" x2="185" y2="216" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="225" y1="166" x2="288" y2="216" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="25" y="220" width="100" height="44" rx="6" fill="#fff" stroke="#888"/>
+  <text x="75" y="247" text-anchor="middle" font-size="12">queue/a/.plan</text>
+  <rect x="135" y="220" width="100" height="44" rx="6" fill="#fff" stroke="#888"/>
+  <text x="185" y="247" text-anchor="middle" font-size="12">queue/b/.plan</text>
+  <rect x="245" y="220" width="100" height="44" rx="6" fill="#fff" stroke="#888"/>
+  <text x="295" y="247" text-anchor="middle" font-size="12">.notes/.plan</text>
+  <text x="185" y="300" text-anchor="middle" fill="#c62828">The answer depends on a pointer</text>
+  <text x="185" y="320" text-anchor="middle" fill="#c62828">that can be missing or stale.</text>
+  <text x="185" y="350" text-anchor="middle" fill="#555">Writes to any of them succeed.</text>
+
+  <rect x="475" y="50" width="200" height="40" rx="6" fill="#fff" stroke="#888"/>
+  <text x="575" y="75" text-anchor="middle">reader or writer</text>
+  <line x1="575" y1="90" x2="575" y2="216" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="475" y="220" width="200" height="44" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+  <text x="575" y="247" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" fill="#2e7d32">.notes/.plan</text>
+
+  <rect x="400" y="312" width="130" height="44" rx="6" fill="#fff" stroke="#888" stroke-dasharray="4 3"/>
+  <text x="465" y="339" text-anchor="middle" font-size="12">any other .plan</text>
+  <line x1="530" y1="334" x2="586" y2="334" stroke="#c62828" stroke-width="1.5" marker-end="url(#r)"/>
+  <rect x="590" y="312" width="150" height="44" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="665" y="339" text-anchor="middle" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#c62828">ERROR=wrong_plan</text>
+</svg>

@@ -26,3 +26,4 @@
 | [2026-12-31-MP01-stop-fixing-things-silently.md](2026-12-31-MP01-stop-fixing-things-silently.md) | 2026-12-31 | Replacing silent reconciliation with hard-stop assertions — fail loudly in the right session |
 | [2026-12-31-mdp02-the-stamp-the-llm-cant-forge.md](2026-12-31-mdp02-the-stamp-the-llm-cant-forge.md) | 2026-12-31 | PreToolUse hook blocks manual stamp commits — enforcement moved from instructions to code |
 | [2026-12-31-MP02-two-silent-failures.md](2026-12-31-MP02-two-silent-failures.md) | 2026-12-31 | Two lifecycle bugs that reported success while doing the wrong thing — ctx.py repo name resolution and work resume pipeline |
+| [2026-12-31-mdp03-the-plan-nobody-read.md](2026-12-31-mdp03-the-plan-nobody-read.md) | 2026-12-31 | Two plan files gave two answers; one area now has one plan at one fixed place, writes elsewhere are refused, and a second plan stops work |
