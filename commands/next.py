@@ -33,8 +33,8 @@ def execute(cwd: str | None = None, **_kwargs) -> list:
         from plan_manager import parse_plan, advance, flatten
 
         workspace = Path(ctx.workspace_path) if ctx.workspace_path else Path(ctx.project_path)
-        from queue_path import queue_dir
-        plan_path = queue_dir(workspace) / ".plan"
+        from queue_path import plan_in_use
+        plan_path = plan_in_use(workspace)
 
         if not plan_path.exists():
             events.append(CommandFailed("next", None, "plan_not_found",
