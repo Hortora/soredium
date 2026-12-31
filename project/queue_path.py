@@ -98,11 +98,16 @@ def root_queue_area(path: Path) -> Optional[Path]:
 def _workspace_of(path: Path) -> Path:
     """Resolve the workspace that owns the queue for `path`.
 
-    Three forms: `.notes` itself → its parent; a project with a `wksp`
-    symlink → the workspace it points to; anything else → itself.
+    Four forms: `.notes` itself → its parent; a permanent clone's directory →
+    the project clone inside it, which has the notes store; a project with a
+    `wksp` symlink → the workspace it points to; anything else → itself.
     """
     if path.name == ".notes":
         return path.parent
+    if (path / ".permanent").is_file() and not (path / ROOT_QUEUE_MARKER).is_file():
+        project = path / path.name
+        if (project / ".git").exists() and _has_notes_store(project):
+            path = project
     wksp = path / "wksp"
     if wksp.is_symlink():
         return wksp.resolve()

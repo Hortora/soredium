@@ -515,3 +515,43 @@ def test_reconciling_slots_reads_the_plan_the_slot_uses(slot):
     assert reconcile_slots._check_plan_complete(slot) is True
     plan.write_text(plan_text("- [ ] o/proj#1 \u2014 one \u2190 active"))
     assert reconcile_slots._check_plan_complete(slot) is False
+
+
+@pytest.fixture
+def clone(tmp_path):
+    """A permanent clone: its notes store is in the project clone, one level down."""
+    area = tmp_path / "fam" / "clone" / "proj"
+    project = area / "proj"
+    project.mkdir(parents=True)
+    git(project, "init", "-q")
+    (project / "f").write_text("x")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "init")
+    (area / ".slot").write_text("# Clone\n\n## Repos\n- proj (primary)\n")
+    (area / ".permanent").touch()
+    NotesStore(project).ensure()
+    return area
+
+
+@pytest.mark.parametrize("stale_root_plan", [False, True], ids=["alone", "with-leftover"])
+@pytest.mark.parametrize("layout", ["fixed", "slug"])
+def test_a_clone_gives_the_same_plan_from_every_way_in(clone, layout, stale_root_plan):
+    project = clone / "proj"
+    text = plan_text("- [ ] o/proj#1 — one ← active")
+    live = with_flat(project, text) if layout == "fixed" else with_slug(project, text)
+    if stale_root_plan:
+        (clone / ".plan").write_text(plan_text("- [ ] o/proj#8 — old ← active"))
+    for way_in in (clone, project, project / ".notes"):
+        assert queue_path.plan_in_use(way_in) == live, way_in
+        assert queue_path.resolve_plan_arg(way_in) == live, way_in
+        assert queue_path.competing_plans(way_in) == ([clone / ".plan"] if stale_root_plan else []), way_in
+
+
+def test_a_write_to_a_clones_leftover_root_plan_is_refused(clone):
+    live = with_flat(clone / "proj", plan_text("- [ ] o/proj#1 — one ← active"))
+    leftover = clone / ".plan"
+    leftover.write_text(plan_text("- [ ] o/proj#8 — old ← active"))
+    before = leftover.read_text()
+    code, out = run("work-slot/plan_manager.py", "append", str(leftover), "issues=9:nine", cwd=clone)
+    assert code == 1 and "ERROR=wrong_plan" in out and f"USE={live}" in out
+    assert leftover.read_text() == before
