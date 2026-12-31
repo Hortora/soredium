@@ -326,16 +326,17 @@ nothing and enable branch hygiene scans, blog recovery, and stamp verification.
 
 - **Self-contained.** Everything under `slots/<N>/` — repo clones,
   one shared workspace, isolated `.m2`, `.slot` context file,
-  `.plan` queue.
-- **One workspace per slot.** The slot root is the coordination repo. Queue
-  and work state live at the root (`.plan`). Permanent clones use the notes
-  store model (`.notes/` worktree in the project clone) instead. Workspace
+  and one plan.
+- **One workspace per slot.** The slot root is the coordination repo. The
+  queue is in its notes store (`.notes/.plan`), or at the root in older slots.
+  Give tools the slot directory; they find it. Permanent clones keep theirs
+  in the `.notes/` worktree of the project clone. Workspace
   state never flows back to canonical.
 - **Isolated .m2.** Every slot gets its own Maven local repo via
   `.mvn/maven.config`. No cross-contamination with the canonical repos.
 - **Path resolution.** `ctx.py` and `topology.py` discover the workspace
   via `.notes/` worktree, slot root markers, or `proj/` symlinks.
-- **Scaffold pre-created.** `.plan` and `JOURNAL.md` exist in the slot.
+- **Scaffold pre-created.** The plan and `JOURNAL.md` exist in the slot.
   work-start detects state 2 (scaffold exists) and runs the resume path.
 
 ### Slot Scope

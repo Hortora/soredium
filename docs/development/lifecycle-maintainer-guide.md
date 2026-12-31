@@ -19,7 +19,7 @@ Each of these exists because breaking it lost or nearly lost real work.
 3. **Linear history.** No merge commits on a base branch. Landing is rebase then fast-forward.
 4. **No squashing outside the `git-squash` skill.** The ceremony lands a multi-commit branch only when `refs/squash-reviewed/<branch>` equals the branch tip.
 5. **A read never writes.** Reading the queue, detecting state and resolving context change no file. See `docs/protocols/a-read-never-writes.md`.
-6. **One queue per area of work, never synced.** `queue_io.queue_dir()` is the only place that decides where a queue is. See section 5.
+6. **One plan per area of work, at one fixed place, never synced.** `queue_path.queue_dir()` is the only place that decides where it is. Commands take the slot or clone directory, never a file found on disk; writes to any other plan are refused, and every command stops when a second plan has open items. See section 5.
 7. **Nothing is deleted.** Not branches (ask the user, always), not attic slots, not `refs/rescue/*`, not files a clone inherited. Tools keep backups under dated names.
 8. **A failed step stops; it is never skipped.** A failed commit, land or publish is reported as a failure. Never report success because the next step happened to run.
 9. **Issue references are `owner/repo#N` everywhere**, including commit messages written by hand.
@@ -41,7 +41,7 @@ If a change you are about to make conflicts with one of these, stop and ask the 
 | Slot | `~/claude/<family>/slots/<N>/`: clones of several project repos cut for one piece of work, with a `.slot` file at the root. Each project clone has a local `wksp/` directory. Archived to `slots/attic/<N>/` when done |
 | Permanent clone | `~/claude/<family>/clone/<repo>/`: one project clone with a local `wksp/` directory, plus `.slot` and `.permanent`. Never archived. Legacy clones may still have sibling workspace git clones; the close ceremony skips them |
 | Area of work | One slot, one clone, or one canonical workspace. The unit that owns a queue |
-| Queue | The list of issues for an area and its state (`.queue`; older name `.plan`) |
+| Queue | The list of issues for an area and its state (`.plan`; it was called `.queue` for a while in late 2026) |
 | Landing | Getting a branch's commits onto canonical's base branch, on disk, no network |
 | Publishing | Pushing canonical's base branch to GitHub |
 | Promotion | Writing artifacts (blog entries, specs, ADRs) directly into the project repo's `docs/` |
@@ -60,9 +60,10 @@ Work on soredium happens in the permanent clone, not in canonical:
 
 ```
 ~/claude/hortora/clone/soredium/
-    .slot  .permanent  .queue  .queue-root
+    .slot  .permanent
     wksp/              local workspace (git-inited, no remotes)
-    soredium/          project clone   (remote: local, wksp -> ../wksp)
+    soredium/          project clone   (remote: local)
+        .notes/        worktree on the orphan `notes` branch; the plan is .notes/.plan
 ```
 
 Open the session in the project clone (`soredium/`). Running `work` in canonical soredium presents a `DECISION=clone_guard` decision: open the existing clone (or create one if it doesn't exist yet) and tells you where to go.
@@ -102,7 +103,7 @@ Sessions that loaded a skill before an install keep the old text until they relo
 - In a **canonical** repo add `-p no:cacheprovider` so the run leaves no files behind.
 - The full suite is about 5,200 tests and takes about 40 minutes. Run it in the background and wait for the notification. Do not poll.
 - Fast, high-value subsets:
-  - queues: `tests/test_queue_io.py tests/test_queue_home.py tests/test_notes_store.py tests/test_queue_notes_integration.py tests/test_ctx_reads_only.py`
+  - queues: `tests/test_one_plan_per_area.py tests/test_queue_io.py tests/test_queue_home.py tests/test_notes_store.py tests/test_queue_notes_integration.py tests/test_ctx_reads_only.py`
   - wrap and end: `tests/test_work_wrap_end.py tests/test_wrap_scope.py` (several minutes)
   - ceremony: `tests/test_close.py tests/test_close_batch.py tests/test_close_integration.py tests/test_clone_work_end.py` (10 minutes or more)
   - landing and publishing: `tests/test_canonical_sync.py tests/test_landed_check.py`
@@ -118,7 +119,7 @@ Hooks block some shell forms. When a command is refused, change its form; do not
 - No shell loops, no `find -exec`, no backslash line continuations, no multi-line `python3 -c "..."`. Put anything longer in a script file.
 - zsh does not split a variable into words: `$CMD arg` runs one program named by the whole string. Use a wrapper script.
 - A commit to `HANDOFF.md` is blocked until `handover/wrap_orchestrator.py` has completed. That is deliberate.
-- `.plan`, `.queue`, `.meta`, `.slot` are written only through `plan_manager.py`, `queue_io` and `slot_io`. Never edit them directly.
+- `.plan`, `.meta`, `.slot` are written only through `plan_manager.py`, `plan_io` and `slot_io`. Never edit them directly.
 - Never use or suggest `--no-verify`.
 
 ---
@@ -202,40 +203,46 @@ Errors from pre-land steps and `land`:
 
 ### 5.1 The rule
 
-`project/queue_io.py:queue_dir(workspace)` returns the one directory that holds the queue:
+An area of work has **one plan, at one fixed place**. `project/queue_path.py:queue_dir(workspace)` returns the directory that holds it:
 
-1. a slot or clone with `.slot` **and** the marker `.queue-root`: the area root, whichever directory inside it you asked from
-2. a workspace whose `.notes` worktree (branch `notes`) already holds `.queue`: `.notes`
-3. a workspace with its own `.queue` or `.plan`: the workspace
-4. a workspace with a `.notes` worktree and no queue yet: `.notes`
+1. a slot or clone with `.slot` **and** the marker `.plan-root`: `.notes/` at the area root when there is a notes store with a plan, else the area root, whichever directory inside it you asked from
+2. a workspace whose `.notes` worktree (branch `notes`) already holds the plan: `.notes`
+3. a workspace with its own `.plan`: the workspace
+4. a workspace with a `.notes` worktree and no plan yet: `.notes`
 5. otherwise the workspace
 
-Every tool goes through `read_queue(workspace)` and `write_queue(workspace, queue)`, or asks `queue_dir`. `read_queue(dir, exact=True)` reads the file in that very directory and is only for listing.
+An area not converted since #707 still has its plan in `.notes/queue/<slug>/` with a pointer in `.notes/.active-slug`. It is read there until it is merged (5.3). Nothing creates that layout any more.
+
+Three things hold the rule, so that no caller has to remember it:
+
+- **Writers refuse any other file.** `plan_io._write_and_commit` calls `check_plan_path`, which raises `WrongPlanError` naming the plan in use. `plan_manager.py` takes the slot, clone or workspace directory; given another plan file it prints `ERROR=wrong_plan` and `USE=`.
+- **Every command stops on a second plan.** `work.py:apply_one_plan_gate` runs before any pipeline and returns `ACTION=stop`, `STOP_REASON=competing_plans` with both files when another plan of the area has open items.
+- **Nothing else creates, moves or deletes one.** `scaffold.py`, `clone_manager` and `recover_plan.py carry-forward` are the only creators, and each refuses when a plan exists. No skill or handler tells a session to write one.
 
 ### 5.2 Why
 
-`.queue` is a tracked file in each workspace repo, so `git clone` copies that repo's whole backlog into every workspace clone. Without the rule, a slot of several repos has several differing queues plus a stale root copy, and which one a tool uses depends on the current directory (casehub slot 196 had five).
+`git clone` used to copy a workspace repo's whole tracked backlog into every workspace clone, so a slot of several repos had several differing queues, and which one a tool used depended on the current directory (casehub slot 196 had five). Later the slug folders (#707) made the place depend on the checked-out work, while three writers still used the flat one. In #721 a session found the leftover with `find`, `plan_manager.py` accepted edits to it, and `work continue` reported an empty queue.
 
-### 5.3 Switching an area
-
-Which areas are switched is operational state: it is kept in the workspace `HANDOFF.md`, not here. As of 2026-11-20 only the hortora clone was switched.
-
-An existing slot is switched by its owner, one at a time:
+### 5.3 Inspecting, switching and merging
 
 ```
-python3 ~/.claude/skills/project/queue_home.py show  <slot-dir>
+python3 ~/.claude/skills/project/queue_home.py show  <dir>
+python3 ~/.claude/skills/project/queue_home.py merge <dir> [drop=<ref,ref>] [--apply]
 python3 ~/.claude/skills/project/queue_home.py adopt <slot-dir> from=<dir> [--apply]
 ```
 
-`adopt` is a dry run without `--apply`. It copies the chosen queue to the root, keeps the old root copy as `.queue.before-adopt-<date>`, writes `.queue-root` last, and removes nothing.
+`merge` leaves the area with one plan at the fixed place. The plan in use wins on order and state; items and deferred entries only another plan has are added; placeholder titles and missing scales are filled in. Read `STATE_DIFFERS` lines before applying: one plan says done and the other open. `drop=` leaves out items the user says are obsolete. Every original is kept as `.plan.before-merge-<date>`.
 
-New permanent clones activate the notes store at creation (`clone_manager.create_clone`) — the queue lives in `.notes/.queue` (rules 2 and 4). Existing clones are migrated with `project/migrate_to_notes.py`. New numbered slots are not yet on the notes store (Hortora/soredium#580).
+`adopt` gives an unmarked slot its root queue (#577). Both are dry runs without `--apply`, and both belong to the owner of the area: ask before running them anywhere but your own.
 
 ### 5.4 Things that must stay true
 
-- In a marked area, the `.queue` and `.plan` inside workspace clones are inherited backlog, not this area's work. Never read them as a fallback, never commit them, never call them stale, never delete them.
-- No script builds `<workspace>/.queue` by hand. If you find one, route it through `queue_dir`.
-- `write_queue` retires an older `.plan` (renames it to `.plan.bak`) only on the write that first creates `.queue`. A workspace that tracks both keeps both.
+- In a marked area, the `.plan` inside a clone is inherited backlog, not this area's work. Never read it as a fallback, commit it, call it stale or delete it.
+- No script builds a plan path by hand. Ask `queue_dir`, `plan_in_use`, or `slot_plans` for every plan that may hold a slot's work.
+- A plan is never a stale marker. Re-entering a slot used to delete `.plan` from its clones, also when that was the live queue.
+- `read_queue` changes no file. An old `.queue` is understood where it lies; only `ensure_queue_file`, on a write path, converts it, and the original stays as `.queue.bak`.
+- `queue/<branch>/` in a notes store holds work notes only, never a plan.
+- Import `queue_path` before `worklog` in a script. The installed copy of `worklog` puts the installed `project/` first on the path, and repo code then runs against installed modules.
 
 ### 5.5 Other state files
 
@@ -258,8 +265,9 @@ New permanent clones activate the notes store at creation (`clone_manager.create
 | `project/work.py` | large | Pipelines, gates, routing glue. The entry point for every command |
 | `project/orchestrator_engine.py` | medium | `run_loop`: runs mechanical steps, yields judgment steps |
 | `project/work_route.py` | small | `route()`: what `continue` should do |
-| `project/queue_io.py` | medium | Queue parse and write, `queue_dir`, `.plan` migration |
-| `project/queue_home.py` | small | `show`, `adopt`, `mark` for root queues |
+| `project/queue_io.py` | medium | Queue parse and write, reading an old `.queue` |
+| `project/queue_path.py` | medium | `queue_dir`, the refusal of any other plan, finding second plans |
+| `project/queue_home.py` | medium | `show`, `adopt`, `merge`, `mark` |
 | `project/notes_store.py` | small | `.notes` worktree store; no remotes |
 | `work-slot/plan_manager.py` | large | Queue edits by path: append, activate, mark-done, advance, detect. Older code; writes whatever path it is given |
 | `project/canonical_sync.py` | large | `locate`, `land`, `land_all`, `publish_base`, `follow`, `checked_out`, backup. The only code that moves base branches |
@@ -321,7 +329,7 @@ It never squashes, never pushes, never archives.
 | `refs/squash-reviewed/<branch>` | `squash_marker.mark` (via `git-squash`) | Tip that was reviewed |
 | `refs/backup/<clone>/<branch>` | post-commit backup hook | Copy of a clone's branch held in canonical |
 | `refs/rescue/*` | by hand, before history rewrites | Never delete |
-| `.slot`, `.permanent`, `.queue-root`, `.landed`, `.clone-enabled`, `.workspace` | various | Area markers; see sections 2 and 5 |
+| `.slot`, `.permanent`, `.plan-root`, `.landed`, `.clone-enabled`, `.workspace` | various | Area markers; see sections 2 and 5 |
 
 ### 6.5 Publishing
 
@@ -405,12 +413,15 @@ Read this as a list of mistakes not to repeat.
 | A notes store was built to push and pull queues, with a hard reset on conflict | If data has one owner, do not build sync for it |
 | Workspace clones in slots pushed queue state into canonical workspaces for 7 days. `carry_strays` treated workspace-clone main as a stray and landed it; `updateInstead` on canonical allowed direct pushes. 33 canonical workspaces contaminated, 585 backup refs, 53 stale state files | Workspaces are local working state, never synced. Slots get a git-inited `wksp/` dir with no remotes. `carry_strays` skips `.workspace`-marked repos. `updateInstead` removed from all canonical workspaces. Migration: `scripts/migrate_workspace_isolation.py` |
 | 88 of 200 recent commits were fixes, 57 lifecycle-specific. Patches fixed individual state disagreements but state was scattered across four stores (`.plan` State, `.plan` Queue, git branch state, `.work-progress`) with no cross-validation — each fix exposed a new gap | Validate at the point of mutation, not at the point of reading. `mark_done` now validates branch exists in git and rejects stamped branches. `advance`/`mark_done` set `status: drained` when the queue empties. Status values are validated on every `rewrite_plan`. `done` command refuses items that were never started (no branch). `build_context` scopes saved branch names to the current run key. Close ceremony rescue commit now fires for slots too (#668) |
+| A slot had two plans. The slug folder plan came from creation, the second from a skill step telling the session to write one, and a session queued work in the leftover, which no command read (#721) | Find who creates the second copy, and make writers refuse it. The resolver and its facade had 26 commits in two months without either |
+| 61 tests failed on `main` and each of the last 200 CI runs was red (measured 2026-12-31), so a real regression looked like the usual noise | Compare a run against `main` before calling a failure old. A red suite hides the next bug |
+| The guard against archiving a slot with work in progress looked only in its clones, after plans had moved to the root and `.notes` | When a file moves, search for every check that looked at its old place: a guard that finds nothing says "safe" |
 
 ---
 
 ## 10. Areas to improve
 
-The backlog is not kept here. It is the epic Hortora/soredium#595 and the queue (`queue_home.py show ~/claude/hortora/clone/soredium`).
+The backlog is not kept here. It is the epic Hortora/soredium#595 and the queue (`queue_home.py show` on the clone).
 
 What a session needs to know because it changes how things behave today:
 

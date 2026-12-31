@@ -45,7 +45,7 @@ Standing rules and principles for the soredium skill collection and garden tooli
 | File | Summary | Applies to |
 |------|---------|------------|
 | [a-read-never-writes.md](a-read-never-writes.md) | Reading the queue, detecting state and resolving context change no file; migrations are explicit and say what they did | read_queue, work_state, ctx, any show/status/detect command |
-| [one-queue-per-area-never-synced.md](one-queue-per-area-never-synced.md) | One queue per slot, clone or canonical workspace, never synced; only queue_io.queue_dir decides where it is | Every script that reads, writes, commits or names a queue file |
+| [one-queue-per-area-never-synced.md](one-queue-per-area-never-synced.md) | One plan per slot, clone or canonical workspace, at one fixed place, never synced; only queue_path.queue_dir decides where it is | Every script that reads, writes, commits or names a queue file |
 | [the-script-that-acts-records-it.md](the-script-that-acts-records-it.md) | Lifecycle actions are recorded through worktrace by the script that performs them; recording never fails the action | Any script that lands, publishes, promotes, closes, pauses, resumes or archives |
 | [issue-references-are-always-qualified.md](issue-references-are-always-qualified.md) | Issue references are owner/repo#N everywhere, never a bare number | Stored fields, markers, records, script arguments, commit trailers |
 
