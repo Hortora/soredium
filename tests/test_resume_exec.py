@@ -584,3 +584,61 @@ class TestRestoreSlug:
         )
 
         assert exit_code == 1
+
+
+# ---------------------------------------------------------------------------
+# pop-stack — #720 pop + commit on base branch
+# ---------------------------------------------------------------------------
+
+
+class TestPopStack:
+    """Tests for pop-stack subcommand (#720)."""
+
+    def test_pop_removes_entry_and_commits(self, resume_exec, tmp_path):
+        """pop-stack removes the entry and commits .pause-stack."""
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        subprocess.run(["git", "init"], cwd=ws, check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.name", "Test"],
+                       capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.email", "t@t"],
+                       capture_output=True)
+        (ws / ".pause-stack").write_text(
+            "- branch: issue-42-feat\n  issue: 42\n")
+        subprocess.run(["git", "-C", str(ws), "add", ".pause-stack"],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "init"],
+                       check=True, capture_output=True)
+
+        exit_code, stdout, _ = run_script(
+            resume_exec, "pop-stack", str(ws), "branch=issue-42-feat")
+
+        assert exit_code == 0
+        assert "REMOVED=yes" in stdout
+        assert "COMMITTED=yes" in stdout
+        status = subprocess.run(
+            ["git", "-C", str(ws), "diff", "--name-only"],
+            capture_output=True, text=True).stdout.strip()
+        assert ".pause-stack" not in status
+
+    def test_pop_no_match_does_not_commit(self, resume_exec, tmp_path):
+        """pop-stack with a non-matching branch does not commit."""
+        ws = tmp_path / "workspace"
+        ws.mkdir()
+        subprocess.run(["git", "init"], cwd=ws, check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.name", "Test"],
+                       capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.email", "t@t"],
+                       capture_output=True)
+        (ws / ".pause-stack").write_text(
+            "- branch: issue-42-feat\n  issue: 42\n")
+        subprocess.run(["git", "-C", str(ws), "add", ".pause-stack"],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "init"],
+                       check=True, capture_output=True)
+
+        exit_code, stdout, _ = run_script(
+            resume_exec, "pop-stack", str(ws), "branch=nonexistent")
+
+        assert exit_code == 0
+        assert "REMOVED=no" in stdout

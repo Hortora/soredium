@@ -148,6 +148,9 @@ class TestResumePipeline:
         ws.mkdir()
         proj = tmp_path / "proj"
         proj.mkdir()
+        (ws / ".pause-stack").write_text(
+            "- branch: issue-1-feat\n  issue: 1\n"
+            "- branch: issue-2-feat\n  issue: 2\n")
         ctx = build_context({
             "command": "resume",
             "workspace": str(ws), "project": str(proj),
@@ -157,7 +160,6 @@ class TestResumePipeline:
             "meta_state": "", "owner_repo": "Org/repo",
         })
         ctx.dry_run = True
-        ctx.progress["stack_depth"] = "2"
         result = run_loop(PIPELINES["resume"], ctx)
         assert result["ACTION"] == "stack_pick"
 
@@ -168,6 +170,8 @@ class TestResumePipeline:
         ws.mkdir()
         proj = tmp_path / "proj"
         proj.mkdir()
+        (ws / ".pause-stack").write_text(
+            "- branch: issue-42-feat\n  issue: 42\n")
         ctx = build_context({
             "command": "resume",
             "workspace": str(ws), "project": str(proj),
@@ -177,9 +181,33 @@ class TestResumePipeline:
             "meta_state": "", "owner_repo": "Org/repo",
         })
         ctx.dry_run = True
-        ctx.progress["stack_depth"] = "1"
         result = run_loop(PIPELINES["resume"], ctx)
         assert result["ACTION"] != "stack_pick"
+        assert ctx.progress.get("selected_branch") == "issue-42-feat"
+
+    def test_resume_auto_selects_slug_from_single_entry(self, tmp_path):
+        """When a single stack entry has an active_slug, _skip_single_stack
+        stores it in progress for restore_slug to use (#720)."""
+        from work import build_context, PIPELINES
+        from orchestrator_engine import run_loop
+        ws = tmp_path / "ws"
+        ws.mkdir()
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        (ws / ".pause-stack").write_text(
+            "- branch: issue-42-feat\n  issue: 42\n"
+            "  active_slug: issue-40-queue\n")
+        ctx = build_context({
+            "command": "resume",
+            "workspace": str(ws), "project": str(proj),
+            "branch": "", "base_branch": "main",
+            "on_main": "yes", "in_slot": "no",
+            "covers": "", "issue_repo": "Org/repo",
+            "meta_state": "", "owner_repo": "Org/repo",
+        })
+        ctx.dry_run = True
+        run_loop(PIPELINES["resume"], ctx)
+        assert ctx.progress.get("selected_slug") == "issue-40-queue"
 
 
 class TestStartPipeline:

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-work-resume executable blocks: checkout, rebase, reset-wip, restore-slug.
+work-resume executable blocks: pop-stack, checkout, rebase, reset-wip, restore-slug.
 
 Usage:
+  resume_exec.py pop-stack <workspace> branch=<name>
   resume_exec.py checkout-branches <project> <workspace> branch=<name>
   resume_exec.py rebase <project> <workspace> base-branch=<base>
   resume_exec.py reset-wip <project> <workspace>
@@ -341,6 +342,37 @@ def clear_intent(workspace: str) -> int:
     return 0
 
 
+def pop_stack(workspace: str, branch: str) -> int:
+    """Pop an entry from .pause-stack and commit the change (#720).
+
+    Commits .pause-stack on the current (base) branch so that a subsequent
+    ``git checkout <branch>`` does not fail with uncommitted-change errors
+    when .pause-stack differs between branches.
+    """
+    ws = Path(workspace)
+    _project_dir = Path(__file__).resolve().parent.parent / "project"
+    if str(_project_dir) not in sys.path:
+        sys.path.insert(0, str(_project_dir))
+    from stack import pop_entry
+    stack_path = ws / ".pause-stack"
+    removed, depth = pop_entry(stack_path, branch)
+    print(f"REMOVED={'yes' if removed else 'no'}")
+    print(f"STACK_DEPTH={depth}")
+
+    if removed:
+        rc, _, stderr = run(["git", "-C", str(ws), "diff", "--quiet", "--", ".pause-stack"],
+                            check=False)
+        if rc != 0:
+            run(["git", "-C", str(ws), "add", ".pause-stack"], check=False)
+            run(["git", "-C", str(ws), "commit", "-m",
+                 f"chore: resume — pop {branch} from pause stack",
+                 "--", ".pause-stack"], check=False)
+            print("COMMITTED=yes")
+        else:
+            print("COMMITTED=no")
+    return 0
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
@@ -348,7 +380,19 @@ def main() -> int:
 
     cmd = sys.argv[1]
 
-    if cmd == "checkout-branches":
+    if cmd == "pop-stack":
+        if len(sys.argv) < 3:
+            print("Usage: resume_exec.py pop-stack <workspace> branch=<name>")
+            return 1
+        workspace = sys.argv[2]
+        branch_arg = [a for a in sys.argv[3:] if a.startswith("branch=")]
+        if not branch_arg:
+            print("ERROR=missing_branch")
+            return 1
+        branch = branch_arg[0].split("=", 1)[1]
+        return pop_stack(workspace, branch)
+
+    elif cmd == "checkout-branches":
         if len(sys.argv) != 5:
             print("Usage: resume_exec.py checkout-branches <project> <workspace> branch=<name>")
             return 1

@@ -999,11 +999,25 @@ def _sync_queue_branch_script(ctx):
 # ---------------------------------------------------------------------------
 
 def _skip_single_stack(ctx) -> bool:
-    try:
-        stack_depth = int(ctx.progress.get("stack_depth", "0"))
-    except (ValueError, TypeError):
-        stack_depth = 0
-    return stack_depth <= 1
+    """Skip stack_pick when there is 0 or 1 entry. With exactly 1, auto-select
+    the branch and slug so subsequent steps use them (#720)."""
+    from stack import read_entries
+    stack_path = ctx.workspace / ".pause-stack"
+    entries = read_entries(stack_path)
+    if len(entries) > 1:
+        return False
+    if len(entries) == 1:
+        entry = entries[0]
+        ctx.progress.set("selected_branch", entry.branch)
+        update_progress(ctx.workspace, "selected_branch", entry.branch)
+        if entry.active_slug:
+            ctx.progress.set("selected_slug", entry.active_slug)
+            update_progress(ctx.workspace, "selected_slug", entry.active_slug)
+    return True
+
+
+def _selected_branch(ctx) -> str:
+    return ctx.progress.get("selected_branch") or ctx.branch
 
 
 RESUME_STEPS: list[StepDef] = [
@@ -1013,9 +1027,9 @@ RESUME_STEPS: list[StepDef] = [
             handler="handlers/stack-pick.md"),
     StepDef("pop_stack", "resume", StepType.MECHANICAL,
             script_fn=lambda ctx: [
-                "python3", str(_project_dir / "stack.py"), "pop",
-                str(ctx.workspace / ".pause-stack"),
-                ctx.progress.get("selected_branch", ctx.branch)]),
+                "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
+                "pop-stack", str(ctx.workspace),
+                f"branch={_selected_branch(ctx)}"]),
     StepDef("restore_slug", "resume", StepType.MECHANICAL,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
@@ -1026,7 +1040,7 @@ RESUME_STEPS: list[StepDef] = [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"),
                 "checkout-branches",
                 str(ctx.project), str(ctx.workspace),
-                f"branch={ctx.progress.get('selected_branch', ctx.branch)}"]),
+                f"branch={_selected_branch(ctx)}"]),
     StepDef("rebase", "resume", StepType.MECHANICAL,
             script_fn=lambda ctx: [
                 "python3", str(_WORK_RESUME_DIR / "resume_exec.py"), "rebase",
