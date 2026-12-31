@@ -330,12 +330,6 @@ class TestSourceAudit:
             )
 
 
-# ---------------------------------------------------------------------------
-# Queue directory management
-# ---------------------------------------------------------------------------
-
-
-class TestQueueDirs:
 class TestReviewFindings:
     """Found by review of the first version (Hortora/soredium#577)."""
 

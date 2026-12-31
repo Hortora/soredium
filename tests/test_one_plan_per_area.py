@@ -235,6 +235,15 @@ def test_a_leftover_beside_a_clone_is_found(tmp_path):
     assert queue_path.competing_plans(ws) == [area / ".plan"]
 
 
+def test_the_only_plan_of_an_unmarked_slot_is_never_a_second_one(slot):
+    """Without the marker the resolver names the workspace clone, which has no plan."""
+    (slot / ".plan-root").unlink()
+    only = slot / ".plan"
+    only.write_text(plan_text("- [ ] o/proj#1 — one ← active"))
+    assert queue_path.plan_in_use(slot / "proj") == only
+    assert queue_path.competing_plans(slot / "proj") == []
+
+
 # --- merging -----------------------------------------------------------------
 
 def two_plans(slot):

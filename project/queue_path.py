@@ -258,14 +258,12 @@ def has_open_items(plan: Path) -> bool:
     return bool(_OPEN_ITEM_RE.search(found.group(1) if found else text))
 
 
-def other_plans(workspace: Path) -> list[Path]:
-    """Plan files of this area other than the one in use.
+def _area_plans(workspace: Path) -> list[Path]:
+    """Every plan file that belongs to this area, wherever it was left.
 
     The `.plan` that a slot's clones inherited from their repos is not the
     area's own when the area is marked as using its root queue, and is left out.
     """
-    workspace = _workspace_of(Path(workspace).absolute())
-    home = queue_dir(workspace) / ".plan"
     marked = root_queue_area(workspace)
     owners = [marked] if marked else [workspace, area_root(workspace)]
     found: list[Path] = []
@@ -274,9 +272,31 @@ def other_plans(workspace: Path) -> list[Path]:
             continue
         for plan in (owner / ".plan", owner / ".notes" / ".plan",
                      *sorted((owner / ".notes" / "queue").glob("*/.plan"))):
-            if plan.is_file() and plan.resolve() != home.resolve() and plan not in found:
+            if plan.is_file() and plan not in found:
                 found.append(plan)
     return found
+
+
+def plan_in_use(workspace: Path) -> Path:
+    """The plan file this area works from.
+
+    An unmarked slot can have its only plan at the slot root, where the context
+    finds it although queue_dir() names the workspace clone.
+    """
+    workspace = _workspace_of(Path(workspace).absolute())
+    home = queue_dir(workspace) / ".plan"
+    if not home.is_file():
+        area = area_root(workspace)
+        if area is not None and (area / ".plan").is_file():
+            return area / ".plan"
+    return home
+
+
+def other_plans(workspace: Path) -> list[Path]:
+    """Plan files of this area other than the one in use."""
+    workspace = _workspace_of(Path(workspace).absolute())
+    used = plan_in_use(workspace).resolve()
+    return [plan for plan in _area_plans(workspace) if plan.resolve() != used]
 
 
 def competing_plans(workspace: Path) -> list[Path]:

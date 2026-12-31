@@ -167,12 +167,12 @@ def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
     that carries on makes the two differ further. Nothing is chosen here:
     the stop names both files and the command that merges them.
     """
-    from queue_io import competing_plans, queue_dir
+    from queue_io import competing_plans, plan_in_use
     workspace = Path(args.get("workspace", "."))
     others = competing_plans(workspace)
     if not others:
         return [], False
-    home = queue_dir(workspace) / ".plan"
+    home = plan_in_use(workspace)
     script = Path(__file__).resolve().parent / "queue_home.py"
     return ["ACTION=stop", "STOP_REASON=competing_plans", f"PLAN_IN_USE={home}",
             *[f"OTHER_PLAN={plan}" for plan in others],

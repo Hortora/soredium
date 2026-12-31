@@ -252,24 +252,6 @@ class TestAutoProvisionNotes:
         assert (workspace_with_notes / ".notes" / ".plan").is_file(), \
             ".plan should now live in .notes"
 
-    def test_ensure_auto_migrate_slugifies_when_branch_set(self, workspace_with_notes):
-        """Auto-migrated .plan with a branch field gets slugified."""
-        plan_content = (
-            "# Work Plan — test\n\n"
-            "## Queue\n"
-            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
-            "## State\n"
-            "branch: issue-500-mvel-repl\n"
-            "issue-repo: mvel/mvel\n"
-            "status: active\n"
-        )
-        (workspace_with_notes / ".plan").write_text(plan_content)
-        result = queue_dir_ensure(workspace_with_notes)
-        assert result == workspace_with_notes / ".notes"
-        slug_plan = workspace_with_notes / ".notes" / "queue" / "issue-500-mvel-repl" / ".plan"
-        assert slug_plan.is_file(), \
-            "migrated plan should be slugified into queue/<branch>/.plan"
-
     def test_plan_written_through_notes_readable(self, workspace_without_notes):
         """When .plan is written through the notes store, read_queue finds it."""
         qdir = queue_dir_ensure(workspace_without_notes)

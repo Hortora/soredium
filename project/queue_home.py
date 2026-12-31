@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from queue_io import (ROOT_QUEUE_MARKER, area_root, queue_dir, read_queue,  # noqa: E402,F401
                       root_queue_area)
 from git_util import git  # noqa: E402
-from queue_path import ACTIVE_SLUG_FILE, _has_notes_store, _workspace_of, other_plans  # noqa: E402
+from queue_path import ACTIVE_SLUG_FILE, _has_notes_store, _workspace_of, other_plans, plan_in_use  # noqa: E402
 
 MARKER = ROOT_QUEUE_MARKER
 
@@ -254,7 +254,7 @@ def merge(path: Path | str, drop: tuple[str, ...] = (), apply: bool = False) -> 
 
     workspace = _workspace_of(Path(path).absolute())
     owner = root_queue_area(workspace) or workspace
-    home = queue_dir(workspace) / ".plan"
+    home = plan_in_use(workspace)
     others = other_plans(workspace)
     notes = owner / ".notes" if _has_notes_store(owner) else None
     fixed = (notes or owner) / ".plan"
@@ -401,7 +401,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     print(f"AREA={area}")
     print(f"USES_ROOT_QUEUE={'yes' if uses_root(area) else 'no'}")
-    in_use = queue_dir(area) / ".plan"
+    in_use = plan_in_use(area)
     print(f"PLAN_IN_USE={in_use if in_use.is_file() else 'none'}")
     for plan in other_plans(area):
         print(f"OTHER_PLAN={plan}")
