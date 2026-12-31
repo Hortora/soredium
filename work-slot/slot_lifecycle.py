@@ -789,23 +789,19 @@ def merge_slot(family_root: Path, slot_num: int) -> int:
 
 
 def _has_active_plan(slot_dir: Path) -> str | None:
-    """Check if any repo in the slot has an active .plan. Returns the path or None."""
-    for sub in sorted(slot_dir.iterdir()):
-        if not sub.is_dir():
-            continue
-        plan_file = sub / ".plan"
-        if not plan_file.exists():
-            continue
+    """The plan of this slot that has an active item, or None.
+
+    Reads the plans the slot really uses: its root, its notes store, and its
+    clones when it is not marked as using its root queue (#721).
+    """
+    from plan_manager import flatten_leaves, parse_plan
+    from queue_path import slot_plans
+    for plan in slot_plans(slot_dir):
         try:
-            content = plan_file.read_text()
-            for line in content.splitlines():
-                stripped = line.strip()
-                if stripped.startswith("state:"):
-                    state = stripped.split(":", 1)[1].strip()
-                    if state in ("active", "scaffolded", "transitioning"):
-                        return str(plan_file)
-        except OSError:
-            continue
+            if any(leaf.active and not leaf.completed for leaf in flatten_leaves(parse_plan(plan))):
+                return str(plan)
+        except (OSError, ValueError):
+            return str(plan)        # unreadable: never a reason to archive it
     return None
 
 

@@ -2202,7 +2202,7 @@ class TestStripInheritedQueue:
 
 
 class TestCreateSlotQueueRoot:
-    """Refs #636: create_slot must set up .queue-root so queue I/O goes to slot root."""
+    """Refs #636: create_slot must set up .plan-root so queue I/O goes to slot root."""
 
     @patch("slot_lifecycle.run_cmd")
     def test_create_slot_writes_queue_root(self, mock_cmd, tmp_path):
@@ -2227,8 +2227,8 @@ class TestCreateSlotQueueRoot:
             )
 
         slot_dir = family / "slots" / str(result["slot_number"])
-        assert (slot_dir / ".queue-root").exists(), \
-            "create_slot must write .queue-root at slot root"
+        assert (slot_dir / ".plan-root").exists(), \
+            "create_slot must write .plan-root at slot root"
 
 
 class TestProcessArchiveRequests:

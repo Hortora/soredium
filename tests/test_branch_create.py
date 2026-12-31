@@ -808,7 +808,7 @@ class TestSlotReentryCleanup:
         branch_create._slot_reentry_cleanup(slot_dir)
         assert not (wksp / ".close-progress").exists()
         assert not (wksp / ".artifacts-promoted").exists()
-        assert not (wksp / ".plan").exists()
+        assert (wksp / ".plan").exists(), "a plan is never cleared as a stale marker (#721)"
         captured = capsys.readouterr()
         assert "CLEARED_STALE=" in captured.out
 
@@ -843,6 +843,7 @@ class TestSlotReentryCleanup:
         wksp = slot_dir / "wsp-work"
         wksp.mkdir()
         (wksp / ".plan").write_text("# Plan\n\n## State\nstate: closing:promoted\n\n## Queue\n")
+        (wksp / ".close-progress").write_text("step=promote\n")
         branch_create._slot_reentry_cleanup(slot_dir)
         captured = capsys.readouterr()
         assert "WARN=stuck_close_state" in captured.out
@@ -881,7 +882,7 @@ class TestSlotReentryCleanup:
 
         assert not (slot_dir / ".landed").exists()
         assert not (slot_dir / ".phase-a-complete").exists()
-        assert not (wksp / ".plan").exists()
+        assert (wksp / ".plan").exists(), "a plan is never cleared as a stale marker (#721)"
         assert not (wksp / ".close-progress").exists()
         assert not (wksp / ".close-report.json").exists()
         assert not (wksp / ".land-ledger.jsonl").exists()
@@ -889,7 +890,7 @@ class TestSlotReentryCleanup:
 
         captured = capsys.readouterr()
         assert "SLOT_REENTRY=yes PREV_STATE=landed" in captured.out
-        assert captured.out.count("CLEARED_STALE=") == 7
+        assert captured.out.count("CLEARED_STALE=") == 6
 
 
 class TestCommitScaffoldNothingToCommit:

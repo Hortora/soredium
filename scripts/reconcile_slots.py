@@ -99,32 +99,17 @@ def _read_slot_state(slot_dir: Path) -> str | None:
 
 
 def _check_plan_complete(slot_dir: Path) -> bool:
-    """Check if a .plan exists in the slot and all issues are done."""
-    for sub in slot_dir.iterdir():
-        if not sub.is_dir():
-            continue
-        plan = sub / ".plan"
-        if not plan.exists():
-            continue
-        content = plan.read_text()
-        in_queue = False
-        has_items = False
-        all_done = True
-        for line in content.splitlines():
-            if line.startswith("## Queue"):
-                in_queue = True
-                continue
-            if in_queue and line.startswith("## "):
-                break
-            if in_queue and line.strip().startswith("- "):
-                has_items = True
-                if "← active" in line:
-                    all_done = False
-                elif line.strip().startswith("- [ ]"):
-                    all_done = False
-        if has_items and all_done:
-            return True
-    return False
+    """Whether the slot has a plan and every item in all of its plans is done."""
+    for name in ("project", "work-slot"):
+        directory = str(Path(__file__).resolve().parent.parent / name)
+        if directory not in sys.path:
+            sys.path.append(directory)
+    from plan_manager import flatten_leaves, parse_plan
+    from queue_path import slot_plans
+    leaves = []
+    for plan in slot_plans(slot_dir):
+        leaves += flatten_leaves(parse_plan(plan))
+    return bool(leaves) and all(leaf.completed for leaf in leaves)
 
 
 def _scan_disk(family_root: Path) -> dict[int, dict]:

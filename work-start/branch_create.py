@@ -146,7 +146,7 @@ def _follow_canonical(repo: str) -> None:
 _SLOT_ROOT_MARKERS = [".landed", ".phase-a-complete", ".execute-progress"]
 
 _WORKSPACE_MARKERS = [
-    ".plan", ".close-progress", ".close-report.json",
+    ".close-progress", ".close-report.json",
     ".close-log.jsonl", ".wrap-log.jsonl",
     ".land-ledger.jsonl", ".artifacts-promoted",
 ]
@@ -159,6 +159,8 @@ def _slot_reentry_cleanup(slot_dir: Path) -> None:
     1. Orient — detect previous lifecycle state and print summary
     2. Validate — check for stuck/conflicting state
     3. Self-heal — clear all stale markers so new work starts clean
+
+    A plan is never one of them: it may be the slot's live queue (#721).
     """
     if not slot_dir.is_dir() or "/slots/" not in str(slot_dir):
         return
@@ -188,8 +190,6 @@ def _slot_reentry_cleanup(slot_dir: Path) -> None:
         prev_state = "partial-close"
     elif any(".close-progress" in m for m in prev_markers):
         prev_state = "interrupted-close"
-    elif any(".plan" in m for m in prev_markers):
-        prev_state = "stale-scaffold"
 
     print(f"SLOT_REENTRY=yes PREV_STATE={prev_state} MARKERS={len(prev_markers)}")
 

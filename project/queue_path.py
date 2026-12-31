@@ -299,6 +299,17 @@ def other_plans(workspace: Path) -> list[Path]:
     return [plan for plan in _area_plans(workspace) if plan.resolve() != used]
 
 
+def slot_plans(slot_dir: Path) -> list[Path]:
+    """Every plan that may hold a slot's own work. Without the marker that
+    includes its clones' plans, where such a slot can keep its queue."""
+    slot_dir = Path(slot_dir).absolute()
+    found = _area_plans(slot_dir)
+    if root_queue_area(slot_dir) is None:
+        found += [sub / ".plan" for sub in sorted(slot_dir.iterdir())
+                  if sub.is_dir() and (sub / ".plan").is_file()]
+    return found
+
+
 def competing_plans(workspace: Path) -> list[Path]:
     """Other plan files of this area that still list open items (#721)."""
     return [plan for plan in other_plans(workspace) if has_open_items(plan)]

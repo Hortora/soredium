@@ -284,13 +284,13 @@ class TestTargetExists:
 
 class TestLifecycleFilesPreserved:
     def test_inherited_queue_migrated_to_notes_store(self, tmp_path):
-        """Canonical project has .queue committed -> clone's notes store
-        holds the queue in .notes/.queue."""
+        """Canonical project has .plan committed -> clone's notes store
+        holds the queue in .notes/.plan."""
         family = tmp_path / "family"
         family.mkdir()
         (family / "slots").mkdir()
         canonical = init_repo(family / "engine")
-        (canonical / ".queue").write_text("- [ ] hortora/engine#1 — first\n\n## State\nbranch: main\nissue-repo: hortora/engine\nstatus: active\n")
+        (canonical / ".plan").write_text("- [ ] hortora/engine#1 — first\n\n## State\nbranch: main\nissue-repo: hortora/engine\nstatus: active\n")
         _git(canonical, "add", ".")
         _git(canonical, "commit", "-m", "add queue")
         from clone_manager import create_clone
@@ -337,7 +337,7 @@ class TestCLIMissingArgs:
 
 
 class TestCloneQueueInNotesStore:
-    """Clone queue lives in the project's notes store (.notes/.queue)."""
+    """Clone queue lives in the project's notes store (.notes/.plan)."""
 
     QUEUE = ("- [x] o/r#1 — Done\n- [ ] o/r#2 — Next\n\n"
              "## State\nbranch: \nissue-repo: O/r\nstatus: active\n")
@@ -347,7 +347,7 @@ class TestCloneQueueInNotesStore:
         family.mkdir()
         canonical = init_repo(family / "engine")
         if queue_text is not None:
-            (canonical / ".queue").write_text(queue_text)
+            (canonical / ".plan").write_text(queue_text)
             _git(canonical, "add", ".")
             _git(canonical, "commit", "-m", "queue")
         return family

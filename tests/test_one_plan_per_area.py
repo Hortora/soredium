@@ -438,7 +438,7 @@ def test_a_recovered_plan_never_replaces_one_in_use(slot):
     done = _recover("carry-forward", workspace)
     assert done.returncode == 1
     assert "ERROR=plan_exists" in done.stdout
-    assert "o/proj#9" in home.read_text() and "o/proj#1" not in home.read_text()
+    assert items_of(home) == [("o/proj#9", False, True)]
     assert (workspace / ".orphaned-plan").exists()
 
 
@@ -471,3 +471,47 @@ def test_create_slot_passes_the_title_on(tmp_path, monkeypatch):
     except KeyError:
         pass          # the stub's result is only as long as the call needs
     assert seen["title"] == "Fix the thing"
+
+
+@pytest.mark.parametrize("marked", [True, False], ids=["marked", "unmarked"])
+def test_starting_a_branch_never_deletes_a_plan(slot, marked):
+    """Re-entering a slot cleared `.plan` from its clones as a stale marker,
+    also when that was the slot's live queue."""
+    import branch_create
+    if not marked:
+        (slot / ".plan-root").unlink()
+    plan = slot / "proj" / ".plan"
+    plan.write_text(plan_text("- [ ] o/proj#1 \u2014 one \u2190 active\n- [ ] o/proj#2 \u2014 two"))
+    before = plan.read_text()
+    (slot / "proj" / ".close-progress").write_text("x")
+    branch_create._slot_reentry_cleanup(slot)
+    assert plan.read_text() == before
+    assert not (slot / "proj" / ".close-progress").exists()
+
+
+@pytest.mark.parametrize("where", ["root", "notes", "slug"])
+def test_a_slot_with_an_active_item_is_seen_as_in_progress(slot, where):
+    import slot_lifecycle
+    text = plan_text("- [ ] o/proj#1 \u2014 one \u2190 active")
+    if where == "root":
+        plan = slot / ".plan"
+        plan.write_text(text)
+    else:
+        plan = with_flat(slot, text) if where == "notes" else with_slug(slot, text)
+    assert slot_lifecycle._has_active_plan(slot) == str(plan)
+
+
+def test_a_finished_slot_and_an_inherited_plan_are_not_in_progress(slot):
+    import slot_lifecycle
+    with_flat(slot, plan_text("- [x] o/proj#1 \u2014 one"))
+    (slot / "proj" / ".plan").write_text(plan_text("- [ ] o/other#7 \u2014 not ours \u2190 active"))
+    assert slot_lifecycle._has_active_plan(slot) is None
+
+
+def test_reconciling_slots_reads_the_plan_the_slot_uses(slot):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import reconcile_slots
+    plan = with_flat(slot, plan_text("- [x] o/proj#1 \u2014 one"))
+    assert reconcile_slots._check_plan_complete(slot) is True
+    plan.write_text(plan_text("- [ ] o/proj#1 \u2014 one \u2190 active"))
+    assert reconcile_slots._check_plan_complete(slot) is False

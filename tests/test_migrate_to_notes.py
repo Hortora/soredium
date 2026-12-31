@@ -56,8 +56,8 @@ def _make_clone(tmp_path):
 
     (clone_root / ".slot").write_text("# Slot\n\n## Repos\n- myrepo (primary)\n")
     (clone_root / ".permanent").touch()
-    (clone_root / ".queue-root").write_text("# queue at root\n")
-    (clone_root / ".queue").write_text("- [ ] hortora/myrepo#1 — first issue\n\n## State\nbranch: main\nissue-repo: hortora/myrepo\nstatus: active\n")
+    (clone_root / ".plan-root").write_text("# queue at root\n")
+    (clone_root / ".plan").write_text("- [ ] hortora/myrepo#1 — first issue\n\n## State\nbranch: main\nissue-repo: hortora/myrepo\nstatus: active\n")
 
     return clone_root, project, workspace
 
@@ -70,7 +70,7 @@ class TestMigrate:
         assert any("WOULD" in a for a in actions)
         assert not (project / ".notes").exists()
         assert (project / "wksp").is_symlink()
-        assert (clone_root / ".queue-root").exists()
+        assert (clone_root / ".plan-root").exists()
 
     def test_full_migration(self, tmp_path):
         clone_root, project, workspace = _make_clone(tmp_path)
@@ -81,16 +81,16 @@ class TestMigrate:
         from notes_store import NotesStore
         store = NotesStore(project)
         assert store.available
-        assert (store.path / ".queue").exists()
+        assert (store.path / ".plan").exists()
 
-        content = store.read(".queue")
+        content = store.read(".plan")
         assert "hortora/myrepo#1" in content
 
         assert not (project / "wksp").exists()
-        assert not (clone_root / ".queue-root").exists()
+        assert not (clone_root / ".plan-root").exists()
 
         # original queue stays at clone root
-        assert (clone_root / ".queue").exists()
+        assert (clone_root / ".plan").exists()
         # workspace clone stays on disk
         assert workspace.is_dir()
 
@@ -104,8 +104,8 @@ class TestMigrate:
 
     def test_no_queue_to_migrate(self, tmp_path):
         clone_root, project, workspace = _make_clone(tmp_path)
-        (clone_root / ".queue").unlink()
-        (clone_root / ".queue-root").unlink()
+        (clone_root / ".plan").unlink()
+        (clone_root / ".plan-root").unlink()
         from migrate_to_notes import migrate
         actions = migrate(project)
         assert any("no queue found" in a for a in actions)
