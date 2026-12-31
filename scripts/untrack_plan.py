@@ -49,8 +49,31 @@ def _branches_with_plan(repo: Path) -> list[str]:
 
 
 def _has_uncommitted(repo: Path) -> bool:
+    """Check for uncommitted changes, ignoring .plan-related state.
+
+    An untracked .plan or a staged .plan deletion is exactly what this
+    migration produces/cleans — not a reason to refuse.
+    """
     r = _git(repo, "status", "--porcelain")
-    return bool(r.stdout.strip())
+    if not r.stdout.strip():
+        return False
+    for line in r.stdout.rstrip("\n").splitlines():
+        filename = line[3:].strip()
+        if filename == ".plan":
+            continue
+        return True
+    return False
+
+
+def _clean_residual_plan(repo: Path) -> str | None:
+    """Remove a residual .plan from the working directory if present."""
+    plan = repo / ".plan"
+    if plan.exists():
+        r = _git(repo, "ls-files", ".plan")
+        if not (r.returncode == 0 and r.stdout.strip()):
+            plan.unlink()
+            return "removed residual .plan from working directory"
+    return None
 
 
 def _find_slot_dirs(root: Path) -> list[Path]:
@@ -112,6 +135,12 @@ def fix(repo: Path, dry_run: bool = False) -> list[str]:
 
     if not (repo / ".git").exists():
         return [f"ERROR: {repo} is not a git repository"]
+
+    # Clean residual .plan from a prior partial run
+    if not dry_run:
+        cleaned = _clean_residual_plan(repo)
+        if cleaned:
+            actions.append(cleaned)
 
     if _has_uncommitted(repo):
         return [f"ERROR: {repo} has uncommitted changes — commit or stash first"]
