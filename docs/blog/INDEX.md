@@ -21,3 +21,4 @@
 | [2026-12-29-mdp01-the-number-that-wins.md](2026-12-29-mdp01-the-number-that-wins.md) | 2026-12-29 | Concrete numbers beat abstract principles — adds depth assessment to diary form to calibrate entry length and diagram count to session richness |
 | [2026-12-29-mdp02-the-plan-that-shouldnt-be-there.md](2026-12-29-mdp02-the-plan-that-shouldnt-be-there.md) | 2026-12-29 | Defense-in-depth fix for .plan files being committed to project repos — three layers, adversarial verification, circuit breaker for done item accumulation |
 | [2026-12-30-mdp02-the-pointer-that-vanishes.md](2026-12-30-mdp02-the-pointer-that-vanishes.md) | 2026-12-30 | Pause/resume loses the active queue slug pointer — timing of the read matters more than the logic |
+| [2026-12-31-co02-testing-the-queue-slug-invariant.md](2026-12-31-co02-testing-the-queue-slug-invariant.md) | 2026-12-31 | Integration tests for queue slug resolution — why the branch-switching invariant needs real git repos |
