@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 280">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 12px; fill: #1a1a2e; }
+    .title { font-size: 14px; font-weight: bold; }
+    .gate { rx: 4; ry: 4; stroke-width: 1.5; }
+    .keep { fill: #e8f4f8; stroke: #4a90a4; }
+    .new { fill: #e8f8e8; stroke: #27ae60; }
+    .after { fill: #f0f0f5; stroke: #7f8c8d; }
+    .arrow { stroke: #555; stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+    .num { font-size: 10px; fill: #888; }
+  </style>
+  <defs>
+    <marker id="ah" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <path d="M0,0 L7,2.5 L0,5 Z" fill="#555"/>
+    </marker>
+  </defs>
+
+  <text x="350" y="20" text-anchor="middle" class="title">Gate order in work.py main()</text>
+
+  <!-- Gate 1 -->
+  <text x="18" y="62" class="num">1</text>
+  <rect x="30" y="45" width="110" height="32" class="gate keep"/>
+  <text x="85" y="66" text-anchor="middle">clone_guard</text>
+  <line x1="140" y1="61" x2="155" y2="61" class="arrow"/>
+
+  <!-- Gate 2 -->
+  <text x="158" y="62" class="num">2</text>
+  <rect x="168" y="45" width="110" height="32" class="gate keep"/>
+  <text x="223" y="66" text-anchor="middle">branch_check</text>
+  <line x1="278" y1="61" x2="293" y2="61" class="arrow"/>
+
+  <!-- Gate 3 -->
+  <text x="296" y="62" class="num">3</text>
+  <rect x="306" y="45" width="110" height="32" class="gate keep"/>
+  <text x="361" y="66" text-anchor="middle">alignment</text>
+  <line x1="416" y1="61" x2="431" y2="61" class="arrow"/>
+
+  <!-- Gate 4 — NEW -->
+  <text x="434" y="62" class="num">4</text>
+  <rect x="444" y="45" width="130" height="32" class="gate new"/>
+  <text x="509" y="66" text-anchor="middle" font-weight="bold">state_assertions</text>
+  <line x1="574" y1="61" x2="589" y2="61" class="arrow"/>
+
+  <!-- Gate 5 -->
+  <text x="592" y="62" class="num">5</text>
+  <rect x="602" y="45" width="80" height="32" class="gate after"/>
+  <text x="642" y="58" text-anchor="middle">move_on</text>
+  <text x="642" y="70" text-anchor="middle">_gate</text>
+
+  <!-- Row 2 -->
+  <line x1="642" y1="77" x2="642" y2="100" class="arrow"/>
+
+  <text x="18" y="122" class="num">6</text>
+  <rect x="30" y="105" width="110" height="32" class="gate after"/>
+  <text x="85" y="126" text-anchor="middle">route</text>
+  <line x1="140" y1="121" x2="155" y2="121" class="arrow"/>
+
+  <text x="158" y="122" class="num">7</text>
+  <rect x="168" y="105" width="130" height="32" class="gate after"/>
+  <text x="233" y="126" text-anchor="middle">empty_branch</text>
+  <line x1="298" y1="121" x2="313" y2="121" class="arrow"/>
+
+  <text x="316" y="122" class="num">8</text>
+  <rect x="326" y="105" width="130" height="32" class="gate after"/>
+  <text x="391" y="126" text-anchor="middle">seq_preflight</text>
+  <line x1="456" y1="121" x2="471" y2="121" class="arrow"/>
+
+  <text x="474" y="122" class="num">9</text>
+  <rect x="484" y="105" width="110" height="32" class="gate after"/>
+  <text x="539" y="126" text-anchor="middle">begin_run</text>
+  <line x1="594" y1="121" x2="609" y2="121" class="arrow"/>
+
+  <rect x="615" y="105" width="70" height="32" class="gate after"/>
+  <text x="650" y="126" text-anchor="middle">pipeline</text>
+
+  <!-- Legend -->
+  <rect x="30" y="170" width="16" height="16" class="gate keep"/>
+  <text x="52" y="183">Unchanged</text>
+
+  <rect x="130" y="170" width="16" height="16" class="gate new"/>
+  <text x="152" y="183">New (#717) — replaces apply_reconciliation</text>
+
+  <rect x="400" y="170" width="16" height="16" class="gate after"/>
+  <text x="422" y="183">Downstream (unchanged)</text>
+
+  <!-- Audit bypass note -->
+  <text x="350" y="220" text-anchor="middle" font-size="11" fill="#555">work audit bypasses all gates — runs assertions directly and reports without stopping</text>
+</svg>
