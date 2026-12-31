@@ -216,11 +216,8 @@ class TestAutoProvisionNotes:
         result2 = queue_dir_ensure(workspace_without_notes)
         assert result1 == result2 == workspace_without_notes / ".notes"
 
-    def test_ensure_with_existing_plan_returns_workspace(self, workspace_without_notes):
-        """When .plan already exists at workspace root, queue_dir_ensure returns workspace.
-
-        Migration of existing .plan is a separate operation (migrate_plan_to_notes).
-        """
+    def test_ensure_with_existing_plan_no_notes_returns_workspace(self, workspace_without_notes):
+        """When .plan exists at root and no notes store, queue_dir_ensure returns workspace."""
         plan_content = (
             "# Work Plan — test\n\n"
             "## Queue\n"
@@ -233,6 +230,45 @@ class TestAutoProvisionNotes:
         (workspace_without_notes / ".plan").write_text(plan_content)
         result = queue_dir_ensure(workspace_without_notes)
         assert result == workspace_without_notes
+
+    def test_ensure_auto_migrates_root_plan_when_notes_available(self, workspace_with_notes):
+        """When .plan exists at root and notes store is available, auto-migrate it.
+
+        A plan with no branch: field stays flat at .notes/.plan.
+        """
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        (workspace_with_notes / ".plan").write_text(plan_content)
+        result = queue_dir_ensure(workspace_with_notes)
+        assert result == workspace_with_notes / ".notes"
+        assert not (workspace_with_notes / ".plan").exists(), \
+            "root .plan should be removed after migration"
+        assert (workspace_with_notes / ".notes" / ".plan").is_file(), \
+            ".plan should now live in .notes"
+
+    def test_ensure_auto_migrate_slugifies_when_branch_set(self, workspace_with_notes):
+        """Auto-migrated .plan with a branch field gets slugified."""
+        plan_content = (
+            "# Work Plan — test\n\n"
+            "## Queue\n"
+            "- [ ] mvel/mvel#500 — MVEL REPL ← active\n\n"
+            "## State\n"
+            "branch: issue-500-mvel-repl\n"
+            "issue-repo: mvel/mvel\n"
+            "status: active\n"
+        )
+        (workspace_with_notes / ".plan").write_text(plan_content)
+        result = queue_dir_ensure(workspace_with_notes)
+        assert result == workspace_with_notes / ".notes"
+        slug_plan = workspace_with_notes / ".notes" / "queue" / "issue-500-mvel-repl" / ".plan"
+        assert slug_plan.is_file(), \
+            "migrated plan should be slugified into queue/<branch>/.plan"
 
     def test_plan_written_through_notes_readable(self, workspace_without_notes):
         """When .plan is written through the notes store, read_queue finds it."""

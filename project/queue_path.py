@@ -224,11 +224,21 @@ def queue_dir_ensure(workspace: Path) -> Path:
     Use this on write paths (creating a new .plan) to prevent .plan from
     landing in a project root where it would be committed.  Read paths
     should use queue_dir() — which never mutates.
+
+    When a root .plan exists alongside an available notes store, migrates
+    it to .notes/.plan automatically — prevents cross-session conflicts
+    where one session removes .plan from git and another keeps writing to it.
     """
     workspace = _workspace_of(Path(workspace))
     qdir = queue_dir(workspace)
-    if qdir == workspace and not (workspace / ".plan").exists():
-        notes_path = _ensure_notes_for_git_repo(workspace)
-        if notes_path is not None:
-            return notes_path
+    if qdir == workspace:
+        if (workspace / ".plan").exists() and _has_notes_store(workspace):
+            if _migrate_plan_to_notes(workspace):
+                notes = workspace / ".notes"
+                migrate_flat_plan_to_slug(workspace)
+                return notes
+        elif not (workspace / ".plan").exists():
+            notes_path = _ensure_notes_for_git_repo(workspace)
+            if notes_path is not None:
+                return notes_path
     return qdir
