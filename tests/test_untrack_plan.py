@@ -215,6 +215,24 @@ class TestFix:
         assert result.returncode == 0
         assert "no branches with .plan" in result.stdout
 
+    def test_multiple_branches_no_checkout_conflict(self, tmp_path: Path) -> None:
+        """After untracking on one branch, checkout of next branch must not fail."""
+        _, repo = _make_slot(tmp_path, "slot1", "project")
+        _create_branch_with_plan(repo, "feature-a")
+        _create_branch_with_plan(repo, "feature-b")
+        result = subprocess.run(
+            ["python3", "-I", str(SCRIPT), "fix", str(repo)],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0
+        assert "WARNING" not in result.stdout
+        assert "untracked .plan on feature-a" in result.stdout
+        assert "untracked .plan on feature-b" in result.stdout
+        # Verify both branches are clean
+        for branch in ["main", "feature-a", "feature-b"]:
+            ls = _git(repo, "ls-tree", "--name-only", branch, ".plan")
+            assert ".plan" not in ls.stdout, f".plan still tracked on {branch}"
+
     def test_gitignore_already_has_plan(self, tmp_path: Path) -> None:
         _, repo = _make_slot(tmp_path, "slot1", "project")
         (repo / ".gitignore").write_text(".plan\n")

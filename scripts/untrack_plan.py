@@ -138,6 +138,10 @@ def fix(repo: Path, dry_run: bool = False) -> list[str]:
                 actions.append("WOULD git rm --cached .plan on main")
             else:
                 _git(repo, "rm", "--cached", "-q", ".plan")
+                # Remove from working directory so checkout of other branches succeeds
+                plan_file = repo / ".plan"
+                if plan_file.exists():
+                    plan_file.unlink()
                 actions.append("untracked .plan on main")
 
         # Add .plan to .gitignore
@@ -182,6 +186,10 @@ def fix(repo: Path, dry_run: bool = False) -> list[str]:
 
         if _is_plan_tracked(repo):
             _git(repo, "rm", "--cached", "-q", ".plan")
+            # Remove from working directory so checkout of next branch succeeds
+            plan_file = repo / ".plan"
+            if plan_file.exists():
+                plan_file.unlink()
             r = _git(repo, "diff", "--cached", "--quiet")
             if r.returncode != 0:
                 _git(repo, "commit", "-m",
