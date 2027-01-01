@@ -177,6 +177,12 @@ run `work skip`, `work defer`, or `work defer remove=yes`.
 **`ACTION=error`** — Report `ERROR=` and `DETAIL=`. If `RETRY=` is
 present, re-run the same command.
 
+**`UNPUBLISHED=<repo> commits=N`** — on a command's first call: landed work
+that GitHub does not have. Tell the user in one sentence which repo and how
+many commits. `behind=M` means GitHub also has commits that repo lacks; the
+next `work end` brings the two together before it lands anything. `work end`
+publishes its own repos; otherwise never publish without the user saying so.
+
 **`ACTION=user_input`** — A judgment step failed repeatedly. Report
 `STEP=`, `REASON=` and `ATTEMPTS=` to the user and ask what to do.
 
@@ -241,7 +247,20 @@ python3 ~/.claude/skills/project/work.py <wrap|end> step_done=item_finished outc
 
 If a mechanical step fails the sequence stops with `ACTION=error` and `STEP=`.
 Fix what it names, then run the same command again: it resumes at that step.
-Do not carry on by hand. The `squash_review` step is a judgment step — it
+Do not carry on by hand. Three of these stops are about GitHub:
+
+- `STEP=land` saying a repo could not be brought up to date because of
+  uncommitted changes: somebody is working in that canonical checkout. Ask the
+  user; never commit, stash or discard it for them.
+- `STEP=land` naming a conflict with the remote: GitHub and the canonical repo
+  both changed the same files. Nothing was landed. Show the user the files and
+  agree the resolution; never rebase, reset or check out in a canonical repo.
+- `STEP=publish` or `STEP=publish_blog`: the work is landed on disk but is not
+  on GitHub. Say so first and plainly. Do not write the handoff as if the work
+  were finished. If it cannot be fixed now, `work wrap` writes the handoff, and
+  every later `work` command repeats that the work is unpublished.
+
+The `squash_review` step is a judgment step — it
 presents branches needing review via `ACTION=squash_review` with `BRANCHES=`.
 Read the handler and invoke `git-squash` on each branch, then report
 `step_done=squash_review`. Trivial branches (all-WIP, one substantive + WIP,

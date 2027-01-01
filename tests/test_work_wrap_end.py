@@ -259,17 +259,27 @@ class TestARetryResumesWhateverTheQueueNowSays:
 
 class TestReport:
 
-    def test_a_step_that_could_not_do_something_is_called_out(self, world):
+    def test_a_failed_publish_stops_and_a_rerun_retries_it(self, world):
+        """#730: 70 failed publishes were once followed by "work end complete"."""
+        good = g(world["project"], "remote", "get-url", "origin")
         g(world["project"], "remote", "set-url", "origin", str(world["project"] / "nowhere.git"))
         drive_to_item_finished(world, "end")
-        answer(world, "end", "item_finished", "finished=yes")
 
-        result = answer(world, "end", "handoff")
+        result = answer(world, "end", "item_finished", "finished=yes")
 
-        assert result["ACTION"] == "complete", result["_raw"]
-        assert "NOT_PUBLISHED" in result["STEP_PUBLISH"]
-        assert result["ATTENTION"].startswith("publish")
+        assert result["ACTION"] == "error" and result["STEP"] == "publish", result["_raw"]
+        assert result["ERROR"] == "not_published"
+        assert str(world["project"].resolve()) in result["DETAIL"]
         assert g(world["project"], "show", "main:code.txt") == "x", "landing still happened"
+
+        again = run(world, "end")
+        assert again["ACTION"] == "error" and again["STEP"] == "publish", again["_raw"]
+
+        g(world["project"], "remote", "set-url", "origin", good)
+        result = run(world, "end")
+        assert result["ACTION"] == "handoff", result["_raw"]
+        assert g(world["project_remote"], "rev-parse", "refs/heads/main") == \
+            g(world["project"], "rev-parse", "main")
 
     def test_a_clean_run_has_no_attention_line(self, world):
         drive_to_item_finished(world, "end")
@@ -513,6 +523,44 @@ class TestEndInANumberedSlot:
             assert str(slot["canonical"][name].resolve()) in first["SCOPE"]
         assert "unrelated" not in first["SCOPE"]
 
+    def test_a_canonical_someone_is_editing_stops_before_landing(self, slot, tmp_path):
+        canonical, remote = slot["canonical"]["agency"], slot["remotes"]["agency"]
+        commit(canonical, "stranded.txt")
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True)
+        commit(other, "theirs.txt")
+        g(other, "push", "-q", "origin", "main")
+        (canonical / "seed.txt").write_text("being edited")
+        main, work = g(canonical, "rev-parse", "main"), g(slot["clones"]["agency"], "rev-parse", BRANCH)
+
+        _, result = self._drive(slot)
+
+        assert result["ACTION"] == "error" and result["STEP"] == "land", result["_raw"]
+        assert "could not be brought up to date" in result["DETAIL"]
+        assert g(canonical, "rev-parse", "main") == main
+        assert (canonical / "seed.txt").read_text() == "being edited"
+        assert g(slot["clones"]["agency"], "rev-parse", BRANCH) == work, "not stamped"
+
+    def test_work_lands_on_top_of_github_and_the_stamp_is_true(self, slot, tmp_path):
+        """#730: GitHub moved, and canonical holds work it could not publish."""
+        canonical, remote = slot["canonical"]["agency"], slot["remotes"]["agency"]
+        commit(canonical, "stranded.txt")
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True)
+        commit(other, "theirs.txt")
+        g(other, "push", "-q", "origin", "main")
+
+        _, result = self._drive(slot)
+
+        assert result["ACTION"] == "handoff", result["_raw"]
+        assert g(remote, "log", "--format=%s", "-3", "main").splitlines() == [
+            "feat: agency-work.txt Refs O/r#1", "feat: stranded.txt Refs O/r#1",
+            "feat: theirs.txt Refs O/r#1"]
+        assert g(remote, "rev-list", "--merges", "--count", "main") == "0"
+        stamp = g(slot["clones"]["agency"], "log", "-1", "--format=%s", BRANCH)
+        assert stamp == f"chore: branch closed — landed as {g(remote, 'rev-parse', 'main')} on main"
+        assert g(slot["clones"]["agency"], "rev-parse", "main") == g(remote, "rev-parse", "main")
+
     def test_every_repo_of_the_slot_lands_and_is_published(self, slot):
         _, result = self._drive(slot)
         assert result["ACTION"] == "handoff", result["_raw"]
@@ -614,3 +662,37 @@ class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
         first = self._run(slot)
         assert first["ACTION"] == "review", first["_raw"]
         assert "issue-77-elsewhere" not in first["_raw"]
+
+
+class TestUnpublishedWorkIsAnnounced:
+    """#730: worked out from git on every command, never from a marker file."""
+
+    def test_landed_work_github_lacks_is_named(self, world):
+        g(world["project"], "checkout", "-q", "main")
+        commit(world["project"], "landed.txt")
+        g(world["project"], "checkout", "-q", BRANCH)
+        result = run(world, "wrap")
+        assert result["UNPUBLISHED"] == f"{world['project'].resolve()} commits=1"
+        assert result["ACTION"] == "review"
+
+    def test_a_split_is_named_with_how_far_behind(self, world, tmp_path):
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(world["project_remote"]), str(other)], check=True)
+        commit(other, "theirs.txt")
+        g(other, "push", "-q", "origin", "main")
+        g(world["project"], "checkout", "-q", "main")
+        commit(world["project"], "landed.txt")
+        g(world["project"], "checkout", "-q", BRANCH)
+        g(world["project"], "fetch", "-q", "origin")
+        result = run(world, "wrap")
+        assert result["UNPUBLISHED"] == f"{world['project'].resolve()} commits=1 behind=1"
+
+    def test_nothing_waiting_says_nothing(self, world):
+        assert "UNPUBLISHED" not in run(world, "wrap")
+
+    def test_it_is_said_once_per_command_not_once_per_step(self, world):
+        g(world["project"], "checkout", "-q", "main")
+        commit(world["project"], "landed.txt")
+        g(world["project"], "checkout", "-q", BRANCH)
+        run(world, "wrap")
+        assert "UNPUBLISHED" not in answer(world, "wrap", "review")

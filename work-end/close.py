@@ -8,8 +8,11 @@ committed state.
 Landing goes through project/canonical_sync.py: every branch ends on the
 canonical repo's base branch by fast-forward, on disk. Nothing is pushed here;
 publishing is `canonical_sync.py publish <repo>`, which the ceremony offers when
-canonical holds commits its remote lacks. Landing uses no network, and no
-checkout is switched while it runs.
+canonical holds commits its remote lacks. Before landing, each canonical repo is
+brought up to date with its remote (`canonical_sync.catch_up`), so work always
+lands on top of what the remote has; a conflict stops the ceremony with nothing
+landed, and a remote that cannot be reached is a warning. No checkout is
+switched while it runs.
 """
 from __future__ import annotations
 
@@ -544,33 +547,39 @@ def verify_landing_advanced(landed: dict) -> list[str]:
     return errors
 
 
+_STAMP_WARNINGS_SHOWN = 3
+
+
 def reconcile_stamps(workspace: Path) -> list[str]:
-    """Verify every closed branch's content is on the base branch.
+    """Name every closed branch whose recorded landing is not on a base branch.
 
-    Two checks per branch:
-    1. The landed SHA from the closure ref must be reachable from the base branch
-    2. The branch's actual content must be on the base branch (via landed_check)
-
-    Returns warning strings for branches that fail either check.
+    The commit is looked for in the canonical repos of this area, not in the
+    workspace alone: a workspace that is its own repo never holds the project's
+    commits. Returns warnings, the first few in full and the rest as a count.
     """
-    import landed_check
-
-    warnings: list[str] = []
     closed = closure_refs.list_closed(workspace)
     if not closed:
-        return warnings
-    base = _get_base_branch(workspace)
-    base_sha = _rev_parse(workspace, base)
-    if not base_sha:
-        return warnings
+        return []
+    canonicals: dict[str, canonical_sync.Canonical] = {}
+    for repo in [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]:
+        try:
+            canon = canonical_sync.locate(repo)
+        except SyncError:
+            continue
+        canonicals.setdefault(str(canon.repo), canon)
+    warnings: list[str] = []
     for branch in closed:
         sha = closure_refs.closed_sha(workspace, branch)
-        if not sha:
+        if not sha or any(_is_ancestor(c.repo, sha, c.base) for c in canonicals.values()):
             continue
-        if not _is_ancestor(workspace, sha, base):
-            warnings.append(
-                f"{branch}: stamp SHA {sha[:12]} is not reachable from {base} — "
-                f"the stamp disagrees with what is on main")
+        bases = ", ".join(sorted({c.base for c in canonicals.values()})) or "the base branch"
+        warnings.append(
+            f"{branch}: stamp SHA {sha[:12]} is not reachable from {bases} — "
+            f"the stamp disagrees with what is on main")
+    extra = len(warnings) - _STAMP_WARNINGS_SHOWN
+    if extra > 0:
+        warnings = warnings[:_STAMP_WARNINGS_SHOWN] + [
+            f"{extra} more closed branch(es) have a stamp SHA that is not reachable"]
     return warnings
 
 
@@ -1110,6 +1119,31 @@ def _purge_stale_pause_entries(workspace: Path, closed_branches: set[str]) -> No
             stack.purge_branches(stack_path, closed_branches)
 
 
+def catch_up_repos(workspace: Path, targets: list[CloseTarget],
+                   slot_root: Optional[Path]) -> list[Path]:
+    """The repos this ceremony is about to commit to or publish from.
+
+    Every repo it lands in and the workspace. Of a slot's other repos, only
+    those already holding unpublished commits: `work end` will publish them.
+    A slot's local workspace has no canonical repo and is never published, so
+    there is nothing to bring up to date; preflight has already refused a repo
+    to be landed that lacks one.
+    """
+    repos = [t.repo for t in targets]
+    others = [(workspace, True)] if (workspace / ".git").exists() else []
+    if slot_root is not None:
+        from slot_core import get_all_slot_repos
+        others += [(slot_root / name, False) for name in get_all_slot_repos(slot_root)]
+    for repo, always in others:
+        try:
+            canon = canonical_sync.locate(repo)
+        except SyncError:
+            continue
+        if always or canonical_sync.unpublished(canon):
+            repos.append(repo)
+    return repos
+
+
 # --- close orchestration ---
 
 def close(workspace: Path, land_active: bool = True) -> CloseResult:
@@ -1229,6 +1263,16 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     if pre["errors"]:
         return CloseResult(success=False, errors=list(dict.fromkeys(pre["errors"])))
 
+    # Last check, and the first thing that writes. After it nothing but a race
+    # can make the commits landed below be rewritten when they are published.
+    caught_up = canonical_sync.catch_up(catch_up_repos(workspace, targets, slot_root))
+    closure_refs.remap(workspace, caught_up.rebase_map)
+    landing_in = {str(canonical_sync.locate(t.repo).repo.resolve()) for t in targets}
+    refused = caught_up.errors + [f"{why}; nothing was landed"
+                                  for repo, why in caught_up.blocked.items() if repo in landing_in]
+    if refused:
+        return CloseResult(success=False, errors=refused)
+
     session_id = _generate_session_id()
     _write_close_state(workspace, {
         "step": "landing",
@@ -1241,7 +1285,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
 
     landed: dict[CloseTarget, str] = {}
     unpublished: dict[str, int] = {}
-    warnings: list[str] = []
+    warnings: list[str] = caught_up.warnings + list(caught_up.blocked.values())
     closed: list[str] = []
     closed_branches: dict[str, str] = {}
     active_landed = False

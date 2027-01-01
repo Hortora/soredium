@@ -42,7 +42,8 @@ If a change you are about to make conflicts with one of these, stop and ask the 
 | Permanent clone | `~/claude/<family>/clone/<repo>/`: one project clone with a local `wksp/` directory, plus `.slot` and `.permanent`. Never archived. Legacy clones may still have sibling workspace git clones; the close ceremony skips them |
 | Area of work | One slot, one clone, or one canonical workspace. The unit that owns a queue |
 | Queue | The list of issues for an area and its state (`.plan`; it was called `.queue` for a while in late 2026) |
-| Landing | Getting a branch's commits onto canonical's base branch, on disk, no network |
+| Landing | Getting a branch's commits onto canonical's base branch, on disk. `work end` brings canonical up to date with GitHub first |
+| Catching up | Putting canonical's base branch on top of GitHub's before anything lands on it (`canonical_sync.catch_up`) |
 | Publishing | Pushing canonical's base branch to GitHub |
 | Promotion | Writing artifacts (blog entries, specs, ADRs) directly into the project repo's `docs/` |
 | Stamp | An empty commit on a closed branch: `chore: branch closed — landed as <SHA> on <base>` |
@@ -303,7 +304,15 @@ Retired (#592): `project/lifecycle.py` and `project/work_chain.py` were deleted.
 4. For each branch: `hold` (canonical fetches the branch from the clone into a landing ref), `advance` (canonical's base ref moves by fast-forward), release, then the clone follows.
 5. Returns the new base SHA and how many commits canonical now has that the remote lacks.
 
-Canonical being ahead of its remote is normal: landed work waiting to be published.
+`land_all` itself uses no network. The ceremony calls `catch_up` before it (see 6.3), so the two never drift apart. `quick_fix.py` and `work pause` also land but do not catch up: their commits are settled by the next publish.
+
+Canonical being ahead of its remote is normal: landed work waiting to be published. Every `work` command names it on its first call (`UNPUBLISHED=<repo> commits=N`, with `behind=M` when GitHub has commits canonical lacks). That is read from git each time; there is no marker file to go stale.
+
+`catch_up(repos)` (`settle_base`, run before landing as well as when publishing, #730): fast-forwards canonical when it has nothing of its own, otherwise rebases its unpublished commits onto GitHub's. A conflict is an error and nothing in that repo changes. A `.plan` changed on both sides is a conflict too: it is that area's own queue, so neither copy is chosen (the automatic rule from #676 applies only to a branch being landed). A repo that cannot be moved for another reason, such as uncommitted changes in its checkout, stops the ceremony only when something is being landed in it; otherwise it is a warning and publishing stops on it. An unreachable remote is a warning, so landing works offline.
+
+**Rewritten commits.** A catch-up gives canonical's unpublished commits new SHAs. The old ones stay under `refs/soredium/rewritten/<old tip>`. A clone whose base branch holds only those old commits is behind, not diverged, and `follow` moves it. One with its own commits on top is ahead, and landing replays only its own (`_superseded_base`). Closure refs are remapped by the caller. Stamps are not: that is Hortora/soredium#723 and #728.
+
+**Resolving a conflict that stopped `work end`.** Show the user the files and agree how to resolve them. Do the rebase and the tests in a throwaway clone, never in canonical's checkout. Keep canonical's old base under `refs/backup/`, then, with the user's go-ahead, move it to the result and run `work end` again.
 
 `follow(repo)` reports how a clone's base branch relates to canonical: `current`, `fast-forward`, `diverged`, `blocked`. A **diverged** clone base (commits on both sides) is never replayed onto canonical; the ceremony reports it under `not_landed`.
 
@@ -314,7 +323,7 @@ Canonical being ahead of its remote is normal: landed work waiting to be publish
 1. Refuses if a repo is mid-rebase or mid-merge, or branches are misaligned.
 2. Reads the queue, builds one entry per done item plus the active one, resolves each to targets (repo, branch).
 3. Orders entries by what each branch was cut from; queue order only breaks ties.
-4. Preflight, then writes `.close-state`.
+4. Preflight, then `catch_up` for every repo it will land in, the workspace, and any repo of the slot that already holds unpublished commits. An error stops here with nothing landed and nothing stamped. Then writes `.close-state`.
 5. Lands each entry, stamps each branch, clears the base and review refs, marks the item complete.
 
 Note: squash review is a separate pipeline step (`squash_review`) before `land` (#599). By the time `close()` runs, it has already passed.
@@ -331,12 +340,14 @@ It never squashes, never pushes, never archives.
 | `refs/soredium/parent/<branch>` | `branch_base` | Branch it was stacked on |
 | `refs/squash-reviewed/<branch>` | `squash_marker.mark` (via `git-squash`) | Tip that was reviewed |
 | `refs/backup/<clone>/<branch>` | post-commit backup hook | Copy of a clone's branch held in canonical |
+| `refs/soredium/rewritten/<sha>` | `canonical_sync.settle_base` | Canonical's base branch before its unpublished commits were rebased. Never delete |
 | `refs/rescue/*` | by hand, before history rewrites | Never delete |
 | `.slot`, `.permanent`, `.plan-root`, `.landed`, `.clone-enabled`, `.workspace` | various | Area markers; see sections 2 and 5 |
 
 ### 6.5 Publishing
 
 - `canonical_sync.publish_base(repo)`: fetch, settle canonical's base onto the remote if it moved, push (never forced), mirror. Refuses a repo whose pre-push hook is the retired one and names `scripts/install_linear_pre_push.py`.
+- **A publish that fails stops `work end`** (`scope.py publish` exits 1, `ERROR=not_published`), after trying every covered repo. Running `work end` again retries from there. `publish_blog` does the same when entries were committed to a site but not pushed; the rerun finds them by the trailer of the commit, because by then they are no longer "missing" at the site. To end a session before the cause is fixed, use `work wrap`.
 - `scope.covered(workspace)` is the list of canonical repos one `work end` may publish. "Publish all" means that list and nothing else.
 - Blog routing: `~/.claude/blog-routing.yaml`, plus a workspace override (`soredium/blog-routing.yaml`). One resolution detail is not what a reader would assume and was the fix for a real mis-publish: a fallback rule applies only when no project rule matched at all, never in addition to one. An untyped entry is a note. Nothing reaches an organisation's site without a rule naming its project. Run the plan and read the destinations before publishing anything by hand.
 - The `publish_blog` step also refreshes already-published entries whose source changed. On 2026-11-20 that was 21 entries with repaired frontmatter.
@@ -381,7 +392,7 @@ Reviewing someone else's branch (another session's work): read the diff and run 
 
 Ordered by how much damage a mistake does.
 
-1. **Anything that writes to a canonical repo.** `advance`, `checked_out`, `publish_base`. A bug here affects every session on the machine.
+1. **Anything that writes to a canonical repo.** `advance`, `checked_out`, `catch_up`, `settle_base`, `publish_base`. A bug here affects every session on the machine.
 2. **Old slots.** `casehub/slots/207` holds a clone whose `main` has diverged from canonical by more than a thousand commits each way. The ceremony refuses to carry a diverged base, but any new "carry" or "catch up" logic must repeat that check.
 3. **Marked areas reaching inherited files.** A reviewer found four such paths after the first implementation (health checks, `plan_manager.detect`, state detection fallback, scaffold with `force=yes`). Three are fixed. Assume more exist in code that was not read: `plan_manager.py` CLI commands, handler markdown that tells a session which path to pass, `work_route.py`, `alignment_repair.py` (Hortora/soredium#584).
 4. **Shared root queue with no lock.** Two sessions in one switched slot do read-modify-write on the same file; the last writer wins (Hortora/soredium#579).
@@ -418,6 +429,7 @@ Read this as a list of mistakes not to repeat.
 | 88 of 200 recent commits were fixes, 57 lifecycle-specific. Patches fixed individual state disagreements but state was scattered across four stores (`.plan` State, `.plan` Queue, git branch state, `.work-progress`) with no cross-validation — each fix exposed a new gap | Validate at the point of mutation, not at the point of reading. `mark_done` now validates branch exists in git and rejects stamped branches. `advance`/`mark_done` set `status: drained` when the queue empties. Status values are validated on every `rewrite_plan`. `done` command refuses items that were never started (no branch). `build_context` scopes saved branch names to the current run key. Close ceremony rescue commit now fires for slots too (#668) |
 | A slot had two plans. The slug folder plan came from creation, the second from a skill step telling the session to write one, and a session queued work in the leftover, which no command read (#721) | Find who creates the second copy, and make writers refuse it. The resolver and its facade had 26 commits in two months without either |
 | 61 tests failed on `main` and each of the last 200 CI runs was red (measured 2026-12-31), so a real regression looked like the usual noise | Compare a run against `main` before calling a failure old. A red suite hides the next bug |
+| 70 failed publishes were followed by "work end complete" between 2026-11-20 and 2026-12-31, and 15 landed commits could not reach GitHub (#730). The publish step named the failure and exited 0; landing never looked at GitHub, so each one widened the gap | A step that could not do its job exits non-zero: a line in a report is not a stop. Bring the base up to date before adding to it, not after |
 | The guard against archiving a slot with work in progress looked only in its clones, after plans had moved to the root and `.notes` | When a file moves, search for every check that looked at its old place: a guard that finds nothing says "safe" |
 
 ---

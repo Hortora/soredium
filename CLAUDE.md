@@ -846,6 +846,9 @@ Hortora/soredium#515, and the slot-layout follow-on is #512.
    A canonical repo ahead of its remote is landed work awaiting publish: normal, not an error.
    Landing and publishing are separate: `work end` lands on disk, and
    `project/canonical_sync.py publish <repo>` pushes canonical's base branch when asked.
+   `work end` first brings canonical up to date with its remote (`canonical_sync.catch_up`):
+   fast-forward, or unpublished commits rebased on top. A conflict stops it before anything
+   lands. A failed publish stops it too; running it again retries the publish.
 4. **No direct squashes.** Squashing happens only through the `git-squash` skill, which
    records the tip it reviewed in `refs/squash-reviewed/<branch>`. `work-end/close.py`
    never squashes, and lands a multi-commit branch only when that record equals the

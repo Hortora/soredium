@@ -196,6 +196,33 @@ def apply_one_plan_gate(args: dict[str, str]) -> tuple[list[str], bool]:
             f"NEXT=show the user {repair} (a dry run), then repeat it with --apply once they agree"], True
 
 
+def unpublished_lines(args: dict[str, str]) -> list[str]:
+    """Landed work GitHub does not have, for each canonical repo of this area.
+
+    Read from git on a command's first call, never from a marker file, which
+    could be missing or out of date (#730). Uses what was last fetched: no network.
+    """
+    if args.get("step_done") or not args.get("workspace"):
+        return []
+    for entry in (str(Path(__file__).resolve().parent), str(_WORK_END_DIR)):
+        if entry not in sys.path:
+            sys.path.insert(0, entry)
+    import canonical_sync
+    lines = []
+    try:
+        import scope
+        for repo in scope.covered(Path(args["workspace"])):
+            canon = canonical_sync.locate(repo)
+            waiting = canonical_sync.unpublished(canon)
+            if waiting:
+                behind = canonical_sync.behind_remote(canon)
+                lines.append(f"UNPUBLISHED={canon.repo} commits={waiting}"
+                             + (f" behind={behind}" if behind else ""))
+    except Exception as error:      # a notice must never stop the command it precedes
+        lines.append(f"WARN=unpublished_work_not_checked detail={error}")
+    return lines
+
+
 def apply_clone_guard(args: dict[str, str]) -> tuple[list[str], bool]:
     """Present a decision when work is attempted in a canonical repo of a clone family.
 
@@ -1961,6 +1988,8 @@ def main() -> int:
     if stop:
         trace_stop(args, guard_lines)
         return 0
+    for line in unpublished_lines(args):
+        print(line)
     refused, stop = sequence_branch_check(args)
     for line in refused:
         print(line)

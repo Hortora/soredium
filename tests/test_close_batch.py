@@ -345,7 +345,7 @@ class TestLocalBaseAheadOfRemote:
         assert _subjects(proj, pre) == ["feat: b1 adds one.txt Refs #1"]
         assert _git(proj, "show", "main:local-only.txt").stdout == "x"
 
-    def test_remote_ahead_of_local_main_lands_without_fetching_it(self, repos, tmp_path):
+    def test_remote_ahead_of_local_main_is_brought_in_before_landing(self, repos, tmp_path):
         proj, ws = repos
         bare = _with_remote(tmp_path, proj)
         _branch(proj, "b1", {"one.txt": "1"})
@@ -359,13 +359,14 @@ class TestLocalBaseAheadOfRemote:
 
         result = _close(proj, ws)
 
-        # Landing is on disk: the remote's new commit arrives when publishing, not here.
+        # #730: canonical catches up with GitHub first, so the work lands on top.
         assert result.success, result.errors
         assert _git(proj, "show", "main:one.txt").stdout == "1"
-        assert _git(proj, "show", "main:remote-only.txt", check=False).returncode != 0
+        assert _git(proj, "show", "main:remote-only.txt").stdout == "r"
+        assert _git(proj, "rev-parse", "main~1").stdout == _git(bare, "rev-parse", "main").stdout
         assert _merge_commits(proj, "HEAD~1") == 0
 
-    def test_diverged_local_and_remote_base_lands_then_publish_settles_it(self, repos, tmp_path):
+    def test_split_local_and_remote_base_is_settled_before_landing(self, repos, tmp_path):
         proj, ws = repos
         bare = _with_remote(tmp_path, proj)
         _branch(proj, "b1", {"one.txt": "1"})
@@ -383,18 +384,117 @@ class TestLocalBaseAheadOfRemote:
 
         result = _close(proj, ws)
 
-        # Landing does not look at the remote; publishing puts the unpublished
-        # commits on top of what the remote gained.
+        # #730: the unpublished commit goes on top of what GitHub gained, then
+        # the branch lands on that. Publishing then has nothing left to rewrite,
+        # so the SHA the ceremony recorded is the one that is published.
         assert result.success, result.errors
-        assert _subjects(proj, pre) == ["feat: b1 adds one.txt Refs #1"]
+        assert pre != _git(proj, "rev-parse", "main~1").stdout.strip()
         import canonical_sync
         published = canonical_sync.publish_base(proj)
-        assert published.rebased == 2
+        assert published.rebased == 0
+        assert result.landed[proj.name] == _main(proj)
         assert _git(proj, "show", "main:remote-only.txt").stdout == "r"
         assert _git(proj, "show", "main:local-only.txt").stdout == "x"
         assert _git(proj, "show", "main:one.txt").stdout == "1"
         assert _git(bare, "rev-parse", "main").stdout.strip() == _main(proj)
         assert _git(proj, "rev-list", "--merges", "--count", "main").stdout.strip() == "0"
+
+    def test_the_record_of_an_earlier_landing_follows_the_rewrite(self, repos, tmp_path):
+        import closure_refs
+        proj, ws = repos
+        bare = _with_remote(tmp_path, proj)
+        _branch(proj, "b1", {"one.txt": "1"})
+        _queue(ws, [("test/repo#1", "b1")])
+        assert _close(proj, ws).success
+        first = closure_refs.closed_sha(ws, "b1")
+        assert first == _main(proj)
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", "--template=", str(bare), str(other)], check=True)
+        (other / "remote-only.txt").write_text("r")
+        _git(other, "add", ".")
+        _git(other, "commit", "-m", "feat: pushed by someone else Refs #9")
+        _git(other, "push", "-q", "origin", "main")
+        _branch(proj, "b2", {"two.txt": "2"})
+        _queue(ws, [("test/repo#2", "b2")])
+
+        assert _close(proj, ws).success
+
+        moved = closure_refs.closed_sha(ws, "b1")
+        assert moved != first
+        assert _git(proj, "merge-base", "--is-ancestor", moved, "main", check=False).returncode == 0
+        assert _git(proj, "log", "-1", "--format=%s", moved).stdout.strip() == "feat: b1 adds one.txt Refs #1"
+
+    def test_a_landing_record_is_checked_in_the_repo_that_holds_the_commit(self, repos):
+        """The workspace is a separate repo here: asking it about a project
+        commit would call every landing unreachable."""
+        import closure_refs
+        from close import reconcile_stamps
+        proj, ws = repos
+        _branch(proj, "b1", {"one.txt": "1"})
+        _queue(ws, [("test/repo#1", "b1")])
+        result = _close(proj, ws)
+        assert result.success and not any("not reachable" in w for w in result.warnings), result.warnings
+
+        _branch(proj, "never", {"never.txt": "n"})
+        stray = _git(proj, "rev-parse", "never").stdout.strip()
+        for n in range(5):
+            closure_refs.record(ws, f"lost-{n}", landed_sha=stray, base_branch="main")
+        with patch("close.discover_repo_topology",
+                   return_value=[(proj, "main", "direct", None, "origin", "")]):
+            warnings = reconcile_stamps(ws)
+        assert len(warnings) == 4 and "lost-0" in warnings[0] and "2 more" in warnings[-1]
+
+    def _split(self, tmp_path, repo, name):
+        """`repo` holds an unpublished commit and its remote gained another one."""
+        bare = tmp_path / f"{name}.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+        _git(repo, "remote", "add", "origin", str(bare))
+        _git(repo, "push", "-q", "origin", "main")
+        other = tmp_path / f"{name}-other"
+        subprocess.run(["git", "clone", "-q", "--template=", str(bare), str(other)], check=True)
+        (other / "theirs.txt").write_text("t")
+        _git(other, "add", ".")
+        _git(other, "commit", "-m", "feat: theirs Refs #9")
+        _git(other, "push", "-q", "origin", "main")
+        (repo / "edited.txt").write_text("committed")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "feat: ours Refs #9")
+        (repo / "edited.txt").write_text("being edited")
+
+    def test_uncommitted_work_in_a_repo_not_being_landed_does_not_stop_the_rest(self, repos, tmp_path):
+        proj, ws = repos
+        _branch(proj, "b1", {"one.txt": "1"})
+        _queue(ws, [("test/repo#1", "b1")])
+        self._split(tmp_path, ws, "ws")
+
+        result = _close(proj, ws)
+
+        assert result.success, result.errors
+        assert any("workspace" in w and "GitHub" in w for w in result.warnings), result.warnings
+        assert (ws / "edited.txt").read_text() == "being edited"
+
+    def test_a_conflict_with_the_remote_stops_before_anything_lands(self, repos, tmp_path):
+        proj, ws = repos
+        bare = _with_remote(tmp_path, proj)
+        _branch(proj, "b1", {"one.txt": "1"})
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", "--template=", str(bare), str(other)], check=True)
+        (other / "same.txt").write_text("theirs")
+        _git(other, "add", ".")
+        _git(other, "commit", "-m", "feat: theirs Refs #9")
+        _git(other, "push", "-q", "origin", "main")
+        (proj / "same.txt").write_text("ours")
+        _git(proj, "add", ".")
+        _git(proj, "commit", "-m", "feat: ours Refs #9")
+        main, tip = _main(proj), _git(proj, "rev-parse", "b1").stdout
+        _queue(ws, [("test/repo#1", "b1")])
+
+        result = _close(proj, ws)
+
+        assert not result.success
+        assert any("same.txt" in e for e in result.errors), result.errors
+        assert _main(proj) == main
+        assert _git(proj, "rev-parse", "b1").stdout == tip, "nothing landed, nothing stamped"
 
 
 class TestLandsOnDiskOnly:
@@ -469,7 +569,7 @@ class TestLandsOnDiskOnly:
         assert _git(proj, "ls-tree", "--name-only", "main", "--", ".close-state").stdout == ""
         assert (proj / "a.txt").exists()
 
-    def test_unreachable_remote_makes_no_difference_to_landing(self, published, tmp_path):
+    def test_unreachable_remote_still_lands_and_says_so(self, published, tmp_path):
         proj, ws, remote = published
         _git(proj, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
         _branch(proj, "issue-1-a", {"a.txt": "a"})
@@ -478,7 +578,7 @@ class TestLandsOnDiskOnly:
         result = _close(proj, ws)
 
         assert result.success, result.errors
-        assert result.warnings == []
+        assert any("could not be checked" in w for w in result.warnings), result.warnings
         assert _git(proj, "rev-parse", "main").stdout.strip() == result.landed["project"]
 
     def test_a_failed_landing_leaves_every_checkout_where_it_was(self, repos):

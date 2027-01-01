@@ -7,15 +7,18 @@ Rules this module enforces:
   3. Only canonical publishes: nothing is pushed to a remote from a slot clone.
 
 Landing and publishing are separate. Landing puts a branch on canonical's base
-branch, on disk. It never touches the network:
+branch, on disk. `land` and `land_all` never touch the network:
 
   rebase   the branch is rebased onto canonical base, where it is checked out or
            in a temporary worktree; canonical's own checkout is never switched
   hold     canonical takes the branch into refs/landing/<branch>
   advance  canonical's base branch fast-forwards to the held ref
 
+Before a ceremony lands anything it calls `catch_up`, which does the fetch and
+settle steps below, so work lands on top of what the remote already has.
+
 Publishing (`publish_base`, or `canonical_sync.py publish <repo>`) is a step of
-its own, and the only one that uses the network:
+its own, and the only one that pushes:
 
   fetch    the blessed remote's base branch
   settle   canonical base fast-forwards to it; or, when canonical holds commits
@@ -51,6 +54,7 @@ from git_util import git
 LANDING_REF = "refs/landing"
 STAGING_BRANCH = "publish"
 BACKUP_REF = "refs/backup"
+REWRITTEN_REF = "refs/soredium/rewritten"   # canonical's own commits before they were rebased
 PUBLISH_ATTEMPTS = 3
 LOCK_TIMEOUT = 120.0
 _NETWORK_TIMEOUT = 300
@@ -64,6 +68,7 @@ class SyncError(Exception):
         super().__init__(f"{code}: {detail}")
         self.code = code
         self.detail = detail
+        self.rebase_map: dict[str, str] = {}    # commits already rewritten when it failed
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,15 @@ class PublishResult:
     mirrored: str = "none"      # mirror remote name, "none", or "failed"
     rebase_map: dict[str, str] = field(default_factory=dict)  # old SHA → new SHA from settle
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class CatchUp:
+    """What bringing canonical repos up to date with their remotes found."""
+    rebase_map: dict[str, str] = field(default_factory=dict)  # old SHA → new SHA
+    warnings: list[str] = field(default_factory=list)         # remotes that could not be reached
+    errors: list[str] = field(default_factory=list)           # conflicts with the remote
+    blocked: dict[str, str] = field(default_factory=dict)     # canonical repo → why it could not move
 
 
 # --- reading state ---
@@ -330,13 +344,18 @@ def sync_base(canon: Canonical) -> str:
 
 
 def settle_base(canon: Canonical) -> tuple[int, dict[str, str]]:
-    """Make canonical's base branch sit on top of the blessed remote's. Publishing only.
+    """Make canonical's base branch sit on top of the blessed remote's.
+
+    Used before landing (`catch_up`) and again when publishing, in case the
+    remote moved in between.
 
     Fast-forwards when canonical has nothing of its own. When it has, and the
     remote moved, its unpublished commits are rebased onto the remote's and the
     count is returned. Only commits no remote holds are rewritten. Refuses, with
     nothing changed, on a conflict or when the base branch's checkout has
-    uncommitted changes to tracked files.
+    uncommitted changes to tracked files. The commits it rewrites stay under
+    REWRITTEN_REF, so nothing is lost and a clone that still holds them can
+    tell it is behind, not diverged (`follow`).
 
     Returns (count, mapping) where mapping is old_sha→new_sha for rebased commits.
     """
@@ -352,19 +371,123 @@ def settle_base(canon: Canonical) -> tuple[int, dict[str, str]]:
     if busy:
         raise SyncError(
             "base_busy", f"{canon.repo.name}: {canon.base} is being rebased in {busy}")
-    count_str = _out(canon.repo, "rev-list", "--count", f"{remote}..{local}")
+    fork_point = _out(canon.repo, "merge-base", remote, local)
     old_shas = _out(canon.repo, "rev-list", "--reverse", f"{remote}..{local}").splitlines()
-    _rebase_where_checked_out(canon.repo, canon.base, remote, f"{canon.blessed}/{canon.base}")
-    new_tip = _sha(canon.repo, f"refs/heads/{canon.base}")
-    count = int(count_str) if count_str.isdigit() else 0
-    mapping: dict[str, str] = {}
-    if count and old_shas:
-        new_shas = _out(canon.repo, "rev-list", "--reverse",
-                        f"{new_tip}~{count}..{new_tip}").splitlines()
-        for old, new in zip(old_shas, new_shas):
-            if old != new:
-                mapping[old] = new
-    return count, mapping
+    kept = git(canon.repo, "update-ref", f"{REWRITTEN_REF}/{local}", local)
+    if kept.returncode != 0:
+        raise SyncError(
+            "rebase_refused",
+            f"{canon.repo.name}: could not keep a reference to {canon.base} before "
+            f"rebasing it: {kept.stderr.strip()}")
+    try:
+        _rebase_where_checked_out(canon.repo, canon.base, remote,
+                                  f"{canon.blessed}/{canon.base}", keep_queue=True)
+    except SyncError as error:
+        git(canon.repo, "update-ref", "-d", f"{REWRITTEN_REF}/{local}")   # nothing was rewritten
+        if error.code != "rebase_conflict":
+            raise
+        others = other_publishers(canon)
+        raise SyncError(error.code, error.detail + (
+            f". {canon.blessed}/{canon.base} is also published from {', '.join(others)}"
+            if others else "")) from error
+    return len(old_shas), _rewrites(canon.repo, old_shas, fork_point, remote, canon.base)
+
+
+def _rewrites(repo: Path, old_shas: list[str], fork_point: str, remote: str,
+              base: str) -> dict[str, str]:
+    """Which commit each rewritten one became, after a rebase onto `remote`.
+
+    A rebase drops a commit the remote already has, so positions only match when
+    none was dropped. Otherwise commits are matched on what a rebase keeps:
+    author, author date and subject. One with no counterpart is left out.
+    """
+    new_shas = _out(repo, "rev-list", "--reverse", f"{remote}..refs/heads/{base}").splitlines()
+    if len(new_shas) == len(old_shas):
+        return {old: new for old, new in zip(old_shas, new_shas) if old != new}
+
+    def identity(sha: str) -> str:
+        return _out(repo, "show", "-s", "--format=%an%x00%ae%x00%at%x00%s", sha)
+    span = f"{fork_point}..refs/heads/{base}" if fork_point else f"refs/heads/{base}"
+    now = {identity(sha): sha for sha in _out(repo, "rev-list", span).splitlines()}
+    found = {old: now.get(identity(old), "") for old in old_shas}
+    return {old: new for old, new in found.items() if new and new != old}
+
+
+def _same_remote(url: str) -> str:
+    """A remote URL reduced to what identifies it, whichever protocol is used."""
+    url = re.sub(r"^(ssh://)?[^/@]+@|^[a-z+]+://([^/@]+@)?", "", url.strip())
+    return url.replace(":", "/").rstrip("/").removesuffix(".git").lower()
+
+
+def other_publishers(canon: Canonical) -> list[str]:
+    """Other checkouts on this machine recorded as publishing to the same remote.
+
+    Two checkouts that both publish are how canonical and the remote come to
+    hold different commits; naming the other one says where they came from.
+    """
+    mine = _same_remote(_out(canon.repo, "remote", "get-url", canon.blessed))
+    try:
+        events = worktrace.recent(500, "publish")
+    except Exception:
+        return []       # only an explanation: never a reason to fail
+    found = []
+    for path in dict.fromkeys(event["repo"] for event in events if event["repo"]):
+        repo = Path(path)
+        if not _is_repo(repo) or _same_store(repo, canon):
+            continue
+        urls = (_out(repo, "remote", "get-url", name)
+                for name in _out(repo, "remote").splitlines())
+        if mine and mine in {_same_remote(url) for url in urls}:
+            found.append(str(repo))
+    return found
+
+
+def catch_up(repos, lock_timeout: float = LOCK_TIMEOUT) -> CatchUp:
+    """Bring the canonical repo behind each of `repos` up to date with its remote.
+
+    Runs before anything lands, so work always lands on top of what the remote
+    has and the two never drift apart (#730). Canonical fast-forwards when it
+    has nothing of its own; otherwise its unpublished commits go on top. Nothing
+    is pushed. Every repo is tried, so one report names every problem.
+
+    A conflict is an error: landing must not start. A repo that could not be
+    moved for another reason (uncommitted changes in its checkout, an operation
+    in progress) is `blocked`, and the caller decides: nothing can land on it,
+    but other repos need not wait. A remote that cannot be reached is a
+    warning: landing on disk still works offline. Publishing stops on all three.
+    """
+    found = CatchUp()
+    canonicals: dict[str, Canonical] = {}
+    for repo in repos:
+        try:
+            canon = locate(repo)
+        except SyncError as error:
+            found.errors.append(error.detail)
+            continue
+        if canon.blessed:
+            canonicals.setdefault(str(canon.repo.resolve()), canon)
+    for key in sorted(canonicals):
+        canon = canonicals[key]
+        try:
+            with landing_lock(canon, lock_timeout):
+                _, mapping = settle_base(canon)
+            found.rebase_map.update(mapping)
+        except (SyncError, subprocess.TimeoutExpired) as error:
+            code = getattr(error, "code", "fetch_failed")      # only the fetch lets a timeout out
+            detail = redact(" ".join(getattr(error, "detail", "the remote did not answer").split()))
+            if code == "fetch_failed":
+                found.warnings.append(
+                    f"{canon.repo.name}: {canon.blessed} could not be checked for newer "
+                    f"commits ({detail})")
+            elif code == "rebase_conflict":
+                found.errors.append(
+                    f"{detail} — bring {canon.repo} up to date with "
+                    f"{canon.blessed}/{canon.base} first; nothing was landed")
+            else:
+                found.blocked[key] = (
+                    f"{canon.repo} could not be brought up to date with "
+                    f"{canon.blessed}/{canon.base} on GitHub: {detail}")
+    return found
 
 
 def _onto(repo: Path, canon: Canonical) -> str:
@@ -466,20 +589,33 @@ def _auto_resolve_lifecycle_conflicts(worktree: Path) -> bool:
 
 
 def _rebase_where_checked_out(repo: Path, branch: str, onto: str, onto_name: str,
-                              own_base: str = "") -> None:
+                              own_base: str = "", keep_queue: bool = False) -> None:
     """Rebase `branch` onto `onto` without switching any existing checkout.
 
     With `own_base`, only the commits after it are replayed: the branch's own
     work, not what it was stacked on. A conflict aborts the rebase this call
-    started; the branch is left as it was.
+    started; the branch is left as it was. So does running out of time.
+
+    A conflict in the queue file alone is settled by taking `onto`'s copy: right
+    for a branch, whose copy is noise. `keep_queue` is for a base branch, where
+    the file is the area's own queue and dropping it loses work, so there it is
+    a conflict like any other (#730).
     """
     with checked_out(repo, branch) as worktree:
         args = ["rebase", "-q", "--onto", onto, own_base] if own_base else ["rebase", "-q", onto]
-        result = git(worktree, *args, timeout=_NETWORK_TIMEOUT)
+        try:
+            result = git(worktree, *args, timeout=_NETWORK_TIMEOUT)
+        except subprocess.TimeoutExpired as error:
+            if _rebasein_progress(worktree) is not None:
+                git(worktree, "rebase", "--abort")
+            raise SyncError(
+                "rebase_refused",
+                f"{repo.name}: rebasing {branch} onto {onto_name} did not finish in "
+                f"{_NETWORK_TIMEOUT} seconds; it was undone") from error
         if result.returncode != 0:
             if _rebasein_progress(worktree) is not None:
                 files = _conflicted(worktree)
-                if files and all(f in _LIFECYCLE_STATE_FILES for f in files):
+                if not keep_queue and files and all(f in _LIFECYCLE_STATE_FILES for f in files):
                     if _auto_resolve_lifecycle_conflicts(worktree):
                         return
                 git(worktree, "rebase", "--abort")
@@ -604,6 +740,15 @@ def unpublished(canon: Canonical) -> int:
     else:
         count = _out(canon.repo, "rev-list", "--count",
                      f"{remote_ref}..refs/heads/{canon.base}")
+    return int(count) if count.isdigit() else 0
+
+
+def behind_remote(canon: Canonical) -> int:
+    """Commits the blessed remote, as last fetched, has that canonical's base lacks."""
+    if not canon.blessed:
+        return 0
+    count = _out(canon.repo, "rev-list", "--count",
+                 f"refs/heads/{canon.base}..refs/remotes/{canon.blessed}/{canon.base}")
     return int(count) if count.isdigit() else 0
 
 
@@ -811,6 +956,9 @@ def _publish_base(repo: Path | str, lock_timeout: float = LOCK_TIMEOUT) -> Publi
                 break
             except SyncError as error:
                 if error.code != "remote_moved" or attempt == PUBLISH_ATTEMPTS:
+                    # A retry finds nothing left to rebase, so this is the only
+                    # chance to say which commits have new SHAs.
+                    error.rebase_map = dict(result.rebase_map)
                     raise
         result.published = canon.blessed
         result.sha = _sha(canon.repo, f"refs/heads/{canon.base}")
@@ -840,6 +988,22 @@ def _release(canon: Canonical, branch: str) -> None:
     git(canon.repo, "update-ref", "-d", f"{LANDING_REF}/{branch}")
 
 
+def _superseded_base(repo: Path, canon: Canonical, tip: str) -> str:
+    """The newest commit under `tip` that canonical itself held and has since rebased.
+
+    "" when there is none. Exact, not a guess from content: settle_base records
+    what it rewrites. Commits above it are the branch's own; when it is `tip`
+    itself, the branch has none.
+    """
+    target = _onto(repo, canon)
+    if not tip or not target or not _out(canon.repo, "for-each-ref", "--count=1", REWRITTEN_REF):
+        return ""
+    replaced = set(_out(canon.repo, "rev-list", f"--glob={REWRITTEN_REF}/*",
+                        "--not", f"refs/heads/{canon.base}").splitlines())
+    return next((sha for sha in _out(repo, "rev-list", "--topo-order", tip, f"^{target}").splitlines()
+                 if sha in replaced), "")
+
+
 def _follow_in_clone(repo: Path, canon: Canonical) -> None:
     """Best effort: a slot clone's own base branch and its `local/*` refs follow canonical.
 
@@ -849,13 +1013,20 @@ def _follow_in_clone(repo: Path, canon: Canonical) -> None:
     if _same_store(repo, canon):
         return
     git(repo, "fetch", "-q", "local")
+    target = _onto(repo, canon)
+    mine = _sha(repo, f"refs/heads/{canon.base}")
+    rewritten = bool(mine and target) and not _is_ancestor(repo, mine, target) \
+        and not _is_ancestor(repo, target, mine) and _superseded_base(repo, canon, mine) == mine
     checked_out = _worktree_of(repo, canon.base)
     if checked_out is not None:
         if git(repo, "fetch", "-q", str(canon.repo), f"refs/heads/{canon.base}").returncode == 0:
-            git(checked_out, "merge", "--ff-only", "-q", "FETCH_HEAD")
+            # --keep moves the branch and leaves uncommitted changes as they are; it
+            # refuses, changing nothing, when they touch the incoming files.
+            move = ("reset", "--keep", "-q") if rewritten else ("merge", "--ff-only", "-q")
+            git(checked_out, *move, "FETCH_HEAD")
     else:
         git(repo, "fetch", "-q", str(canon.repo),
-            f"refs/heads/{canon.base}:refs/heads/{canon.base}")
+            f"{'+' if rewritten else ''}refs/heads/{canon.base}:refs/heads/{canon.base}")
 
 
 def follow(repo: Path | str, canon: Optional[Canonical] = None) -> str:
@@ -878,7 +1049,13 @@ def follow(repo: Path | str, canon: Optional[Canonical] = None) -> str:
     if not target or mine == target:
         return "current"
     if mine and not _is_ancestor(repo, mine, target):
-        return "ahead" if _is_ancestor(repo, target, mine) else "diverged"
+        if _is_ancestor(repo, target, mine):
+            return "ahead"
+        replaced = _superseded_base(repo, canon, mine)
+        if replaced != mine:
+            # Its own commits on top of ones canonical has rebased: landing
+            # replays only its own (see _prepare).
+            return "ahead" if replaced else "diverged"
     _follow_in_clone(repo, canon)
     return "fast-forward" if _sha(repo, f"refs/heads/{canon.base}") == target else "blocked"
 
@@ -910,8 +1087,8 @@ def _patches_landed(repo: Path, tip: str, onto: str, own_base: str) -> bool:
 def _prepare(repo: Path, branch: str, canon: Canonical, own_base: str = "") -> Optional[str]:
     """Rebase the branch onto canonical's base as it is on disk.
 
-    Returns None when the branch has already landed. No remote is consulted:
-    bringing canonical up to date with a remote is publishing's job.
+    Returns None when the branch has already landed. No remote is consulted
+    here: `work end` brings canonical up to date first, with `catch_up`.
     """
     blocked = _base_being_rebased(canon)
     if blocked:
@@ -923,6 +1100,7 @@ def _prepare(repo: Path, branch: str, canon: Canonical, own_base: str = "") -> O
     base_in_repo = _onto(repo, canon)
     if base_in_repo and _is_ancestor(repo, tip, base_in_repo):
         return None
+    own_base = own_base or _superseded_base(repo, canon, tip)
     if base_in_repo and _patches_landed(repo, tip, base_in_repo, own_base):
         return None
     return rebase(repo, branch, canon, own_base)

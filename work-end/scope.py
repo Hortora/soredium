@@ -17,11 +17,13 @@ repo on the machine.
 
 Nothing is pushed except through canonical_sync.publish_base, which never forces.
 
-`land` fails loudly, because everything after it depends on it. The follow-up
-actions (publish, publish-blog) do what they can and name what they could not
-(NOT_PUBLISHED=, BLOG_HELD=) with exit 0: one repo
-with expired credentials should not stop the handoff being written, and the
-sequence's final report repeats every such line under ATTENTION.
+`land` and `publish` fail loudly. `publish` tries every covered repo, names each
+one it could not publish (NOT_PUBLISHED=) and then exits 1, so the sequence
+stops there and a rerun retries it: work that is not on GitHub is not finished
+(#730). `publish-blog` exits 1 when entries were committed to a site but not
+pushed; an entry held back for any other reason (BLOG_HELD=) is reported under
+ATTENTION and does not stop the handoff. `work wrap` writes a handoff without
+publishing, for a session that has to end before the cause is fixed.
 """
 from __future__ import annotations
 
@@ -128,6 +130,7 @@ def publish(workspace: Path) -> tuple[dict[str, int], dict[str, str]]:
                 combined_map.update(result.rebase_map)
         except SyncError as error:
             failed[str(repo)] = f"{error.code}: {error.detail}"
+            combined_map.update(error.rebase_map)
     if combined_map:
         closure_refs.remap(workspace, combined_map)
     return pushed, failed
@@ -284,6 +287,24 @@ def _blog_modules():
     return blog_routing, blog_publish
 
 
+# The trailer on every commit `publish_blog` makes at a site, and how a push that
+# failed is reported. A rerun finds the unpushed commit by its trailer.
+_BLOG_TRAILER = "no-issue: published by work end"
+_NOT_PUSHED = "committed, not pushed: "
+
+
+def _has_unpushed_entries(canon) -> bool:
+    """True when this step committed entries at a site and the push failed (#730)."""
+    import subprocess
+    if not canonical_sync.unpublished(canon):
+        return False
+    return bool(subprocess.run(
+        ["git", "-C", str(canon.repo), "log", "--format=%H", "--fixed-strings",
+         f"--grep={_BLOG_TRAILER}",
+         f"refs/remotes/{canon.blessed}/{canon.base}..refs/heads/{canon.base}"],
+        capture_output=True, text=True).stdout.strip())
+
+
 def publish_blog(workspace: Path, routing_path: Path | None = None
                  ) -> tuple[dict[str, int], dict[str, str]]:
     """Post this ceremony's blog entries to the destinations the routing names.
@@ -307,6 +328,7 @@ def publish_blog(workspace: Path, routing_path: Path | None = None
     held: dict[str, str] = {}
     written: dict[Path, list[Path]] = {}      # destination repo -> files written
     names: dict[Path, set[str]] = {}
+    sites: dict[str, str] = {}                # destination directory -> its name
 
     for project in covered(Path(workspace)):
         label = project.name
@@ -337,6 +359,7 @@ def publish_blog(workspace: Path, routing_path: Path | None = None
                 entries, missing, _ = blog_routing.plan(
                     tree, routing_path,
                     workspace_routing=override if override.is_file() else None)
+                sites.update({entry["path"]: entry["dest"] for entry in entries})
                 for record in missing:
                     dest_dir = Path(record["path"])
                     captured = io.StringIO()
@@ -384,7 +407,7 @@ def publish_blog(workspace: Path, routing_path: Path | None = None
         done = subprocess.run(
             ["git", "-C", str(repo), "commit", "-q", "-m",
              f"chore: publish {len([r for r in rel if r.endswith('.md')])} blog entries\n\n"
-             f"no-issue: published by work end", "--", *rel],
+             f"{_BLOG_TRAILER}", "--", *rel],
             capture_output=True, text=True)
         if done.returncode != 0 and "nothing to commit" not in (done.stdout + done.stderr):
             held[label] = "commit refused: " + " ".join((done.stderr or done.stdout).split())[:200]
@@ -392,9 +415,24 @@ def publish_blog(workspace: Path, routing_path: Path | None = None
         try:
             canonical_sync.publish_base(repo)
         except SyncError as error:
-            held[label] = f"committed, not pushed: {canonical_sync.redact(error.detail)}"
+            held[label] = _NOT_PUSHED + canonical_sync.redact(error.detail)
             continue
         worktrace.record("blog-publish", repo=repo, files=rel, published_from=str(workspace))
+
+    # Entries an earlier run committed but could not push: they are at the site
+    # already, so nothing above sees them as missing.
+    for directory, name in sites.items():
+        if name in held or not Path(directory).is_dir():
+            continue
+        try:
+            canon = canonical_sync.locate(Path(directory))
+            if not _has_unpushed_entries(canon):
+                continue
+            canonical_sync.publish_base(canon.repo)
+            worktrace.record("blog-publish", repo=canon.repo, files=[],
+                             published_from=str(workspace), retried=True)
+        except SyncError as error:
+            held[name] = _NOT_PUSHED + canonical_sync.redact(error.detail)
     for label, reason in held.items():
         worktrace.record("blog-held", repo=workspace, entries=label, reason=reason[:300])
     return posted, held
@@ -444,6 +482,12 @@ def main(argv: list[str] | None = None) -> int:
         for repo, why in failed.items():
             print(f"NOT_PUBLISHED={repo} reason={canonical_sync.redact(why)}")
         print(f"PUBLISHED_COUNT={len(pushed)}")
+        if failed:
+            print("ERROR=not_published")
+            print("DETAIL=" + " ;; ".join(
+                f"{repo}: {canonical_sync.redact(' '.join(why.split()))}"
+                for repo, why in failed.items()))
+            return 1
         return 0
     if command == "publish-blog":
         routing = Path(options["routing"]).expanduser() if options.get("routing") else None
@@ -453,6 +497,12 @@ def main(argv: list[str] | None = None) -> int:
         for what, why in held.items():
             print(f"BLOG_HELD={what} reason={why}")
         print(f"BLOG_PUBLISHED_COUNT={sum(posted.values())}")
+        unpushed = {what: why for what, why in held.items() if why.startswith(_NOT_PUSHED)}
+        if unpushed:
+            print("ERROR=blog_not_published")
+            print("DETAIL=" + " ;; ".join(
+                f"{what}: {' '.join(why.split())}" for what, why in unpushed.items()))
+            return 1
         return 0
     return 2
 

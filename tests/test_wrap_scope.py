@@ -131,6 +131,23 @@ class TestPublish:
         assert str(world["workspace"].resolve()) in pushed
         assert str(world["project"].resolve()) in failed
 
+    def test_command_fails_when_a_covered_repo_was_not_published(self, world, capsys):
+        """#730: the pipeline stops only on a non-zero exit."""
+        commit(world["project"], "code.txt")
+        commit(world["workspace"], "notes.md")
+        good = g(world["project"], "remote", "get-url", "origin")
+        g(world["project"], "remote", "set-url", "origin", str(world["project"] / "nowhere.git"))
+
+        assert scope.main(["publish", str(world["workspace"])]) == 1
+        out = capsys.readouterr().out
+        assert f"NOT_PUBLISHED={world['project'].resolve()}" in out
+        assert "ERROR=not_published" in out and "DETAIL=" in out
+        assert f"PUBLISHED={world['workspace'].resolve()} commits=1" in out
+
+        g(world["project"], "remote", "set-url", "origin", good)
+        assert scope.main(["publish", str(world["workspace"])]) == 0
+        assert remote_main(world["project_remote"]) == g(world["project"], "rev-parse", "main")
+
     def test_command_line(self, world, capsys):
         commit(world["project"], "code.txt")
         assert scope.main(["publish", str(world["workspace"])]) == 0
@@ -246,6 +263,30 @@ class TestPublishBlog:
     def test_a_project_with_no_blog_entries_is_passed_over_quietly(self, blog):
         g(blog["project"], "remote", "remove", "origin")
         assert scope.publish_blog(blog["workspace"], blog["routing"]) == ({}, {})
+
+    def test_a_failed_push_fails_the_command_and_a_rerun_pushes_it(self, blog, capsys):
+        """#730: the entry is at the site after the first run, so "missing" no
+        longer finds it. The unpushed commit itself is what the rerun looks for."""
+        commit(blog["project"], "docs/blog/2026-01-01-a.md", ENTRY)
+        good = g(blog["site"], "remote", "get-url", "origin")
+        g(blog["site"], "remote", "set-url", "origin", str(blog["site"] / "nowhere.git"))
+        command = ["publish-blog", str(blog["workspace"]), f"routing={blog['routing']}"]
+
+        for _ in range(2):
+            assert scope.main(command) == 1
+            assert "ERROR=blog_not_published" in capsys.readouterr().out
+
+        g(blog["site"], "remote", "set-url", "origin", good)
+        assert scope.main(command) == 0
+        assert remote_main(blog["site_remote"]) == g(blog["site"], "rev-parse", "main")
+
+    def test_a_site_with_only_its_own_unpublished_commits_is_left_alone(self, blog):
+        commit(blog["project"], "docs/blog/2026-01-01-a.md", ENTRY)
+        scope.publish_blog(blog["workspace"], blog["routing"])
+        before = remote_main(blog["site_remote"])
+        commit(blog["site"], "theme.css")
+        assert scope.publish_blog(blog["workspace"], blog["routing"]) == ({}, {})
+        assert remote_main(blog["site_remote"]) == before
 
     def test_problems_are_reported_without_failing_the_command(self, blog, capsys):
         g(blog["project"], "remote", "remove", "origin")

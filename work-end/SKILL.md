@@ -110,7 +110,10 @@ Read the output:
   `LANDED_<repo>` is that project repo's base-branch tip after landing.
   **Landed means on disk.** Every branch is now on its canonical repo's
   base branch (the repo under `~/claude/<family>/`); from a slot, the work
-  has reached canonical. Landing uses no network and pushes nothing. Each
+  has reached canonical. Before landing, each canonical repo is brought up to
+  date with GitHub: an `ERROR=` naming a conflict with the remote means nothing
+  was landed, and a `WARN=` that a remote could not be checked means the work
+  landed offline. Nothing is pushed. Each
   `UNPUBLISHED=<canonical repo> commits=<N>` line names a canonical repo
   whose base branch holds commits its remote lacks. `WARN=` lines are
   shown to the user as they are.

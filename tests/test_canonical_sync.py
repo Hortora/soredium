@@ -1375,3 +1375,234 @@ class TestPlanAutoResolve:
         assert result.sha is not None
         assert (fam.canon / "f1.txt").read_text() == "one\n"
         assert (fam.canon / "f2.txt").read_text() == "two\n"
+
+
+# --- #730: canonical is brought up to date with GitHub before anything lands on it ---
+
+class TestCatchUp:
+
+    def test_behind_fast_forwards(self, fam):
+        theirs = fam.someone_else_pushes({"e.txt": "e1\n"})
+
+        found = cs.catch_up([fam.slot])
+
+        assert sha(fam.canon, "refs/heads/main") == theirs
+        assert found.errors == [] and found.warnings == [] and found.rebase_map == {}
+
+    def test_both_sides_moved_puts_unpublished_commits_on_top(self, fam):
+        mine = canon_moves(fam, {"local.txt": "l\n"})
+        theirs = fam.someone_else_pushes({"e.txt": "e1\n"})
+
+        found = cs.catch_up([fam.slot])
+
+        tip = sha(fam.canon, "refs/heads/main")
+        assert found.errors == [] and found.rebase_map == {mine: tip}
+        assert sha(fam.canon, "refs/heads/main~1") == theirs
+        assert merges(fam.canon) == 0
+        assert fam.remote_main(fam.blessed) == theirs, "catching up never pushes"
+
+    def test_a_conflict_is_an_error_naming_the_file_and_changes_nothing(self, fam):
+        mine = canon_moves(fam, {"a.txt": "ours\n"})
+        fam.someone_else_pushes({"a.txt": "theirs\n"})
+        before = canon_state(fam.canon)
+
+        found = cs.catch_up([fam.slot])
+
+        assert len(found.errors) == 1 and "a.txt" in found.errors[0]
+        assert canon_state(fam.canon) == before and before[0] == mine
+
+    def test_an_unreachable_remote_is_a_warning(self, fam):
+        g(fam.canon, "remote", "set-url", "upstream", str(fam.root / "gone.git"))
+        before = canon_state(fam.canon)
+
+        found = cs.catch_up([fam.slot])
+
+        assert found.errors == [] and len(found.warnings) == 1
+        assert "could not be checked" in found.warnings[0]
+        assert canon_state(fam.canon) == before
+
+    def test_no_remote_is_nothing_to_do(self, fam):
+        g(fam.canon, "remote", "remove", "upstream")
+        g(fam.canon, "remote", "remove", "origin")
+        found = cs.catch_up([fam.slot])
+        assert found.errors == [] and found.warnings == []
+
+    def test_a_conflict_in_one_repo_still_reports_the_others(self, fam, tmp_path):
+        other = tmp_path / "family" / "lone"
+        subprocess.run(["git", "clone", "-q", str(fam.blessed), str(other)], check=True)
+        canon_moves(fam, {"a.txt": "ours\n"})
+        commit(other, {"a.txt": "also ours\n"}, "lone work")
+        fam.someone_else_pushes({"a.txt": "theirs\n"})
+        assert len(cs.catch_up([fam.slot, other]).errors) == 2
+
+    def test_a_conflict_names_the_other_checkout_that_published(self, fam, tmp_path, monkeypatch):
+        other = tmp_path / "second-checkout"
+        subprocess.run(["git", "clone", "-q", str(fam.blessed), str(other)], check=True)
+        canon_moves(fam, {"a.txt": "ours\n"})
+        commit(other, {"a.txt": "theirs\n"}, "theirs")
+        g(other, "push", "-q", "origin", "HEAD:main")
+        monkeypatch.setattr(cs.worktrace, "recent", lambda *a, **k: [
+            {"repo": str(other), "action": "publish", "timestamp": "", "details": {}},
+            {"repo": str(fam.canon), "action": "publish", "timestamp": "", "details": {}},
+            {"repo": str(tmp_path / "gone"), "action": "publish", "timestamp": "", "details": {}}])
+
+        error = cs.catch_up([fam.slot]).errors[0]
+
+        assert str(other) in error and str(tmp_path / "gone") not in error
+
+
+class TestRewrittenCommits:
+    """Putting unpublished commits on top rewrites them. Whoever holds the old
+    ones must still be able to follow, and the old ones are kept."""
+
+    def _rewrite(self, fam):
+        old = canon_moves(fam, {"local.txt": "l\n"})
+        cs.follow(fam.slot)
+        assert sha(fam.slot, "refs/heads/main") == old
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        cs.catch_up([fam.slot])
+        return old, sha(fam.canon, "refs/heads/main")
+
+    def test_the_old_commits_are_kept(self, fam):
+        old, new = self._rewrite(fam)
+        assert old != new
+        refs = g(fam.canon, "for-each-ref", "--contains", old, "--format=%(refname)")
+        assert "refs/soredium/rewritten/" in refs
+
+    def test_a_clone_holding_only_the_old_commits_follows(self, fam):
+        _, new = self._rewrite(fam)
+        assert cs.follow(fam.slot) == "fast-forward"
+        assert sha(fam.slot, "refs/heads/main") == new
+
+    def test_a_clone_with_its_base_checked_out_follows_and_keeps_uncommitted_work(self, fam):
+        old = canon_moves(fam, {"local.txt": "l\n"})
+        cs.follow(fam.slot)
+        g(fam.slot, "checkout", "-q", "main")
+        (fam.slot / "b.txt").write_text("being edited\n")
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        cs.catch_up([fam.slot])
+
+        assert cs.follow(fam.slot) == "fast-forward"
+
+        assert (fam.slot / "b.txt").read_text() == "being edited\n"
+        assert (fam.slot / "e.txt").exists()
+        assert g(fam.slot, "status", "--porcelain") == "M b.txt"
+
+    def test_a_clone_with_work_of_its_own_on_top_lands_only_that_work(self, fam):
+        canon_moves(fam, {"a.txt": "a1\nlocal\n"})
+        cs.follow(fam.slot)
+        g(fam.slot, "checkout", "-q", "main")
+        own = commit(fam.slot, {"stray.txt": "s\n"}, "stray")
+        fam.someone_else_pushes({"a.txt": "theirs\n", "e.txt": "e1\n"})
+        # The same lines changed on both sides: resolved by hand in canonical, so
+        # replaying the clone's old copy of that commit would conflict again.
+        assert cs.catch_up([fam.slot]).errors
+        old = sha(fam.canon, "refs/heads/main")
+        g(fam.canon, "update-ref", f"refs/soredium/rewritten/{old}", old)
+        g(fam.canon, "reset", "-q", "--hard", "upstream/main")
+        commit(fam.canon, {"a.txt": "theirs\nlocal\n"}, "main moved on disk")
+
+        assert cs.follow(fam.slot) == "ahead"
+        assert sha(fam.slot, "refs/heads/main") == own, "nothing of the clone's is discarded"
+        cs.land(fam.slot, "main")
+
+        assert g(fam.canon, "log", "--format=%s", "-3", "main").splitlines() == [
+            "stray", "main moved on disk", "other work"]
+        assert sha(fam.slot, "refs/heads/main") == sha(fam.canon, "refs/heads/main")
+
+    def test_landing_another_branch_leaves_the_clones_own_commit_alone(self, fam):
+        canon_moves(fam, {"local.txt": "l\n"})
+        cs.follow(fam.slot)
+        g(fam.slot, "checkout", "-q", "main")
+        own = commit(fam.slot, {"stray.txt": "s\n"}, "stray")
+        g(fam.slot, "checkout", "-q", "feat")
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        cs.catch_up([fam.slot])
+
+        cs.land(fam.slot, "feat")
+
+        assert sha(fam.slot, "refs/heads/main") == own
+
+    def test_a_clone_that_really_diverged_is_still_diverged(self, fam):
+        self._rewrite(fam)
+        g(fam.slot, "checkout", "-q", "-B", "main", "main~1")
+        own = commit(fam.slot, {"stray.txt": "s\n"}, "stray")
+        assert cs.follow(fam.slot) == "diverged"
+        assert sha(fam.slot, "refs/heads/main") == own
+
+    def test_map_is_right_when_github_already_has_one_of_the_commits(self, fam):
+        first = canon_moves(fam, {"one.txt": "1\n"})
+        second = commit(fam.canon, {"two.txt": "2\n"}, "second")
+        other = fam.root / "picker"
+        subprocess.run(["git", "clone", "-q", str(fam.blessed), str(other)], check=True)
+        commit(other, {"e.txt": "e\n"}, "other work")
+        g(other, "fetch", "-q", str(fam.canon), "main")
+        g(other, "cherry-pick", first)
+        g(other, "push", "-q", "origin", "HEAD:main")
+        picked = fam.remote_main(fam.blessed)
+
+        found = cs.catch_up([fam.slot])
+
+        assert found.rebase_map == {first: picked, second: sha(fam.canon, "refs/heads/main")}
+
+
+class TestCatchUpRefusals:
+
+    def test_a_queue_changed_on_both_sides_is_a_conflict_not_a_choice(self, fam):
+        """One plan per area, never synced: taking the remote's copy would drop
+        this area's queue without a word."""
+        mine = canon_moves(fam, {".plan": "ours\n"})
+        fam.someone_else_pushes({".plan": "theirs\n"})
+
+        found = cs.catch_up([fam.slot])
+
+        assert len(found.errors) == 1 and ".plan" in found.errors[0]
+        assert sha(fam.canon, "refs/heads/main") == mine
+        assert (fam.canon / ".plan").read_text() == "ours\n"
+        with pytest.raises(SyncError, match="rebase_conflict"):
+            cs.publish_base(fam.canon)
+        assert (fam.canon / ".plan").read_text() == "ours\n"
+
+    def test_uncommitted_changes_are_reported_apart_from_conflicts(self, fam):
+        canon_moves(fam, {"local.txt": "l\n"})
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        (fam.canon / "b.txt").write_text("being edited\n")
+        before = canon_state(fam.canon)
+
+        found = cs.catch_up([fam.slot])
+
+        assert found.errors == [] and list(found.blocked) == [str(fam.canon.resolve())]
+        assert "nothing was landed" not in found.blocked[str(fam.canon.resolve())]
+        assert canon_state(fam.canon) == before
+        assert (fam.canon / "b.txt").read_text() == "being edited\n"
+
+    def test_a_rebase_that_runs_out_of_time_is_undone(self, fam, monkeypatch):
+        mine = canon_moves(fam, {"local.txt": "l\n"})
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        before = canon_state(fam.canon)
+        real = cs.git
+
+        def stuck(repo, *args, **kw):
+            if args[0] == "rebase" and "--abort" not in args:
+                # Leaves the repo mid-rebase, as a killed git does.
+                subprocess.run(["git", "-C", str(repo), "-c", "sequence.editor=sed -i.bak '1s/^/break\\n/'",
+                                "rebase", "-i", args[-1]], capture_output=True)
+                raise subprocess.TimeoutExpired("git rebase", 300)
+            return real(repo, *args, **kw)
+        monkeypatch.setattr(cs, "git", stuck)
+
+        found = cs.catch_up([fam.slot])
+
+        assert found.warnings == [] and "did not finish" in str(found.blocked)
+        assert canon_state(fam.canon) == before and before[0] == mine
+
+    def test_a_push_that_fails_after_a_rebase_still_says_what_was_rewritten(self, fam):
+        mine = canon_moves(fam, {"local.txt": "l\n"})
+        fam.someone_else_pushes({"e.txt": "e1\n"})
+        hook = fam.blessed / "hooks" / "pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        with pytest.raises(SyncError) as caught:
+            cs.publish_base(fam.canon)
+        assert caught.value.rebase_map == {mine: sha(fam.canon, "refs/heads/main")}

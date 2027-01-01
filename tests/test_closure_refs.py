@@ -197,3 +197,17 @@ class TestRemap:
 
         assert updated == []
         assert closure_refs.closed_sha(ws, "feat") == old_sha
+
+
+class TestTheCommitLivesInAnotherRepo:
+    """A workspace separate from its project cannot hold a ref to a project commit."""
+
+    def test_the_record_is_listed_read_and_remapped(self, tmp_path):
+        ws = tmp_path / "ws"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(ws)], check=True)
+        elsewhere, moved = "a" * 40, "b" * 40
+        closure_refs.record(ws, "feat", landed_sha=elsewhere, base_branch="main")
+        assert closure_refs.list_closed(ws) == ["feat"]
+        assert closure_refs.closed_sha(ws, "feat") == elsewhere
+        assert closure_refs.remap(ws, {elsewhere: moved}) == ["feat"]
+        assert closure_refs.closed_sha(ws, "feat") == moved

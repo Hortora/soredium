@@ -70,15 +70,21 @@ def read(workspace: Path, branch: str) -> Optional[dict[str, str]]:
 
 
 def closed_sha(workspace: Path, branch: str) -> str:
-    """The SHA the branch landed as on the base branch, "" if not recorded."""
-    return _out(workspace, "rev-parse", "--verify", "-q", f"{CLOSED_REF}/{branch}")
+    """The SHA the branch landed as on the base branch, "" if not recorded.
+
+    Git refuses a ref to a commit the repo does not hold, so a workspace that is
+    a separate repo from its project has only the metadata, which is therefore
+    read first (#730).
+    """
+    return ((read(workspace, branch) or {}).get("landed_sha", "")
+            or _out(workspace, "rev-parse", "--verify", "-q", f"{CLOSED_REF}/{branch}"))
 
 
 def list_closed(workspace: Path) -> list[str]:
-    """Branch names that have closure refs."""
+    """Branch names with a recorded closure: a ref, metadata, or both."""
     output = _out(workspace, "for-each-ref", "--format=%(refname:lstrip=3)",
-                  f"{CLOSED_REF}/")
-    return [name for name in output.splitlines() if name]
+                  f"{CLOSED_REF}/", f"{META_REF}/")
+    return sorted({name for name in output.splitlines() if name})
 
 
 def remap(workspace: Path, mapping: dict[str, str]) -> list[str]:
