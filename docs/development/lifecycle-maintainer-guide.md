@@ -246,6 +246,8 @@ A slot without the marker is refused (`adopt_first`): merging from inside one cl
 - A plan is never a stale marker. Re-entering a slot used to delete `.plan` from its clones, also when that was the live queue.
 - `read_queue` changes no file. An old `.queue` is understood where it lies; only `ensure_queue_file`, on a write path, converts it, and the original stays as `.queue.bak`.
 - `queue/<branch>/` in a notes store holds work notes only, never a plan.
+- Whatever makes another item active also clears `branch` and sets `covers`. `reorder_queue` did not, so "start now, push the active item down" left the new item on the old item's branch, and `start` called it already started (#733). Hortora/soredium#724 removes the shared field.
+- `plan_manager.py defer title=<text>` adds to the Deferred section and `defer title=<text> remove=yes` takes it out. Neither touches the queue: `work defer` and `work defer remove=yes` act on the active item (`defer-active`, `remove-active`).
 - Import `queue_path` before `worklog` in a script. Copies of `worklog` installed before #721 put the installed `project/` first on the path, and repo code then ran against installed modules.
 
 ### 5.5 Other state files
@@ -430,6 +432,7 @@ Read this as a list of mistakes not to repeat.
 | A slot had two plans. The slug folder plan came from creation, the second from a skill step telling the session to write one, and a session queued work in the leftover, which no command read (#721) | Find who creates the second copy, and make writers refuse it. The resolver and its facade had 26 commits in two months without either |
 | 61 tests failed on `main` and each of the last 200 CI runs was red (measured 2026-12-31), so a real regression looked like the usual noise | Compare a run against `main` before calling a failure old. A red suite hides the next bug |
 | 70 failed publishes were followed by "work end complete" between 2026-11-20 and 2026-12-31, and 15 landed commits could not reach GitHub (#730). The publish step named the failure and exited 0; landing never looked at GitHub, so each one widened the gap | A step that could not do its job exits non-zero: a line in a report is not a stop. Bring the base up to date before adding to it, not after |
+| `plan_manager.py defer remove=yes` ignored the option it did not know and added the item again, three times (#733) | A command that is given an option it does not know must stop. Only `defer` does so today; the other commands still ignore one silently |
 | The guard against archiving a slot with work in progress looked only in its clones, after plans had moved to the root and `.notes` | When a file moves, search for every check that looked at its old place: a guard that finds nothing says "safe" |
 
 ---

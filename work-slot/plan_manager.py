@@ -1269,9 +1269,12 @@ def reorder_queue(plan_path: Path, order: list[IssueRef]) -> list[IssueRef]:
 
     `order` is a list of IssueRefs in the desired sequence.
     Items not in `order` keep their relative position at the end.
-    The active marker stays on the first uncompleted item.
+    The active marker stays on the first uncompleted item. When that makes
+    another item active, the old one's branch is released with it: left behind,
+    the new item looks started and its commits land on the wrong branch.
     """
     tree = parse_plan(plan_path)
+    was_active = _find_active_leaf(tree.queue)
     by_ref = {item.ref: item for item in tree.queue}
     reordered: list[QueueItem] = []
     seen: set[IssueRef] = set()
@@ -1288,6 +1291,9 @@ def reorder_queue(plan_path: Path, order: list[IssueRef]) -> list[IssueRef]:
     tree.queue = reordered
     active = _find_active_leaf(tree.queue)
     tree.current_issue = active.ref if active else None
+    if active and (was_active is None or was_active.ref != active.ref):
+        tree.state["branch"] = ""
+        tree.state["covers"] = str(active.ref)
     rewrite_plan(plan_path, tree)
     return [item.ref for item in reordered]
 
@@ -1449,10 +1455,25 @@ def _collect_refs(items: list[QueueItem]) -> set[IssueRef]:
 
 def append_deferred(plan_path: Path, title: str, scale: str,
                     complexity: str, repos: list[str],
-                    reason: str = "") -> None:
+                    reason: str = "") -> bool:
+    """Add a deferred item. False, with nothing written, when it is already there."""
     tree = parse_plan(plan_path)
+    if any(d.title == title and d.repos == repos and not d.completed for d in tree.deferred):
+        return False
     tree.deferred.append(DeferredItem(title, scale, complexity, repos, reason=reason))
     rewrite_plan(plan_path, tree)
+    return True
+
+
+def remove_deferred(plan_path: Path, title: str) -> int:
+    """Remove every deferred item with this exact title. Returns how many there were."""
+    tree = parse_plan(plan_path)
+    kept = [d for d in tree.deferred if d.title != title]
+    removed = len(tree.deferred) - len(kept)
+    if removed:
+        tree.deferred = kept
+        rewrite_plan(plan_path, tree)
+    return removed
 
 
 def list_deferred(plan_path: Path) -> list[DeferredItem]:
@@ -1751,6 +1772,9 @@ def _tick_github_checkboxes(epic_ref: IssueRef,
         return False
 
 
+_DEFER_OPTIONS = {"title", "scale", "complexity", "repos", "reason", "remove"}
+
+
 def _parse_cli_args(args: list[str]) -> dict[str, str]:
     result: dict[str, str] = {}
     for arg in args:
@@ -1814,7 +1838,7 @@ Commands:
   set-state     Update a state field
   set-scale     Set scale/complexity on an item
   set-base      Set stack/main base for an item
-  defer         Add to deferred section
+  defer         Add to deferred section (title=); with remove=yes, take it out again
   skip-active   Skip the active item (stays in position, next item activated)
   defer-active  Defer the active item (moves to deferred section)
   remove-active Remove the active item from queue entirely (not to deferred)
@@ -1860,6 +1884,14 @@ Repair commands (require reason= for audit trail):
         return 1
 
     if command == "defer":
+        unknown = sorted(set(opts) - _DEFER_OPTIONS)
+        if unknown or opts.get("remove", "no") not in ("yes", "no"):
+            # Ignored, an option like remove=yes turned a removal into an add (#733).
+            what = ", ".join(unknown) or f"remove={opts['remove']}"
+            print(f"ERROR=unknown_option\nERROR_DETAIL=defer does not know: {what}. "
+                  f"It takes {', '.join(sorted(_DEFER_OPTIONS))}; remove is yes or no",
+                  file=_sys.stderr)
+            return 1
         title = opts.get("title", "")
         scale = opts.get("scale", "M")
         complexity = opts.get("complexity", "Med")
@@ -1868,9 +1900,18 @@ Repair commands (require reason= for audit trail):
         if not title:
             print("ERROR=title is required", file=_sys.stderr)
             return 1
+        if opts.get("remove") == "yes":
+            count = remove_deferred(plan_path, title)
+            if not count:
+                print(f"ERROR=not_deferred\nERROR_DETAIL=no deferred item is titled '{title}'. "
+                      f"list-deferred shows them; remove-active takes the active item "
+                      f"out of the queue", file=_sys.stderr)
+                return 1
+            print(f"REMOVED_DEFERRED={title}\nREMOVED_COUNT={count}")
+            return 0
         repos = [r.strip() for r in repos_str.split(",") if r.strip()] if repos_str else []
-        append_deferred(plan_path, title, scale, complexity, repos, reason)
-        print(f"DEFERRED={title}")
+        added = append_deferred(plan_path, title, scale, complexity, repos, reason)
+        print(f"{'DEFERRED' if added else 'ALREADY_DEFERRED'}={title}")
         return 0
 
     elif command == "skip-active":
