@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs><marker id="a" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker></defs>
+  <rect width="760" height="350" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">Whose commits are these?</text>
+
+  <text x="24" y="82" font-weight="600">canonical main</text>
+  <line x1="180" y1="78" x2="520" y2="78" stroke="#888" stroke-width="2"/>
+  <circle cx="200" cy="78" r="15" fill="#fff" stroke="#888" stroke-width="2"/><text x="200" y="83" text-anchor="middle">A</text>
+  <circle cx="360" cy="78" r="15" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/><text x="360" y="83" text-anchor="middle">G</text>
+  <circle cx="520" cy="78" r="15" fill="#e3f2fd" stroke="#1565c0" stroke-width="2"/><text x="520" y="83" text-anchor="middle">B'</text>
+  <text x="360" y="112" text-anchor="middle" font-size="12" fill="#2e7d32">from GitHub</text>
+  <text x="520" y="112" text-anchor="middle" font-size="12" fill="#1565c0">B, rebased</text>
+  <text x="560" y="82" font-size="12" fill="#555">keeps a ref to the old B</text>
+
+  <text x="24" y="182" font-weight="600">clone one</text>
+  <line x1="200" y1="178" x2="360" y2="178" stroke="#888" stroke-width="2"/>
+  <circle cx="200" cy="178" r="15" fill="#fff" stroke="#888" stroke-width="2"/><text x="200" y="183" text-anchor="middle">A</text>
+  <circle cx="360" cy="178" r="15" fill="#fff" stroke="#1565c0" stroke-width="2" stroke-dasharray="4 3"/><text x="360" y="183" text-anchor="middle">B</text>
+  <line x1="390" y1="178" x2="556" y2="178" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="566" y="175" font-weight="600" fill="#2e7d32">behind: it moves</text>
+  <text x="566" y="193" font-size="12" fill="#555">only holds rewritten commits</text>
+
+  <text x="24" y="262" font-weight="600">clone two</text>
+  <line x1="200" y1="258" x2="450" y2="258" stroke="#888" stroke-width="2"/>
+  <circle cx="200" cy="258" r="15" fill="#fff" stroke="#888" stroke-width="2"/><text x="200" y="263" text-anchor="middle">A</text>
+  <circle cx="360" cy="258" r="15" fill="#fff" stroke="#1565c0" stroke-width="2" stroke-dasharray="4 3"/><text x="360" y="263" text-anchor="middle">B</text>
+  <circle cx="450" cy="258" r="15" fill="#fff3e0" stroke="#ef6c00" stroke-width="2"/><text x="450" y="263" text-anchor="middle">X</text>
+  <line x1="480" y1="258" x2="556" y2="258" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="566" y="255" font-weight="600" fill="#ef6c00">ahead: lands only X</text>
+  <text x="566" y="273" font-size="12" fill="#555">B is not replayed</text>
+
+  <text x="380" y="326" text-anchor="middle" fill="#555">The ref answers the question exactly, with no comparing of content.</text>
+</svg>
