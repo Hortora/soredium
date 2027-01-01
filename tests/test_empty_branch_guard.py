@@ -78,6 +78,12 @@ class TestHasCodeChanges:
         _commit(repo, "real_code.java", "class X {}", "feat: implementation")
         assert _has_code_changes(str(repo), "feature", "main") is True
 
+    def test_repo_without_the_branch_returns_false(self, tmp_path):
+        """git fails on a branch that is not there; that is not evidence of code (#734)."""
+        from work import _has_code_changes
+        repo = _init_repo(tmp_path)
+        assert _has_code_changes(str(repo), "never-created", "main") is False
+
     def test_on_base_branch_returns_true(self, tmp_path):
         """On the base branch, there's no fork point check — treat as having code."""
         from work import _has_code_changes
