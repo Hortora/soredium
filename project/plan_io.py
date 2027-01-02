@@ -80,8 +80,7 @@ def _write_and_commit(path: Path, content: str, what: str = "update queue") -> N
 
     Raises WrongPlanError when the area uses a different plan file (#721).
     """
-    from queue_path import check_plan_path, follow_moved_plan
-    path = follow_moved_plan(path)
+    from queue_path import check_plan_path
     check_plan_path(path)
     parts = path.resolve().parts
     if ".notes" in parts:

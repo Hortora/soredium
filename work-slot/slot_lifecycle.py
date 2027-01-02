@@ -884,6 +884,12 @@ def _is_build_output(parent: Path, name: str) -> bool:
     return run_cmd(["git", "-C", str(parent), "check-ignore", "-q", name + "/"])[0] == 0
 
 
+def _holds_a_repo(path: Path) -> bool:
+    """Whether a git repo is at `path` or anywhere below it."""
+    return any(".git" in dirs or ".git" in files
+               for _, dirs, files in os.walk(path, followlinks=False))
+
+
 def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
     """Delete regenerable build outputs inside a slot before archiving.
 
@@ -892,6 +898,7 @@ def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
     artifacts. One that holds tracked files is left in place. So is a `target`,
     `build`, `dist` or `out` that nothing shows to be a build output: those are
     ordinary words, and the files in it would be in no commit and no backup (#725).
+    And so is any that is or holds a git repo: a slot's root ignores its own clones.
 
     Never follows a symlink: a symlinked directory is unlinked and its destination
     is left alone. Returns (entries removed, bytes freed). Failures warn and continue.
@@ -925,6 +932,9 @@ def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
                     if rc == 0 and tracked.strip():
                         kind = "target" if name == "target" else "directory"
                         print(f"WARN={kind}_has_tracked_files path={path} — left in place")
+                        continue
+                    if _holds_a_repo(path):
+                        print(f"WARN=directory_holds_a_git_repo path={path} — left in place")
                         continue
                     if not _is_build_output(root_path, name):
                         print(f"WARN=not_a_known_build_output path={path} — left in place")

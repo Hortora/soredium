@@ -260,6 +260,41 @@ def test_one_broken_branch_does_not_stop_the_others(slot):
     assert held("refs/areas/fam/slots/7/engine/feat/tip") == g(clone, "rev-parse", "feat")
 
 
+def test_a_damaged_branch_is_reported_although_git_leaves_it_out(slot):
+    commit(slot, "a.txt")
+    (slot / ".git" / "refs" / "heads" / "hurt").write_text("")
+    sources = ab.sources_of(slot)
+    assert [p.branch for p in ab.collect(sources)] == ["hurt"]
+    assert [p.branch for p in ab.missing(sources)] == ["hurt"]
+
+
+def test_one_repo_that_does_not_answer_does_not_stop_the_run(slot, root, monkeypatch):
+    other = init(root / "fam" / "slots" / "8" / "other")
+    (other.parent / ".slot").write_text("# area\n")
+    real = ab.git
+    def git(repo, *args, **options):
+        if Path(repo) == slot and "for-each-ref" in args:
+            raise subprocess.TimeoutExpired("git", 30)
+        return real(repo, *args, **options)
+    monkeypatch.setattr(ab, "git", git)
+    [problem] = ab.run()
+    assert problem.source.endswith(slot.name) and "30 seconds" in problem.detail
+    assert ab.is_current()
+    assert held(ab.ref_for(ab.Source(other, ab._name_of(other), "8", False), "main"))
+
+
+@pytest.mark.parametrize("kind", ["slots", "worktrees", "clone"])
+def test_an_area_that_lost_its_slot_file_is_still_collected(root, canon, kind):
+    repo = make_clone(canon, root / "fam" / kind / "9")
+    (repo.parent / ".slot").unlink()
+    g(repo, "checkout", "-q", "-b", "issue-9-x")
+    tip = commit(repo, "a.txt")
+    source = ab.Source(repo, ab._name_of(repo), "9", False)
+    assert source in ab.all_sources() and source in ab.sources_of(repo)
+    ab.collect(ab.sources_of(repo))
+    assert held(ab.ref_for(source, "issue-9-x")) == tip
+
+
 def test_a_repo_that_cannot_be_read_is_reported(slot):
     (slot / "engine" / ".git" / "HEAD").write_text("rubbish\n")
     problems = ab.run()

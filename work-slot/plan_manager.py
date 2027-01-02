@@ -508,7 +508,8 @@ def rewrite_plan(plan_path: Path, tree: PlanTree) -> None:
     if _project_dir not in _sys.path:
         _sys.path.insert(0, _project_dir)
     from plan_io import write_plan
-    write_plan(plan_path, content)
+    from queue_path import follow_moved_plan
+    write_plan(follow_moved_plan(plan_path), content)
 
 
 def build_plan_content(branch_slug: str, items: list[QueueItem], date: str,

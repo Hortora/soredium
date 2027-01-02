@@ -278,10 +278,15 @@ def check_plan_path(plan_path: Path) -> None:
 
 def follow_moved_plan(plan_path: Path) -> Path:
     """Where the plan is now, when a write moved it from a workspace's root into its
-    `.notes` store. A caller that was given the old path may still be using it."""
+    `.notes` store. A caller that was given the old path may still be using it.
+
+    Only for reading a plan, and for writing back what was read. A caller that
+    replaces a whole plan must name the plan in use, or it is refused.
+    """
     plan_path = Path(plan_path)
     moved = plan_path.parent / ".notes" / ".plan"
-    if plan_path.name == ".plan" and not plan_path.exists() and moved.is_file():
+    if plan_path.name == ".plan" and not plan_path.exists() and moved.is_file() \
+            and moved.resolve() == plan_in_use(plan_owner(plan_path)).resolve():
         return moved
     return plan_path
 

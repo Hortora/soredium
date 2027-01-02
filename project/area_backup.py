@@ -65,6 +65,7 @@ STALE_AFTER = timedelta(minutes=30)
 TIMER_LABEL = "io.hortora.area-backup"
 _FETCH_TIMEOUT = 600
 _PUSH_TIMEOUT = 120
+_AREA_DIRS = ("slots", "worktrees", "clone")    # worktrees: where slots used to be
 _WORKERS = 4                            # this runs beside people's work
 _STORE_CONFIG = (
     ("core.logAllRefUpdates", "always"),    # refs outside refs/heads get no reflog otherwise
@@ -149,6 +150,13 @@ def _children(path: Path) -> list[Path]:
         return []
 
 
+def _is_area(path: Path) -> bool:
+    """A slot or clone: by its `.slot` file, or by where it is when that is gone."""
+    return (path / ".slot").exists() or (
+        path.name != "attic" and path.parent.name in _AREA_DIRS
+        and path.parent.parent.parent == areas_root().resolve())
+
+
 def area_sources(area: Path) -> list[Source]:
     """Every repo of one slot or clone."""
     return [Source(repo, _name_of(repo), area.name, False)
@@ -171,9 +179,9 @@ def all_sources() -> list[Source]:
         for child in _children(family):
             if _own_repo(child) and child.name != ".notes":
                 found += _canonical_sources(child)
-        for kind in ("slots", "clone"):
+        for kind in _AREA_DIRS:
             for area in _children(family / kind):
-                if (area / ".slot").exists():
+                if area.name != "attic":
                     found += area_sources(area)
     return found
 
@@ -182,7 +190,7 @@ def sources_of(directory: Path | str) -> list[Source]:
     """The repos of the area `directory` is in."""
     start = Path(directory).resolve()
     for path in (start, *start.parents):
-        if (path / ".slot").exists():
+        if _is_area(path):
             return area_sources(path)
     common = git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if common.returncode != 0:
@@ -195,11 +203,20 @@ def _refs(repo: Path, prefix: str, strip: int = 0) -> dict[str, str]:
     # Named outright: with a damaged git directory, git would walk up and answer
     # for the repo of the slot around it.
     git_dir = repo / ".git" if (repo / ".git").exists() else repo
-    result = git(repo, f"--git-dir={git_dir}", "for-each-ref", f"--format=%(objectname) %(refname:lstrip={strip})", prefix)
+    try:
+        result = git(repo, f"--git-dir={git_dir}", "for-each-ref",
+                     f"--format=%(objectname) %(refname:lstrip={strip})", prefix)
+    except subprocess.TimeoutExpired as error:
+        raise BackupError(f"git did not list its refs in {error.timeout:g} seconds") from error
     if result.returncode != 0:
         raise BackupError(" ".join(result.stderr.split()) or "its refs cannot be read")
-    return {name: sha for sha, _, name in
-            (line.partition(" ") for line in result.stdout.splitlines())}
+    found = {name: sha for sha, _, name in
+             (line.partition(" ") for line in result.stdout.splitlines())}
+    # Git leaves a damaged ref out and exits 0. Without a tip it matches no copy,
+    # so it is reported like any other branch that has none.
+    for ref in re.findall(r"ignoring broken ref (refs/\S+)", result.stderr):
+        found.setdefault("/".join(ref.split("/")[strip:]), "")
+    return found
 
 
 def branches(source: Source) -> dict[str, str]:
@@ -374,7 +391,7 @@ def outgoing(sources: list[Source]) -> list[Outgoing]:
                      for branch in _refs(source.repo, "refs/heads", 2) if branch != "notes"]
             items = [i for i in items if i.sha and sent.get(i.sent_ref) != i.sha]
             canon = canonical_sync.locate(source.repo) if items else None
-        except (canonical_sync.SyncError, BackupError):
+        except (canonical_sync.SyncError, BackupError, subprocess.TimeoutExpired):
             return []               # no canonical repo, so no fork to send to
         remote = canonical_sync.backup_remote(canon) if canon else ""
         if not remote:
@@ -526,6 +543,11 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["launchctl", *args], capture_output=True, text=True, timeout=30)
 
 
+def timer_is_loaded() -> bool:
+    return sys.platform == "darwin" \
+        and _launchctl("print", f"gui/{os.getuid()}/{TIMER_LABEL}").returncode == 0
+
+
 def timer(action: str) -> int:
     domain = f"gui/{os.getuid()}"
     script = Path.home() / ".claude" / "skills" / "project" / "area_backup.py"
@@ -550,7 +572,7 @@ def timer(action: str) -> int:
             print("ERROR=timer_not_loaded")
             print(f"ERROR_DETAIL={' '.join(loaded.stderr.split())}")
             return 1
-    running = _launchctl("print", f"{domain}/{TIMER_LABEL}").returncode == 0
+    running = timer_is_loaded()
     latest = last_run()
     print(f"TIMER={'loaded' if running else 'not_loaded'}")
     print(f"LAST_RUN={latest['finished'] if latest else 'never'}")

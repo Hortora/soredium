@@ -709,6 +709,31 @@ class TestAPlanThatAWriteMoves:
         assert "o/r#3" in (tmp_path / ".notes" / ".plan").read_text()
 
 
+    def test_a_whole_new_plan_through_the_old_path_is_refused(self, tmp_path):
+        """It would replace a queue its caller never read."""
+        import plan_io
+        from queue_path import WrongPlanError
+        plan = self._repo(tmp_path)
+        plan_manager.mark_done(plan, branch="issue-1-x")
+        live = tmp_path / ".notes" / ".plan"
+        before = live.read_text()
+        with pytest.raises(WrongPlanError):
+            plan_io.write_plan(plan, "# Work Plan\n\n## State\nbranch: x\n\n## Queue\n")
+        assert live.read_text() == before
+
+    def test_a_leftover_plan_that_is_not_in_use_is_not_followed(self, tmp_path):
+        """In a slot with a root queue, a clone's own notes can hold an old plan."""
+        slot, clone = tmp_path, tmp_path / "engine"
+        clone.mkdir()
+        self._repo(clone)
+        plan_manager.mark_done(clone / ".plan", branch="issue-1-x")
+        (slot / ".slot").write_text("# Slot\n")
+        (slot / ".plan-root").write_text("")
+        (slot / ".plan").write_text(self.PLAN)
+        with pytest.raises(FileNotFoundError):
+            plan_manager.parse_plan(clone / ".plan")
+
+
 class TestMarkDoneHardening:
     """#668: mark_done validates branch state and sets drained on queue drain."""
 

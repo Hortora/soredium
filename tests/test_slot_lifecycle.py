@@ -2360,6 +2360,17 @@ class TestPurgeBuildOutputs:
 
         assert (repo / name / "kept.txt").exists()
 
+    @pytest.mark.parametrize("where", ["out", "out/nested", "node_modules/mine"])
+    def test_a_git_repo_is_never_build_output(self, tmp_path, where):
+        """The slot's own repo ignores every clone in it, one called `out` included."""
+        slot = init_repo(tmp_path / "slots" / "5")
+        (slot / ".gitignore").write_text("out/\nnode_modules/\n")
+        repo = init_repo(slot / where)
+
+        slot_lifecycle._purge_build_outputs(slot)
+
+        assert (repo / ".git").is_dir()
+
     def test_keeps_target_holding_tracked_files(self, tmp_path, capsys):
         slot = tmp_path / "slots" / "5"
         repo = init_repo(slot / "engine")

@@ -81,12 +81,15 @@ def hooked_repos(family_root: Path) -> list[Path]:
 
 
 def cmd_hooks(family_root: Path, apply: bool) -> int:
-    if apply and not area_backup.is_current():
+    if apply and not (area_backup.is_current() and area_backup.timer_is_loaded()):
         print("ERROR=backup_timer_not_running")
         print("ERROR_DETAIL=the hooks are the only backup until the timer runs: "
               "area_backup.py timer install")
         return 1
     counts: dict[str, int] = {}
+    # A run that finished can still have failed for some repos. Ask about each one.
+    uncopied = {problem.source: problem for problem in
+                (area_backup.collect(area_backup.all_sources()) if apply else [])}
     for clone in hooked_repos(family_root):
         state = hook_state(clone)
         if state == "missing":
@@ -95,7 +98,11 @@ def cmd_hooks(family_root: Path, apply: bool) -> int:
             action = "CUSTOM_LEFT"
         else:
             action = "REMOVED" if apply else "REMOVE"
-        if apply and state != "custom":
+        problem = uncopied.get(area_backup._name_of(clone))
+        if problem and action == "REMOVED":
+            action = "KEPT_NO_BACKUP"
+            print(f"BACKUP_MISSING={problem}")
+        elif apply and state != "custom":
             (clone / ".git" / "hooks" / "post-commit").unlink(missing_ok=True)
             (clone / ".git" / FAILURE_MARKER).unlink(missing_ok=True)
         print(f"{action}={clone.relative_to(family_root)}")

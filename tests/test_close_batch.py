@@ -900,6 +900,19 @@ class TestWorkEndAtIntervals:
         assert queue.state.get("status", "") == "active" and queue.state.get("branch", "") == "b3"
         assert _git(proj, "branch", "--show-current").stdout.strip() == "b3"
 
+    def test_a_failing_stamp_check_does_not_hide_what_landed(self, repos, monkeypatch):
+        import close as module
+        proj, ws = repos
+        self._two_done_and_one_in_progress(proj, ws)
+        def slow(workspace):
+            raise subprocess.TimeoutExpired("git", 120)
+        monkeypatch.setattr(module, "repair_stamps", slow)
+
+        result = _close_done_only(proj, ws)
+
+        assert result.success and len(result.closed_items) == 2, result.errors
+        assert any("closure records were not checked" in w for w in result.warnings)
+
     def test_a_done_item_s_own_checkout_still_goes_to_the_base_branch(self, repos):
         """Only the branch of the item left out is kept checked out (#737)."""
         proj, ws = repos
@@ -972,6 +985,33 @@ class TestSlotCoordinationBranch:
 
         assert result.success, f"ceremony failed: {result.errors}"
         assert "test/repo#1022" in result.closed_items
+
+    @pytest.mark.parametrize("evidence", ["base record", "renamed", "deleted"])
+    def test_a_branch_that_was_in_a_project_is_not_coordination(self, repos, evidence):
+        """Every item gets a branch in the slot root. When the project's own is gone,
+        its work would be closed without being landed."""
+        proj, ws = repos
+        slot_root = ws.parent / "slot"
+        _init_repo(slot_root)
+        (slot_root / ".slot").write_text("# Slot\n")
+        _branch(slot_root, "issue-5-x", {"notes.md": "n"}, reviewed=True)
+        if evidence == "base record":
+            branch_base.record(proj, "issue-5-x", _git(proj, "rev-parse", "main").stdout.strip())
+        else:
+            _branch(proj, "issue-5-x", {"work.py": "x"}, reviewed=True)
+            branch_base.clear(proj, "issue-5-x")
+            change = ("-m", "issue-5-x", "issue-5-y") if evidence == "renamed" else ("-D", "issue-5-x")
+            _git(proj, "branch", *change)
+        _queue(ws, [("test/repo#5", "issue-5-x")], active="", branch="")
+
+        with patch("close.discover_repo_topology") as m, \
+             patch("close._detect_slot_root", return_value=slot_root), \
+             patch("close._slot_dir_of", return_value=slot_root):
+            m.return_value = [(proj, "main", "direct", None, "origin", "")]
+            result = close(ws, land_active=False)
+
+        assert not result.success and not result.closed_items
+        assert any("renamed or deleted" in e for e in result.errors), result.errors
 
     def test_done_item_with_truly_missing_branch_still_errors(self, repos):
         """When a done item's branch exists nowhere — not in project repos and

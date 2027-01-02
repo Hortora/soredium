@@ -595,6 +595,14 @@ def _stamped_without_landing(repo: Path, branch: str) -> str:
     return "" if there.landed else here.describe()
 
 
+def _had_branch(repo: Path, branch: str) -> bool:
+    """Whether `repo` ever had this branch: cut there by the lifecycle, or checked out."""
+    if _rev_parse(repo, f"refs/soredium/base/{branch}"):
+        return True
+    moves = _git(repo, "reflog", "show", "--format=%gs", "HEAD", "--").stdout.splitlines()
+    return any(move.endswith(f" to {branch}") for move in moves)
+
+
 def _area_repos(workspace: Path) -> list[Path]:
     return list(dict.fromkeys(
         [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]))
@@ -1311,14 +1319,18 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             in_project = any(_branch_exists(repo, b) for repo in repos for b in entry.branches)
             in_slot_root = (slot_root is not None and
                             any(_branch_exists(slot_root, b) for b in entry.branches))
-            if in_slot_root and not in_project and repos:
-                # #655: the item only coordinated others. No repo has its branch, so
-                # there is nothing to land and nothing that could be lost.
+            lost_from = [repo.name for repo in repos
+                         if any(_had_branch(repo, b) for b in entry.branches)]
+            if in_slot_root and not in_project and repos and not lost_from:
+                # #655: the item only coordinated others. No repo has or had its
+                # branch, so there is nothing to land and nothing that could be lost.
+                # The branch in the slot root proves nothing: every item gets one.
                 coordination_only.add(entry.issue)
             elif not in_project:
+                was = f" It was in {', '.join(lost_from)}: renamed or deleted?" if lost_from else ""
                 missing.append(
                     f"{entry.issue} is marked done on branch '{entry.branches[0]}', which exists "
-                    f"in no repo — nothing was landed. Restore the branch or correct the queue.")
+                    f"in no repo — nothing was landed. Restore the branch or correct the queue.{was}")
             else:
                 missing.append(
                     f"{entry.issue} is marked done but has no landable targets — "
@@ -1560,9 +1572,12 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
 
         _purge_stale_pause_entries(workspace, set(closed_branches.values()))
 
-        repaired_stamps = repair_stamps(workspace)
-        stamp_warnings = reconcile_stamps(workspace)
-        warnings.extend(stamp_warnings)
+        repaired_stamps: list[str] = []
+        try:
+            repaired_stamps = repair_stamps(workspace)
+            warnings.extend(reconcile_stamps(workspace))
+        except Exception as error:      # the work has landed: a check must not hide that
+            warnings.append(f"closure records were not checked: {error}")
 
         return CloseResult(
             success=True,

@@ -63,6 +63,7 @@ class TestHooks:
     def store(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SOREDIUM_AREAS_ROOT", str(tmp_path))
         monkeypatch.setenv("SOREDIUM_AREA_STORE", str(tmp_path / "store.git"))
+        monkeypatch.setattr(setup.area_backup, "timer_is_loaded", lambda: True)
 
     def test_dry_run_reports_and_changes_nothing(self, family, capsys):
         root, clone = family
@@ -104,6 +105,36 @@ class TestHooks:
         assert setup.main(["hooks", str(root), "--apply"]) == 1
         assert "ERROR=backup_timer_not_running" in lines(capsys)
         assert hook(repo).exists()
+
+    def test_a_run_by_hand_is_not_the_timer(self, family, capsys, monkeypatch):
+        root, clone = family
+        repo = clone("a")
+        hook(repo).write_text(BACKUP_HOOK)
+        setup.area_backup.run()
+        monkeypatch.setattr(setup.area_backup, "timer_is_loaded", lambda: False)
+        assert setup.main(["hooks", str(root), "--apply"]) == 1
+        assert hook(repo).exists()
+
+    def test_a_repo_the_store_could_not_copy_keeps_its_hook(self, family, capsys):
+        root, clone = family
+        # With a left-out parent of its own: one the store holds already, such as an
+        # identical first commit made in the same second, would let git copy it.
+        other = init(root / "other")
+        for message in ("left out of the clone", "in the clone"):
+            g(other, "-c", "user.name=T", "-c", "user.email=t@t",
+              "commit", "-q", "--allow-empty", "-m", message)
+        good, shallow = clone("good"), root / "slots" / "7" / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth=1", f"file://{root / 'other'}", str(shallow)],
+                       capture_output=True, check=True)
+        for repo in (good, shallow):
+            hook(repo).write_text(BACKUP_HOOK)
+        setup.area_backup.run()
+
+        assert setup.main(["hooks", str(root), "--apply"]) == 0
+
+        out = lines(capsys)
+        assert "KEPT_NO_BACKUP=slots/7/shallow" in out and "REMOVED=slots/7/good" in out
+        assert hook(shallow).exists() and not hook(good).exists()
 
 
 class TestDetach:
