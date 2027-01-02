@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <rect width="760" height="340" fill="#ffffff"/>
+  <line x1="380" y1="20" x2="380" y2="320" stroke="#ddd" stroke-width="1.5"/>
+  <text x="190" y="36" text-anchor="middle" font-size="15" font-weight="600" fill="#c62828">Every clone pushes</text>
+  <text x="570" y="36" text-anchor="middle" font-size="15" font-weight="600" fill="#2e7d32">One store fetches</text>
+
+  <g text-anchor="middle">
+    <rect x="30" y="64" width="130" height="48" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+    <text x="95" y="93">clone with hook</text>
+    <rect x="30" y="146" width="130" height="48" rx="6" fill="#fff" stroke="#c62828" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="95" y="175">clone, no hook</text>
+    <rect x="30" y="228" width="130" height="48" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+    <text x="95" y="257">.notes</text>
+    <rect x="270" y="64" width="90" height="48" rx="6" fill="#f5f5f5" stroke="#555" stroke-width="1.5"/>
+    <text x="315" y="93">backup</text>
+  </g>
+  <line x1="160" y1="88" x2="260" y2="88" stroke="#2e7d32" stroke-width="2"/><path d="M258 82 L258 94 L269 88 Z" fill="#2e7d32"/>
+  <text x="178" y="175" fill="#c62828">nothing happens</text>
+  <text x="178" y="250" fill="#c62828">refused: a ref part</text>
+  <text x="178" y="268" fill="#c62828">cannot start with a dot</text>
+  <text x="190" y="312" text-anchor="middle" font-weight="600" fill="#c62828">the gaps report nothing</text>
+
+  <g text-anchor="middle">
+    <rect x="590" y="64" width="140" height="48" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+    <text x="660" y="93">clone</text>
+    <rect x="590" y="146" width="140" height="48" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+    <text x="660" y="175">clone</text>
+    <rect x="590" y="228" width="140" height="48" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+    <text x="660" y="257">.notes</text>
+    <rect x="400" y="134" width="96" height="72" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+    <text x="448" y="166" font-weight="600">store</text>
+    <text x="448" y="186" fill="#555">on a timer</text>
+  </g>
+  <g stroke="#2e7d32" stroke-width="2" fill="none">
+    <line x1="590" y1="88" x2="508" y2="146"/><line x1="590" y1="170" x2="510" y2="170"/><line x1="590" y1="252" x2="508" y2="194"/>
+  </g>
+  <g fill="#2e7d32">
+    <path d="M498 153 L504 141 L512 152 Z"/><path d="M510 164 L510 176 L498 170 Z"/><path d="M498 187 L512 188 L504 199 Z"/>
+  </g>
+  <text x="570" y="312" text-anchor="middle" font-weight="600" fill="#2e7d32">tips are compared, so a gap is named</text>
+</svg>
