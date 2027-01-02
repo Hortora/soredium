@@ -1465,10 +1465,12 @@ def append_deferred(plan_path: Path, title: str, scale: str,
     return True
 
 
-def remove_deferred(plan_path: Path, title: str) -> int:
-    """Remove every deferred item with this exact title. Returns how many there were."""
+def remove_deferred(plan_path: Path, title: str, repos: list[str] | None = None) -> int:
+    """Remove every deferred item with this exact title, and these repos when given.
+    Returns how many there were."""
     tree = parse_plan(plan_path)
-    kept = [d for d in tree.deferred if d.title != title]
+    kept = [d for d in tree.deferred
+            if d.title != title or (repos and d.repos != repos)]
     removed = len(tree.deferred) - len(kept)
     if removed:
         tree.deferred = kept
@@ -1884,7 +1886,7 @@ Repair commands (require reason= for audit trail):
         return 1
 
     if command == "defer":
-        unknown = sorted(set(opts) - _DEFER_OPTIONS)
+        unknown = sorted(set(opts) - _DEFER_OPTIONS) + [a for a in _sys.argv[3:] if "=" not in a]
         if unknown or opts.get("remove", "no") not in ("yes", "no"):
             # Ignored, an option like remove=yes turned a removal into an add (#733).
             what = ", ".join(unknown) or f"remove={opts['remove']}"
@@ -1900,8 +1902,9 @@ Repair commands (require reason= for audit trail):
         if not title:
             print("ERROR=title is required", file=_sys.stderr)
             return 1
+        repos = [r.strip() for r in repos_str.split(",") if r.strip()] if repos_str else []
         if opts.get("remove") == "yes":
-            count = remove_deferred(plan_path, title)
+            count = remove_deferred(plan_path, title, repos)
             if not count:
                 print(f"ERROR=not_deferred\nERROR_DETAIL=no deferred item is titled '{title}'. "
                       f"list-deferred shows them; remove-active takes the active item "
@@ -1909,7 +1912,6 @@ Repair commands (require reason= for audit trail):
                 return 1
             print(f"REMOVED_DEFERRED={title}\nREMOVED_COUNT={count}")
             return 0
-        repos = [r.strip() for r in repos_str.split(",") if r.strip()] if repos_str else []
         added = append_deferred(plan_path, title, scale, complexity, repos, reason)
         print(f"{'DEFERRED' if added else 'ALREADY_DEFERRED'}={title}")
         return 0

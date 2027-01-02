@@ -94,6 +94,19 @@ class TestGuard:
         commit(lsp, "own.py")
         assert guard(slot) == ([], False)
 
+    def test_commits_picked_up_by_a_rebase_onto_main_are_not_this_items_work(self, slot):
+        """`work resume` rebases without moving the recorded base, which stays an ancestor."""
+        lsp = slot / "lsp"
+        cut_from = g(lsp, "rev-parse", "main")
+        g(lsp, "checkout", "-q", "-b", BRANCH)
+        branch_base.record(lsp, BRANCH, cut_from)
+        g(lsp, "checkout", "-q", "main")
+        commit(lsp, "someone_else.py")
+        g(lsp, "checkout", "-q", BRANCH)
+        g(lsp, "rebase", "-q", "main")
+        lines, stop = guard(slot)
+        assert stop and "DECISION=no_code_changes" in lines
+
     def test_a_repo_whose_base_branch_is_master(self, slot):
         old = new_repo(slot / "old", base="master")
         (slot / ".slot").write_text("# Slot 2\n\n## Repos\n- app (primary)\n- old\n")
@@ -134,7 +147,77 @@ class TestMarkDone:
             project=slot / "app", workspace=slot, slot_path=slot))
         assert f"repo={slot / 'lsp'}" in command
 
+    def test_a_branch_no_repo_has_is_reported_not_closed_as_landed(self, slot):
+        command = done_command(slot, checkout="main")
+        assert command[2] == "mark-done"        # which refuses with branch_not_found
+        assert f"branch={BRANCH}" in command and f"repo={slot / 'app'}" in command
+
+    def test_a_repo_whose_branch_is_already_closed_is_not_chosen(self, slot):
+        """mark-done refuses a stamped branch; the live one in the other repo is meant."""
+        for name in ("lsp", "lib"):
+            g(slot / name, "checkout", "-q", "-b", BRANCH)
+        commit(slot / "lsp", "fix.py")
+        g(slot / "lsp", "commit", "-q", "--allow-empty", "-m", "chore: branch closed — landed as x on main")
+        commit(slot / "lib", "fix.py")
+        assert f"repo={slot / 'lib'}" in done_command(slot)
+
     def test_work_on_main_with_no_branch_still_completes_the_item(self, slot):
         plan = slot / ".plan"
         plan.write_text(plan.read_text().replace(f"branch: {BRANCH}", "branch: "))
         assert done_command(slot, checkout="main")[2] == "advance"
+
+
+class TestMoveOnGate:
+    """`work next`, then "it is done": the third way to mark an item done."""
+
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        commands = []
+        monkeypatch.setattr(work, "run_script", lambda cmd, **kw: commands.append(cmd) or {})
+        return commands
+
+    def choose_done(self, slot, checkout=BRANCH):
+        return work.apply_move_on_gate({
+            "command": "next", "step_done": "move_on_gate", "choice": "done",
+            "plan_path": str(slot / ".plan"),
+            "branch": checkout, "base_branch": "main", "project": str(slot / "app"),
+            "workspace": str(slot), "slot_path": str(slot)})
+
+    @pytest.mark.parametrize("checkout", [BRANCH, "main"])
+    def test_it_marks_the_items_branch_in_the_repo_that_has_it(self, slot, ran, checkout):
+        g(slot / "lsp", "checkout", "-q", "-b", BRANCH)
+        commit(slot / "lsp", "fix.py")
+        _, _, stop = self.choose_done(slot, checkout)
+        assert not stop
+        assert ran[0][2] == "mark-done"
+        assert f"branch={BRANCH}" in ran[0] and f"repo={slot / 'lsp'}" in ran[0]
+
+    def test_it_refuses_a_branch_with_no_code(self, slot, ran):
+        g(slot / "lsp", "checkout", "-q", "-b", BRANCH)
+        _, lines, stop = self.choose_done(slot)
+        assert stop and "DECISION=no_code_changes" in lines
+        assert ran == []
+
+    def test_work_done_on_main_records_no_branch(self, slot, ran):
+        plan = slot / ".plan"
+        plan.write_text(plan.read_text().replace(f"branch: {BRANCH}", "branch: "))
+        self.choose_done(slot, "main")
+        assert "on-main=yes" in ran[0]
+        assert not [arg for arg in ran[0] if arg.startswith("branch=")]
+
+
+class TestNamedStart:
+    def start(self, slot):
+        return work._named_start({
+            "command": "start", "issue_n": "47", "issue_repo": "o/lsp", "branch": "main",
+            "base_branch": "main", "project": str(slot / "app"), "workspace": str(slot),
+            "slot_path": str(slot)})
+
+    def test_an_active_item_whose_branch_is_in_another_repo_continues(self, slot):
+        g(slot / "lsp", "branch", BRANCH)
+        routed, lines, stop = self.start(slot)
+        assert not stop and routed["command"] == "continue"
+
+    def test_a_branch_no_repo_has_is_still_reported(self, slot):
+        _, lines, stop = self.start(slot)
+        assert stop and "DECISION=active_branch_missing" in lines

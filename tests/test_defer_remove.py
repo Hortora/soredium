@@ -67,6 +67,24 @@ class TestDeferRemove:
         assert path.read_text() == PLAN
 
 
+    def test_repos_limits_the_removal_to_that_item(self, tmp_path):
+        """Title and repos together tell two deferred items apart when adding."""
+        path = new_plan(tmp_path)
+        cli("defer", path, "title=Same name", "repos=engine")
+        cli("defer", path, "title=Same name", "repos=iot")
+        r = cli("defer", path, "title=Same name", "repos=engine", "remove=yes")
+        assert "REMOVED_COUNT=1" in r.stdout
+        assert [d.repos for d in pm.list_deferred(path) if d.title == "Same name"] == [["iot"]]
+
+    def test_an_option_without_a_value_is_refused_not_dropped(self, tmp_path):
+        """`--remove` was dropped in silence, and the removal became an add."""
+        path = new_plan(tmp_path)
+        r = cli("defer", path, "title=Keep me too", "--remove")
+        assert r.returncode == 1
+        assert "ERROR=unknown_option" in r.stderr and "--remove" in r.stderr
+        assert path.read_text() == PLAN
+
+
 class TestDeferTwice:
     def test_the_second_call_adds_nothing(self, tmp_path):
         path = new_plan(tmp_path)

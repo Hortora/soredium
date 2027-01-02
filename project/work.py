@@ -461,9 +461,7 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
         state_branch = tree.state["branch"]
         project = args.get("project", "")
         if project and Path(project).is_dir():
-            from git_util import git
-            exists = git(Path(project), "rev-parse", "--verify", f"refs/heads/{state_branch}")
-            if exists.returncode != 0:
+            if not _repos_with_branch(project, args.get("slot_path", ""), state_branch):
                 return args, lines[1:] + [
                     "ACTION=decision", "DECISION=active_branch_missing",
                     f"DETAIL={wanted} is active on {state_branch} but that branch "
@@ -531,13 +529,13 @@ def apply_move_on_gate(args: dict[str, str]) -> tuple[dict[str, str], list[str],
                       "DETAIL=cannot execute gate choice without a queue file"], True
 
     if choice == "done":
-        branch = args.get("branch", "")
-        project = args.get("project", "")
-        mark_done_cmd = ["python3", str(_PLAN_MANAGER), "mark-done",
-                         str(queue_file), f"branch={branch}"]
-        if project:
-            mark_done_cmd.append(f"repo={project}")
-        done = run_script(mark_done_cmd, workspace=queue_file.parent)
+        refused, stop = _refuse_without_code(args)
+        if stop:
+            return args, refused, True
+        done = run_script(
+            _mark_done_command(queue_file, args)
+            or ["python3", str(_PLAN_MANAGER), "mark-done", str(queue_file), "on-main=yes"],
+            workspace=queue_file.parent)
         lines.append("GATE_CHOICE=done")
         if done.get("ERROR"):
             lines += ["ACTION=error", "ERROR=mark_done_failed",
@@ -1314,8 +1312,8 @@ def _has_code_changes(repo: str, branch: str, base_branch: str) -> bool:
 
     Returns True on the base branch (no fork point to compare).
     Returns False when the repo lacks the branch, or the branch has zero commits
-    or only lifecycle file changes. Commits of the branch it is stacked on are
-    not its own.
+    or only lifecycle file changes. Commits of the branch it is stacked on, and
+    commits of the base branch picked up by a rebase, are not its own.
     """
     from branch_base import branch_exists, own_range
     from git_util import git
@@ -1325,7 +1323,8 @@ def _has_code_changes(repo: str, branch: str, base_branch: str) -> bool:
         return False
     if not branch_exists(repo, base_branch):
         base_branch = "master" if base_branch == "main" else "main"
-    result = git(repo, "log", "--format=", "--name-only", own_range(repo, branch, base_branch))
+    result = git(repo, "log", "--format=", "--name-only",
+                 own_range(repo, branch, base_branch), f"^{base_branch}")
     if result.returncode != 0:
         return True
     changed = {Path(f).name for f in result.stdout.strip().splitlines() if f.strip()}
@@ -1354,13 +1353,14 @@ def _repos_with_branch(project: str, slot_path: str, branch: str) -> list[str]:
     return repos
 
 
-def _active_item_branch(workspace: str, project: str, slot_path: str,
-                        checkout: str, base_branch: str) -> str:
+def _active_item_branch(workspace: str, checkout: str, base_branch: str) -> str:
     """The branch the active item is on: the one checked out, else the queue's.
 
     The checkout that was read is one repo's. When that repo is on its base
     branch the item's branch may still exist, here or in another repo.
-    Returns "" when the work was done on the base branch itself.
+    Returns "" when the work was done on the base branch itself. A branch no repo
+    has is returned all the same: mark-done reports it missing, where "" would
+    close the item as landed.
     """
     if checkout and checkout != base_branch:
         return checkout
@@ -1369,18 +1369,39 @@ def _active_item_branch(workspace: str, project: str, slot_path: str,
     from queue_io import read_queue
     queue = read_queue(Path(workspace))
     branch = queue.state.get("branch", "") if queue else ""
-    if not branch or branch == base_branch:
-        return ""
-    return branch if _repos_with_branch(project, slot_path, branch) else ""
+    return "" if branch == base_branch else branch
 
 
-def _repo_of_branch(ctx, branch: str) -> str:
-    """The repo mark-done checks ``branch`` in: one that has code on it, else one
-    that has it, else the project, where mark-done reports it missing."""
-    slot_path = str(getattr(ctx, "slot_path", None) or "")
-    repos = _repos_with_branch(str(ctx.project), slot_path, branch)
-    with_code = [r for r in repos if _has_code_changes(r, branch, ctx.base_branch)]
-    return (with_code or repos or [str(ctx.project)])[0]
+def _mark_done_command(queue_file: Path | str, args: dict[str, str]) -> list[str] | None:
+    """The command that marks the active item done on its branch, or None when the
+    work was done on the base branch and there is no branch to record.
+
+    Every way of finishing an item builds its command here: `done`, `wrap`/`end`
+    and the move-on gate. mark-done checks the branch in one repo, so it is given
+    one where the branch is still open, with code on it if there is one.
+    """
+    from git_util import git
+    base = args.get("base_branch") or "main"
+    project = args.get("project", "")
+    branch = _active_item_branch(args.get("workspace", ""), args.get("branch", ""), base)
+    if not branch:
+        return None
+
+    def rank(repo: str) -> tuple[bool, bool]:
+        tip = git(repo, "log", "-1", "--format=%s", branch).stdout
+        return tip.startswith("chore: branch closed"), not _has_code_changes(repo, branch, base)
+
+    repos = _repos_with_branch(project, args.get("slot_path", ""), branch)
+    repo = min(repos, key=rank) if repos else project
+    command = ["python3", str(_PLAN_MANAGER), "mark-done", str(queue_file), f"branch={branch}"]
+    return command + [f"repo={repo}"] if repo else command
+
+
+def _ctx_args(ctx) -> dict[str, str]:
+    """The fields of a pipeline context that `_mark_done_command` reads."""
+    return {"workspace": str(ctx.workspace), "project": str(ctx.project),
+            "slot_path": str(getattr(ctx, "slot_path", None) or ""),
+            "branch": ctx.branch, "base_branch": ctx.base_branch}
 
 
 def _skip_no_deferred(ctx) -> bool:
@@ -1397,16 +1418,18 @@ def apply_empty_branch_guard(args: dict[str, str]) -> tuple[list[str], bool]:
     Looks in every repo of the area that has the branch. When none has it the
     guard says nothing: mark-done names the missing branch.
     """
-    command = args.get("command", "")
-    if command != "done" or args.get("step_done"):
+    if args.get("command", "") != "done" or args.get("step_done"):
         return [], False
+    return _refuse_without_code(args)
+
+
+def _refuse_without_code(args: dict[str, str]) -> tuple[list[str], bool]:
     base = args.get("base_branch", "main")
     project = args.get("project", "")
     slot_path = args.get("slot_path", "")
     if not base or not project:
         return [], False
-    branch = _active_item_branch(args.get("workspace", ""), project, slot_path,
-                                 args.get("branch", ""), base)
+    branch = _active_item_branch(args.get("workspace", ""), args.get("branch", ""), base)
     repos = _repos_with_branch(project, slot_path, branch) if branch else []
     if not repos or any(_has_code_changes(repo, branch, base) for repo in repos):
         return [], False
@@ -1431,13 +1454,8 @@ def _finish_active_command(ctx) -> list[str] | None:
     """
     if not ctx.plan_path:
         return None
-    branch = _active_item_branch(str(ctx.workspace), str(ctx.project),
-                                 str(getattr(ctx, "slot_path", None) or ""),
-                                 ctx.branch, ctx.base_branch)
-    if branch:
-        return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
-                f"branch={branch}", f"repo={_repo_of_branch(ctx, branch)}"]
-    return ["python3", str(_PLAN_MANAGER), "advance", str(ctx.plan_path)]
+    return _mark_done_command(ctx.plan_path, _ctx_args(ctx)) \
+        or ["python3", str(_PLAN_MANAGER), "advance", str(ctx.plan_path)]
 
 
 NEXT_STEPS: list[StepDef] = [
@@ -1609,16 +1627,8 @@ def _mark_done_on_branch(ctx) -> list[str] | None:
     q = read_queue(Path(ctx.workspace))
     if q and next((l for l in _plan_manager().flatten_leaves(q) if l.active), None) is None:
         return None
-    branch = ctx.branch
-    if not branch or branch == ctx.base_branch:
-        state_branch = q.state.get("branch", "") if q else ""
-        if state_branch and state_branch != ctx.base_branch:
-            branch = state_branch
-        else:
-            return ["python3", str(_PLAN_MANAGER), "mark-done",
-                    str(ctx.plan_path), "on-main=yes"]
-    return ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path),
-            f"branch={branch}", f"repo={_repo_of_branch(ctx, branch)}"]
+    return _mark_done_command(ctx.plan_path, _ctx_args(ctx)) \
+        or ["python3", str(_PLAN_MANAGER), "mark-done", str(ctx.plan_path), "on-main=yes"]
 
 
 def _queue_file(ctx) -> str:
