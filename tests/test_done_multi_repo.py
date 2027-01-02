@@ -16,6 +16,7 @@ for sub in ("project", "work-slot"):
     sys.path.insert(0, str(ROOT / sub))
 
 import branch_base  # noqa: E402
+import plan_manager as pm  # noqa: E402
 import work  # noqa: E402
 
 BRANCH = "issue-47-fix"
@@ -221,3 +222,20 @@ class TestNamedStart:
     def test_a_branch_no_repo_has_is_still_reported(self, slot):
         _, lines, stop = self.start(slot)
         assert stop and "DECISION=active_branch_missing" in lines
+
+
+class TestQueueAfterActive:
+    def test_the_item_in_progress_stays_active_on_its_branch(self, slot):
+        """An item skipped earlier sits before the active one and must not take over."""
+        plan = slot / ".plan"
+        plan.write_text(
+            "# Work Plan — s\n\n## State\nstatus: active\ncovers: o/lsp#47\n"
+            f"branch: {BRANCH}\n\n## Queue\n- [ ] o/app#9 — Skipped\n"
+            "- [ ] o/lsp#47 — Fix ← active\n- [ ] o/app#10 — Later\n")
+        work.apply_named_start_gate({
+            "command": "start", "step_done": "named_start_gate", "choice": "queue_after_active",
+            "issue_n": "11", "issue_repo": "o/app", "workspace": str(slot), "plan_path": str(plan)})
+        tree = pm.parse_plan(plan)
+        assert [i.ref.number for i in tree.queue] == [9, 47, 11, 10]
+        assert [i.ref.number for i in tree.queue if i.active] == [47]
+        assert tree.state["branch"] == BRANCH and tree.state["covers"] == "o/lsp#47"

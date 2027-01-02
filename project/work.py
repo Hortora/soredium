@@ -653,7 +653,7 @@ def apply_named_start_gate(args: dict[str, str]) -> tuple[dict[str, str], list[s
                 open_items.remove(wanted)
             active_idx = next((i for i, r in enumerate(open_items) if r == active.ref), 0)
             open_items.insert(active_idx + 1, wanted)
-            pm.reorder_queue(queue_file, done_or_closed + open_items)
+            pm.reorder_queue(queue_file, done_or_closed + open_items, keep_active=True)
             lines.append(f"QUEUED_AFTER={active.ref}")
         lines.append("GATE_CHOICE=queue_after_active")
         result["command"] = "continue"

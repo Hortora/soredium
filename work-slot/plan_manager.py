@@ -1264,14 +1264,16 @@ def _collect_completed_epics(items: list, result: list[IssueRef]) -> None:
                 result.append(item.ref)
 
 
-def reorder_queue(plan_path: Path, order: list[IssueRef]) -> list[IssueRef]:
+def reorder_queue(plan_path: Path, order: list[IssueRef],
+                  keep_active: bool = False) -> list[IssueRef]:
     """Reorder top-level queue items by IssueRef. Returns the new order.
 
     `order` is a list of IssueRefs in the desired sequence.
     Items not in `order` keep their relative position at the end.
-    The active marker stays on the first uncompleted item. When that makes
-    another item active, the old one's branch is released with it: left behind,
-    the new item looks started and its commits land on the wrong branch.
+    The first uncompleted item becomes the active one. When that is another item,
+    the old one's branch is released with it: left behind, the new item looks
+    started and its commits land on the wrong branch. With `keep_active` the item
+    in progress stays active wherever it now sits.
     """
     tree = parse_plan(plan_path)
     was_active = _find_active_leaf(tree.queue)
@@ -1285,9 +1287,10 @@ def reorder_queue(plan_path: Path, order: list[IssueRef]) -> list[IssueRef]:
     for item in tree.queue:
         if item.ref not in seen:
             reordered.append(item)
-    for item in reordered:
-        item.active = False
-    _set_first_uncompleted_active(reordered)
+    if not (keep_active and was_active):
+        for item in reordered:
+            item.active = False
+        _set_first_uncompleted_active(reordered)
     tree.queue = reordered
     active = _find_active_leaf(tree.queue)
     tree.current_issue = active.ref if active else None
