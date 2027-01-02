@@ -47,7 +47,7 @@ def _commit_messages(repo: Path, base: str, branch: str) -> list[str]:
 class TestClassifyTrivial:
     """Test the classification of commit histories as trivially squashable."""
 
-    def test_all_wip_commits_are_trivial(self, tmp_path):
+    def test_all_wip_commits_need_review(self, tmp_path):
         from auto_squash import classify_branch
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")
@@ -56,7 +56,7 @@ class TestClassifyTrivial:
         _commit(repo, "wip: checkpoint 3", "c.txt")
 
         result = classify_branch(repo, "feat", "main")
-        assert result.trivial is True
+        assert result.trivial is False, "no subject says what changed (#735)"
         assert result.pattern == "all_wip"
 
     def test_one_substantive_plus_noise_is_trivial(self, tmp_path):
@@ -120,7 +120,7 @@ class TestClassifyTrivial:
 class TestMechanicalSquash:
     """Test the actual squash operation for trivial branches."""
 
-    def test_all_wip_squashed_to_one_commit(self, tmp_path):
+    def test_all_wip_is_left_for_review(self, tmp_path):
         from auto_squash import squash_trivial
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")
@@ -131,9 +131,7 @@ class TestMechanicalSquash:
 
         squash_trivial(repo, "feat", "main", issue_ref="Refs #42")
 
-        assert _commit_count(repo, "main", "feat") == 1
-        msgs = _commit_messages(repo, "main", "feat")
-        assert "Refs #42" in msgs[0]
+        assert _commit_count(repo, "main", "feat") == 3
 
     def test_one_substantive_plus_noise_keeps_substantive_message(self, tmp_path):
         from auto_squash import squash_trivial
@@ -167,7 +165,7 @@ class TestMechanicalSquash:
         from auto_squash import squash_trivial
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")
-        _commit(repo, "wip: add a", "a.txt")
+        _commit(repo, "feat: add a", "a.txt")
         _commit(repo, "wip: add b", "b.txt")
         _commit(repo, "wip: add c", "c.txt")
 
@@ -182,7 +180,7 @@ class TestMechanicalSquash:
         import squash_marker
         repo = _init_repo(tmp_path / "repo")
         _git(repo, "checkout", "-b", "feat")
-        _commit(repo, "wip: checkpoint 1", "a.txt")
+        _commit(repo, "feat: add a", "a.txt")
         _commit(repo, "wip: checkpoint 2", "b.txt")
 
         squash_trivial(repo, "feat", "main", issue_ref="Refs #1")

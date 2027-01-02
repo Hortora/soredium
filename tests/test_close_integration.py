@@ -651,16 +651,18 @@ def _two_repos(tmp_path: Path) -> tuple[Path, Path]:
 
 class TestSquashReviewGate:
 
-    def test_unreviewed_branch_lands_when_pipeline_handles_squash(self, tmp_path):
-        """Squash review is a pipeline step before close(); the ceremony itself lands regardless."""
+    def test_unreviewed_branch_is_refused(self, tmp_path):
+        """The ceremony refuses it itself, whatever ran before it (#735)."""
         proj, ws = _two_repos(tmp_path)
+        pre = _main_head(proj)
         _add_commits(proj, "issue-1-feat", 3, reviewed=False)
         _make_queue(ws, "issue-1-feat")
 
         result = _project_close(proj, ws)
 
-        assert result.success, result.errors
-        assert _file_on_main(proj, "issue-1-feat-file0.txt")
+        assert not result.success
+        assert "no squash review recorded for 3 commits" in result.squash_review[0]
+        assert _main_head(proj) == pre
 
     def test_reviewed_branch_lands_with_every_commit_preserved(self, tmp_path):
         proj, ws = _two_repos(tmp_path)
@@ -685,9 +687,9 @@ class TestSquashReviewGate:
         assert result.success, result.errors
         assert _file_on_main(proj, "issue-1-feat-file0.txt")
 
-    def test_commits_added_after_review_land_when_pipeline_handles_squash(self, tmp_path):
-        """Late commits land — the pipeline's squash_review step catches these before close()."""
+    def test_commits_added_after_review_are_refused(self, tmp_path):
         proj, ws = _two_repos(tmp_path)
+        pre = _main_head(proj)
         _add_commits(proj, "issue-1-feat", 2, reviewed=True)
         (proj / "late.txt").write_text("late")
         _git(proj, "add", ".")
@@ -696,8 +698,9 @@ class TestSquashReviewGate:
 
         result = _project_close(proj, ws)
 
-        assert result.success, result.errors
-        assert _file_on_main(proj, "late.txt")
+        assert not result.success
+        assert "1 commit(s) added since the squash review" in result.squash_review[0]
+        assert _main_head(proj) == pre
 
     def test_leftover_squash_plan_file_does_not_collapse_commits(self, tmp_path):
         """An untracked .squash-plan left in the working tree must be inert."""
@@ -755,8 +758,7 @@ class TestSquashReviewGate:
 
         assert result.success, f"{result.errors} {result.squash_review}"
 
-    def test_slot_lands_unreviewed_repos_when_pipeline_handles_squash(self, tmp_path):
-        """Multi-repo slot: squash review is a pipeline step, ceremony lands all repos."""
+    def test_slot_names_every_unreviewed_repo(self, tmp_path):
         slot_dir, [agency, connectors] = _setup_slot(
             tmp_path, ["agency", "connectors"], "issue-1-feat")
         _add_commits(agency, "issue-1-feat", 2, reviewed=False)
@@ -765,9 +767,8 @@ class TestSquashReviewGate:
 
         result = close(slot_dir)
 
-        assert result.success, result.errors
-        assert "agency" in result.landed
-        assert "connectors" in result.landed
+        assert not result.success
+        assert [r.split(":")[0] for r in result.squash_review] == ["agency", "connectors"]
 
 
 class TestRenderResult:
@@ -1292,6 +1293,7 @@ class TestPauseStackCleanup:
         _git(repo, "add", ".pause-stack")
         _git(repo, "commit", "-m", "chore: pause stack")
         _git(repo, "checkout", "issue-1-feat")
+        squash_marker.mark(repo, "issue-1-feat")
 
         with patch("close.discover_repo_topology") as m:
             m.return_value = [(repo, "main", "direct", None, "origin", "")]

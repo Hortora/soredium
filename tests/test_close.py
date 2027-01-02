@@ -117,24 +117,24 @@ class TestResolve:
 
         assert len(targets) == 0
 
-    def test_resolve_marks_workspace(self, tmp_path: Path) -> None:
-        """The repo matching workspace path gets is_workspace=True."""
+    @pytest.mark.parametrize("companion", [True, False])
+    def test_only_a_companion_repo_is_marked_workspace(self, tmp_path: Path, companion: bool) -> None:
+        """A repo that is its own workspace is the project, not a workspace (#735)."""
         from close import resolve
 
-        ws = tmp_path / "workspace"
-        _init_repo(ws)
-        _create_branch_with_commit(ws, "issue-1-feat")
-
+        ws, proj = tmp_path / "workspace", tmp_path / "project"
+        repos = [ws, proj] if companion else [ws]
+        for repo in repos:
+            _init_repo(repo)
+            _create_branch_with_commit(repo, "issue-1-feat")
         _make_queue(ws, "issue-1-feat")
 
         with patch("close.discover_repo_topology") as mock_topo:
-            mock_topo.return_value = [
-                (ws, "main", "direct", None, "origin", ""),
-            ]
+            mock_topo.return_value = [(r, "main", "direct", None, "origin", "") for r in repos]
             targets = resolve(ws)
 
-        assert len(targets) == 1
-        assert targets[0].is_workspace is True
+        assert {t.repo.name: t.is_workspace for t in targets} == (
+            {"workspace": True, "project": False} if companion else {"workspace": False})
 
     def test_resolve_multi_repo(self, tmp_path: Path) -> None:
         """Two repos with the same branch → two targets."""

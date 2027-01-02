@@ -17,7 +17,7 @@ Each of these exists because breaking it lost or nearly lost real work.
 1. **Canonical repos are the sync point and are never edited by hand.** The repos directly under `~/claude/<family>/` are canonical. Never stash, reset, check out, or abort a rebase or merge in one. Another session may be mid-operation there.
 2. **Only canonical publishes.** A slot or clone has one remote, `local`, pointing at its canonical repo. Nothing pushes from a slot, a clone or a working branch. Publishing is `project/canonical_sync.py publish <repo>`.
 3. **Linear history.** No merge commits on a base branch. Landing is rebase then fast-forward.
-4. **No squashing outside the `git-squash` skill.** The ceremony lands a multi-commit branch only when `refs/squash-reviewed/<branch>` equals the branch tip.
+4. **No squashing outside the `git-squash` skill.** The ceremony lands a multi-commit branch only when `refs/squash-reviewed/<branch>` equals the branch tip. `close.py` checks this itself, in every layout (#735).
 5. **A read never writes.** Reading the queue, detecting state and resolving context change no file. See `docs/protocols/a-read-never-writes.md`.
 6. **One plan per area of work, at one fixed place, never synced.** `queue_path.queue_dir()` is the only place that decides where it is. Commands take the slot or clone directory, never a file found on disk; writes to any other plan are refused, and every command stops when a second plan has open items. See section 5.
 7. **Nothing is deleted.** Not branches (ask the user, always), not attic slots, not `refs/rescue/*`, not files a clone inherited. Tools keep backups under dated names.
@@ -194,8 +194,9 @@ Errors from pre-land steps and `land`:
 
 | STEP | ERROR | Do |
 |---|---|---|
-| `auto_squash` | (never fails) | Mechanically squashes trivial branches (all-WIP, one substantive + WIP, all-chore). Non-trivial branches are left for `squash_review` |
+| `auto_squash` | (never fails) | Mechanically squashes trivial branches: one substantive commit plus WIP, chore or style ones (its whole message is kept), or only chore or style ones. Only the branch's own commits are touched, never those of the branch it is stacked on. A branch of only WIP commits goes to `squash_review`, because no subject says what changed. Every branch is named with what was decided: squashed, skipped, or not needed |
 | `squash_review` | (judgment step) | The LLM invokes `git-squash` on each branch that `auto_squash` could not handle. Skipped when `auto_squash` handled everything |
+| `land` | `squash_review_needed` | The branches in `DETAIL` have commits nobody reviewed. Run `git-squash` on each, then run the command again. Nothing was landed |
 | `land` | `land_failed` | Read `DETAIL`. Usually uncommitted changes or a rebase conflict. Nothing was landed |
 
 ---
@@ -325,14 +326,19 @@ Canonical being ahead of its remote is normal: landed work waiting to be publish
 1. Refuses if a repo is mid-rebase or mid-merge, or branches are misaligned.
 2. Reads the queue, builds one entry per done item plus the active one, resolves each to targets (repo, branch).
 3. Orders entries by what each branch was cut from; queue order only breaks ties.
-4. Preflight, then `catch_up` for every repo it will land in, the workspace, and any repo of the slot that already holds unpublished commits. An error stops here with nothing landed and nothing stamped. Then writes `.close-state`.
+4. Preflight. Refuses the whole batch if any project branch needs a squash review. Then `catch_up` for every repo it will land in, the workspace, and any repo of the slot that already holds unpublished commits. An error stops here with nothing landed and nothing stamped. Then writes `.close-state`.
 5. Lands each entry, stamps each branch, clears the base and review refs, marks the item complete.
 
-Note: squash review is a separate pipeline step (`squash_review`) before `land` (#599). By the time `close()` runs, it has already passed.
 6. Advances the queue. In a slot, carries stray commits (work on a clone's own base branch, excluding workspace clones) unless that base had diverged. Marks a drained numbered slot `.landed`. A permanent clone is settled and never archived.
 7. Reports `LANDED_*`, `CLOSED_ITEM=`, `CARRIED=`, `NOT_LANDED=`, `UNPUBLISHED=`.
 
 It never squashes, never pushes, never archives.
+
+The `squash_review` pipeline step asks the same question earlier, so the session can act on it. It does not replace the check in `_close`: between #599 and #735 the step was the only check, and it skipped every repo that was its own workspace.
+
+A repo is a **companion workspace** (`is_workspace`, no squash review, not reported as landed) only when it holds the queue of a project kept elsewhere. A repo that is its own workspace is the project. `_is_companion_workspace` decides; do not compare paths to find out.
+
+Landing strips pipeline files from a branch and rebases it. When the ceremony fails after that, `_keep_reviews` moves each review to the new tip, so a retry does not ask for it again.
 
 ### 6.4 Refs and markers
 
@@ -432,6 +438,7 @@ Read this as a list of mistakes not to repeat.
 | A slot had two plans. The slug folder plan came from creation, the second from a skill step telling the session to write one, and a session queued work in the leftover, which no command read (#721) | Find who creates the second copy, and make writers refuse it. The resolver and its facade had 26 commits in two months without either |
 | 61 tests failed on `main` and each of the last 200 CI runs was red (measured 2026-12-31), so a real regression looked like the usual noise | Compare a run against `main` before calling a failure old. A red suite hides the next bug |
 | 70 failed publishes were followed by "work end complete" between 2026-11-20 and 2026-12-31, and 15 landed commits could not reach GitHub (#730). The publish step named the failure and exited 0; landing never looked at GitHub, so each one widened the gap | A step that could not do its job exits non-zero: a line in a report is not a stop. Bring the base up to date before adding to it, not after |
+| The squash check was moved out of `close.py` into a pipeline step (#599), which skipped "the workspace". In a permanent clone, and in a slot when the session stood in the repo being landed, that was the project: 13 `wip:` commits were published on 2026-12-31 and 6 more on 2027-01-02, and every step said completed (#735) | A rule belongs in the code that acts, with the step before it as a convenience. A step that skips something says what it skipped. Read the last work notes before `work end`: the second time, they already carried the warning |
 | `work done` read the branch, looked for code and checked the branch in the one repo the session stood in (#734). A patch to the installed copy looked in every repo, but a repo without the branch counted as having code, so the guard let empty branches through | Ask which repos have the branch, then ask those. Three commands finish an item (`done`, `wrap`/`end`, and "done" at the move-on gate): all build the call in `_mark_done_command`, so a rule added there holds for each. A failed git command had been read as "yes". Fix the repo, not the installed copy: the next sync overwrites it |
 | `plan_manager.py defer remove=yes` ignored the option it did not know and added the item again, three times (#733) | A command that is given an option it does not know must stop. Only `defer` does so today; the other commands still ignore one silently |
 | The guard against archiving a slot with work in progress looked only in its clones, after plans had moved to the root and `.notes` | When a file moves, search for every check that looked at its old place: a guard that finds nothing says "safe" |

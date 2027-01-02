@@ -263,9 +263,10 @@ Do not carry on by hand. Three of these stops are about GitHub:
 The `squash_review` step is a judgment step — it
 presents branches needing review via `ACTION=squash_review` with `BRANCHES=`.
 Read the handler and invoke `git-squash` on each branch, then report
-`step_done=squash_review`. Trivial branches (all-WIP, one substantive + WIP,
-all-chore) are handled mechanically by `auto_squash` before `squash_review`
-runs.
+`step_done=squash_review`. Trivial branches (one substantive commit plus WIP,
+or all-chore) are handled mechanically by `auto_squash` before `squash_review`
+runs. A branch of only WIP commits comes to you: it needs a real message.
+Landing refuses an unreviewed branch in every layout (`squash_review_needed`).
 
 When it completes it prints one `STEP_<NAME>=` line per step. Summarise these
 as readable prose for the user — what landed, what published, what was skipped

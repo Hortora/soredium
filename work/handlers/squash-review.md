@@ -1,7 +1,7 @@
 # Handler: squash_review
 
-The auto-squash step handled trivial branches (all-WIP, one substantive + WIP,
-all-chore). These branches have non-trivial commit histories that need the
+The auto-squash step handled trivial branches (one substantive commit plus WIP,
+or all-chore). These branches have only WIP commits, which no subject describes, or non-trivial commit histories that need the
 full git-squash skill.
 
 1. Read `BRANCHES` from the ACTION output — these are the `repo:branch` pairs

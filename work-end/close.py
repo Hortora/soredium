@@ -238,6 +238,21 @@ def batch_entries(workspace: Path, queue) -> list[BatchEntry]:
     return entries
 
 
+def _is_companion_workspace(repo: Path, workspace: Path, topology: list[tuple]) -> bool:
+    """True when `repo` only holds the queue and notes of a project kept elsewhere.
+
+    A repo that is its own workspace is the project: its commits are code, and
+    everything that applies to a project repo applies to it (#735). So is a repo
+    of a slot the session happens to stand in, unless it is marked `.workspace`.
+    """
+    if repo.resolve() != workspace.resolve():
+        return False
+    if _get_slot_repos_if_slot(workspace):
+        from slot_core import is_workspace_clone
+        return is_workspace_clone(repo)
+    return len(topology) > 1
+
+
 def resolve(workspace: Path, branches: Optional[list[str]] = None) -> list[CloseTarget]:
     """Determine what to close. Returns a CloseTarget per repo×branch with commits."""
     queue = read_queue(workspace)
@@ -257,7 +272,7 @@ def resolve(workspace: Path, branches: Optional[list[str]] = None) -> list[Close
             if _is_stamp_commit(repo, branch):
                 continue
             if _has_commits_ahead(repo, branch, base):
-                is_ws = (repo.resolve() == workspace.resolve())
+                is_ws = _is_companion_workspace(repo, workspace, topology)
                 targets.append(CloseTarget(
                     repo=repo, branch=branch, base_branch=base,
                     transport=transport, canonical=canonical,
@@ -1263,6 +1278,14 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     if pre["errors"]:
         return CloseResult(success=False, errors=list(dict.fromkeys(pre["errors"])))
 
+    # Checked here and not only by the pipeline step before it, so no caller can
+    # land around it (#735). Before anything is rebased: that changes every SHA.
+    # One branch that needs review holds back the batch, so nothing lands out of order.
+    review_needed = squash_reviews_needed(targets)
+    if review_needed:
+        return CloseResult(success=False, squash_review=review_needed)
+    reviewed_tips = {t: _rev_parse(t.repo, t.branch) for t in targets if not t.is_workspace}
+
     # Last check, and the first thing that writes. After it nothing but a race
     # can make the commits landed below be rewritten when they are published.
     caught_up = canonical_sync.catch_up(catch_up_repos(workspace, targets, slot_root))
@@ -1453,6 +1476,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             not_landed=not_landed,
         )
     except Exception:
+        _keep_reviews(reviewed_tips)
         if closed:
             try:
                 if slot_root:
@@ -1463,6 +1487,31 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             except RuntimeError as commit_error:
                 print(f"WARN=queue_progress_not_committed detail={commit_error}", file=sys.stderr)
         raise
+
+
+def squash_reviews_needed(targets: list[CloseTarget]) -> list[str]:
+    """'repo:branch: why' for each project branch whose commits nobody has reviewed."""
+    needed = []
+    for target in targets:
+        if target.is_workspace:
+            continue
+        reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
+        if reason:
+            needed.append(f"{target.repo.name}:{target.branch}: {reason}")
+    return needed
+
+
+def _keep_reviews(reviewed_tips: dict[CloseTarget, str]) -> None:
+    """Carry each review over to the tip the ceremony itself produced before it failed.
+
+    Landing strips pipeline files from a branch and rebases it, which makes the
+    recorded tip stale. What was reviewed is unchanged, so a retry must not ask
+    for it again.
+    """
+    for target, reviewed in reviewed_tips.items():
+        tip = _rev_parse(target.repo, target.branch)
+        if tip and tip != reviewed and not _is_stamp_commit(target.repo, target.branch):
+            squash_marker.mark(target.repo, target.branch)
 
 
 def entry_branch(entry: BatchEntry) -> str:

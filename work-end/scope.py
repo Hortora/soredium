@@ -171,9 +171,10 @@ def commit_queue(workspace: Path, covers: str = "") -> tuple[int, list[str]]:
 def auto_squash(workspace: Path) -> tuple[int, list[str]]:
     """Mechanically squash trivially-squashable branches. Returns (exit code, lines).
 
-    Runs before squash_review. Branches where every commit is wip:/chore:/style:
-    (or one substantive + N wip:) are squashed in place and their review marker
-    is recorded. Non-trivial branches are left for the git-squash skill.
+    Runs before squash_review. Branches with one substantive commit plus
+    wip:/chore:/style: ones, or only chore: or style: ones, are squashed in place
+    and their review marker is recorded. The rest are left for the git-squash
+    skill. Every branch is named with what was decided about it.
     """
     import auto_squash as asq
     import squash_marker
@@ -185,11 +186,15 @@ def auto_squash(workspace: Path) -> tuple[int, list[str]]:
     targets = ceremony.resolve(workspace, all_branches) if all_branches else []
     squashed = []
     skipped = []
+    clear = []
     for target in targets:
         if target.is_workspace:
             continue
         reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
         if not reason:
+            reviewed = squash_marker.is_reviewed(target.repo, target.branch)
+            clear.append(f"{target.repo.name}:{target.branch} "
+                         f"({'reviewed' if reviewed else 'one commit'})")
             continue
         classification = asq.classify_branch(target.repo, target.branch, target.base_branch)
         if classification.trivial and classification.pattern not in ("single_commit", "no_commits"):
@@ -211,7 +216,9 @@ def auto_squash(workspace: Path) -> tuple[int, list[str]]:
         lines.append("AUTO_SQUASH=" + ", ".join(squashed))
     if skipped:
         lines.append("AUTO_SQUASH_SKIPPED=" + ", ".join(skipped))
-    if not squashed and not skipped:
+    if clear:
+        lines.append("AUTO_SQUASH_NOT_NEEDED=" + ", ".join(clear))
+    if not lines:
         lines.append("AUTO_SQUASH=nothing")
     return 0, lines
 
@@ -227,20 +234,13 @@ def squash_review(workspace: Path) -> tuple[int, list[str]]:
     because mark_done has already run and the done item's branch is only in
     item.done_branch, not in queue.state.branch.
     """
-    import squash_marker
     queue = ceremony.read_queue(workspace)
     if queue is None:
         return 0, ["SQUASH_REVIEW=all_clear"]
     entries = ceremony.batch_entries(workspace, queue)
     all_branches = [b for entry in entries for b in entry.branches if entry.done]
     targets = ceremony.resolve(workspace, all_branches) if all_branches else []
-    review_needed = []
-    for target in targets:
-        if target.is_workspace:
-            continue
-        reason = squash_marker.review_status(target.repo, target.branch, target.base_branch)
-        if reason:
-            review_needed.append(f"{target.repo.name}:{target.branch}: {reason}")
+    review_needed = ceremony.squash_reviews_needed(targets)
     if review_needed:
         return 2, ["ERROR=squash_review_needed",
                    "SQUASH_REVIEW=" + " ;; ".join(review_needed)]
@@ -272,6 +272,9 @@ def land(workspace: Path) -> tuple[int, list[str]]:
             details = "; ".join(f"{k}: {v}" for k, v in result.not_landed.items())
             return 1, lines + [f"ERROR=not_landed", f"DETAIL={details}"]
         return 0, lines + [f"LANDED={closed or 'nothing'}"]
+    if result.squash_review:
+        return 1, ["ERROR=squash_review_needed",
+                   "DETAIL=" + " ;; ".join(result.squash_review) + ". Nothing was landed"]
     if result.errors and result.errors[0].startswith("nothing to land"):
         return 0, ["LANDED=nothing"]
     detail = " ;; ".join(result.errors) if result.errors else "close() failed with no detail"

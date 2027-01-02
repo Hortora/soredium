@@ -53,12 +53,18 @@ def mark(repo: Path, branch: Optional[str] = None) -> str:
     return tip
 
 
+def is_reviewed(repo: Path, branch: str) -> bool:
+    """True when the branch's current tip is the one a review recorded."""
+    marker = _rev(repo, marker_ref(branch))
+    return bool(marker) and marker == _rev(repo, f"refs/heads/{branch}")
+
+
 def clear(repo: Path, branch: str) -> None:
     if _rev(repo, marker_ref(branch)):
         _git(repo, "update-ref", "-d", marker_ref(branch))
 
 
-def _own_base(repo: Path, branch: str, base: str) -> str:
+def own_base(repo: Path, branch: str, base: str) -> str:
     """Where the branch's own commits begin: the commit it was cut from when that is
     recorded (a stacked branch does not answer for what it was stacked on), else `base`."""
     try:
@@ -79,7 +85,7 @@ def review_status(repo: Path, branch: str, base: str) -> Optional[str]:
     tip = _rev(repo, f"refs/heads/{branch}")
     if not tip:
         raise RuntimeError(f"{repo}: branch '{branch}' does not exist")
-    base = _own_base(repo, branch, base)
+    base = own_base(repo, branch, base)
     r = _git(repo, "rev-list", "--count", f"{base}..{tip}")
     if r.returncode != 0:
         raise RuntimeError(f"{repo}: cannot count commits on '{branch}' ahead of '{base}': "
