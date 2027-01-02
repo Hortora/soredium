@@ -244,13 +244,14 @@ def _is_companion_workspace(repo: Path, workspace: Path, topology: list[tuple]) 
     A repo that is its own workspace is the project: its commits are code, and
     everything that applies to a project repo applies to it (#735). So is a repo
     of a slot the session happens to stand in, unless it is marked `.workspace`.
+    A marked repo whose `proj` link names itself is a project too.
     """
+    from slot_core import is_workspace_clone
     if repo.resolve() != workspace.resolve():
         return False
-    if _get_slot_repos_if_slot(workspace):
-        from slot_core import is_workspace_clone
-        return is_workspace_clone(repo)
-    return len(topology) > 1
+    if is_workspace_clone(repo):
+        return (repo / "proj").resolve() != repo.resolve()
+    return len(topology) > 1 and not _get_slot_repos_if_slot(workspace)
 
 
 def resolve(workspace: Path, branches: Optional[list[str]] = None) -> list[CloseTarget]:
@@ -345,7 +346,7 @@ def check_branch_alignment(workspace: Path) -> list[str]:
     errors = []
     for repo, base, *_ in topology:
         # The workspace repo may legitimately sit on its base branch or lag the project.
-        if len(topology) > 1 and repo.resolve() == workspace.resolve():
+        if _is_companion_workspace(repo, workspace, topology):
             continue
         current = _current_branch(repo)
         if current and current != base and current not in branches:
@@ -370,7 +371,7 @@ def _is_dirty(repo: Path) -> bool:
     result = _git(repo, "status", "--porcelain")
     if result.returncode != 0:
         return False
-    for line in result.stdout.strip().splitlines():
+    for line in result.stdout.splitlines():
         filename = line[3:].strip().strip('"')
         if filename not in _LIFECYCLE_IGNORE:
             return True
@@ -515,7 +516,8 @@ def land_targets(targets: list[CloseTarget]) -> dict:
     Only a branch's own commits are replayed: what it was stacked on has landed
     with its own item.
     """
-    own_bases = {target: branch_base.base_of(target.repo, target.branch) for target in targets}
+    own_bases = {target: branch_base.base_of(target.repo, target.branch, target.base_branch)
+                 for target in targets}
     for target in targets:
         strip_lifecycle_files(target.repo, target.branch, LIFECYCLE_FILES)
     results = canonical_sync.land_all(
@@ -1284,7 +1286,8 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
     review_needed = squash_reviews_needed(targets)
     if review_needed:
         return CloseResult(success=False, squash_review=review_needed)
-    reviewed_tips = {t: _rev_parse(t.repo, t.branch) for t in targets if not t.is_workspace}
+    reviewed = {t: (_rev_parse(t.repo, t.branch), _own_commits(t))
+                for t in targets if not t.is_workspace}
 
     # Last check, and the first thing that writes. After it nothing but a race
     # can make the commits landed below be rewritten when they are published.
@@ -1326,6 +1329,16 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                     f"marked complete without re-landing")
                 continue
             issue = entry.issue or covers_issue
+            # Two items finished on one branch: it landed, and was stamped, with the first.
+            entry.targets = [t for t in entry.targets if t not in landed]
+            moved = [t for t in entry.targets if t in reviewed
+                     and _rev_parse(t.repo, t.branch) != reviewed[t][0]]
+            if moved:
+                for target in moved:
+                    del reviewed[target]    # what is there now is not what was reviewed
+                raise RuntimeError(
+                    f"{', '.join(f'{t.repo.name}: {t.branch}' for t in moved)} changed after "
+                    f"the squash review was checked; not landed. Run the command again")
             for target in entry.targets:
                 current = _current_branch(target.repo)
                 if current and current == target.branch:
@@ -1476,7 +1489,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             not_landed=not_landed,
         )
     except Exception:
-        _keep_reviews(reviewed_tips)
+        _keep_reviews(reviewed)
         if closed:
             try:
                 if slot_root:
@@ -1501,16 +1514,35 @@ def squash_reviews_needed(targets: list[CloseTarget]) -> list[str]:
     return needed
 
 
-def _keep_reviews(reviewed_tips: dict[CloseTarget, str]) -> None:
+def _own_commits(target: CloseTarget) -> dict[tuple[str, str, str], str]:
+    """{(author, author date, message): sha} of the branch's own commits. A rebase
+    changes the sha and keeps the rest."""
+    span = branch_base.own_range(target.repo, target.branch, target.base_branch)
+    out = _git(target.repo, "log", "-z", "--format=%H%x1f%an <%ae>%x1f%at%x1f%B", span).stdout
+    commits = {}
+    for entry in out.split("\0"):
+        if entry:
+            sha, author, when, message = entry.split("\x1f", 3)
+            commits[(author, when, message.strip())] = sha
+    return commits
+
+
+def _keep_reviews(reviewed: dict[CloseTarget, tuple[str, dict]]) -> None:
     """Carry each review over to the tip the ceremony itself produced before it failed.
 
     Landing strips pipeline files from a branch and rebases it, which makes the
     recorded tip stale. What was reviewed is unchanged, so a retry must not ask
-    for it again.
+    for it again. A commit that is neither a reviewed one replayed nor confined to
+    pipeline files came from somebody else, and the review stays stale.
     """
-    for target, reviewed in reviewed_tips.items():
+    for target, (old_tip, known) in reviewed.items():
         tip = _rev_parse(target.repo, target.branch)
-        if tip and tip != reviewed and not _is_stamp_commit(target.repo, target.branch):
+        if not tip or tip == old_tip or _is_stamp_commit(target.repo, target.branch):
+            continue
+        added = [sha for key, sha in _own_commits(target).items() if key not in known]
+        touched = {name for sha in added for name in _git(
+            target.repo, "show", "--format=", "--name-only", sha).stdout.splitlines() if name}
+        if touched <= _LIFECYCLE_IGNORE | set(LIFECYCLE_FILES):
             squash_marker.mark(target.repo, target.branch)
 
 

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
+import branch_base  # noqa: E402
 import squash_marker  # noqa: E402
 
 WIP_PREFIXES = ("wip:", "wip(", "checkpoint:", "savepoint:", "temp:")
@@ -65,14 +66,30 @@ def _is_noise(msg: str) -> bool:
     return _is_wip(msg) or _is_chore(msg) or _is_style(msg)
 
 
+def _holds_other_work(repo: Path, branch: str, start: str) -> bool:
+    """True when another branch ends part-way through `start..branch`: the commits up
+    to there are that branch's, and squashing would fold them into this one."""
+    tip = _git(repo, "rev-parse", branch).stdout.strip()
+    inside = set(_git(repo, "rev-list", f"{start}..{branch}").stdout.split()) - {tip}
+    heads = _git(repo, "for-each-ref", "--format=%(objectname)", "refs/heads").stdout.split()
+    return bool(inside & set(heads))
+
+
 def classify_branch(repo: Path, branch: str, base: str) -> Classification:
-    messages = _commit_messages(repo, squash_marker.own_base(repo, branch, base), branch)
+    start = squash_marker.own_base(repo, branch, base)
+    messages = _commit_messages(repo, start, branch)
     if not messages:
         return Classification(trivial=True, pattern="no_commits")
 
     if len(messages) == 1:
         return Classification(trivial=True, pattern="single_commit",
                               substantive_message=messages[0])
+
+    # Which commits are its own is in doubt: a person decides, not a pattern.
+    if branch_base.record_is_stale(repo, branch):
+        return Classification(trivial=False, pattern="no longer on the commit it was cut from")
+    if _holds_other_work(repo, branch, start):
+        return Classification(trivial=False, pattern="holds another branch's commits")
 
     if all(_is_wip(m) for m in messages):
         return Classification(trivial=False, pattern="all_wip")
@@ -116,6 +133,9 @@ def squash_trivial(repo: Path, branch: str, base: str,
         if issue_ref:
             message += f" {issue_ref}"
 
+    if _git(repo, "diff", "--cached", "--quiet").returncode != 0:
+        raise RuntimeError("something is staged and would be squashed in; commit or unstage it")
+
     current = _git(repo, "branch", "--show-current").stdout.strip()
     was_on_branch = (current == branch)
     if not was_on_branch:
@@ -123,17 +143,17 @@ def squash_trivial(repo: Path, branch: str, base: str,
         if r.returncode != 0:
             raise RuntimeError(f"cannot checkout {branch}: {r.stderr.strip()}")
 
-    original_tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    base_sha = _git(repo, "merge-base", start, branch).stdout.strip()
-    r = _git(repo, "reset", "--soft", base_sha)
-    if r.returncode != 0:
-        raise RuntimeError(f"reset --soft failed: {r.stderr.strip()}")
-    r = _git(repo, "commit", *(message_args or ["-m", message]))
-    if r.returncode != 0:
-        _git(repo, "reset", "--soft", original_tip)
-        raise RuntimeError(f"commit failed: {r.stderr.strip()}")
-
-    squash_marker.mark(repo, branch)
-
-    if not was_on_branch:
-        _git(repo, "checkout", current)
+    try:
+        original_tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        base_sha = _git(repo, "merge-base", start, branch).stdout.strip()
+        r = _git(repo, "reset", "--soft", base_sha)
+        if r.returncode != 0:
+            raise RuntimeError(f"reset --soft failed: {r.stderr.strip()}")
+        r = _git(repo, "commit", *(message_args or ["-m", message]))
+        if r.returncode != 0:
+            _git(repo, "reset", "--soft", original_tip)
+            raise RuntimeError(f"commit failed: {r.stderr.strip()}")
+        squash_marker.mark(repo, branch)
+    finally:
+        if not was_on_branch and current:
+            _git(repo, "checkout", current)

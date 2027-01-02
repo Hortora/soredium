@@ -132,17 +132,38 @@ def parent_of(repo: Path | str, branch: str) -> str:
     return target.removeprefix("refs/heads/") if target else ""
 
 
-def base_of(repo: Path | str, branch: str) -> str:
+def _landed_refs(repo: Path | str, base_branch: str) -> list[str]:
+    """Where landed commits are found: canonical's base branch and the remote it is
+    published to. Anything else (a clone's own base branch, a fork's) can hold
+    commits that never landed, and stepping over those would drop them."""
+    remotes = _out(repo, "remote").split()
+    if "local" in remotes:
+        return [f"refs/remotes/local/{base_branch}"]
+    published = "upstream" if "upstream" in remotes else "origin"
+    return [f"refs/heads/{base_branch}", f"refs/remotes/{published}/{base_branch}"]
+
+
+def base_of(repo: Path | str, branch: str, base_branch: str = "") -> str:
     """The recorded commit `branch` was cut from in `repo`, "" when nothing usable is
     recorded. A record that is not an ancestor of the branch is not usable: the
     branch was rebuilt on something else, and trusting the record would drop or
-    duplicate commits."""
+    duplicate commits.
+
+    With `base_branch`, the answer moves forward past commits that have already
+    landed. A branch rebased onto a newer base still descends from the recorded
+    commit, but what came in between is other people's work, not its own (#735)."""
     recorded = _sha(repo, f"{BASE_REF}/{branch}")
     if not recorded or not branch_exists(repo, branch):
         return ""
     if git(repo, "merge-base", "--is-ancestor", recorded, f"refs/heads/{branch}").returncode != 0:
         return ""
-    return recorded
+    start = recorded
+    if base_branch:
+        for ref in _landed_refs(repo, base_branch):
+            shared = _out(repo, "merge-base", ref, f"refs/heads/{branch}")
+            if shared and git(repo, "merge-base", "--is-ancestor", start, shared).returncode == 0:
+                start = shared
+    return start
 
 
 def record_is_stale(repo: Path | str, branch: str) -> bool:
@@ -153,7 +174,7 @@ def record_is_stale(repo: Path | str, branch: str) -> bool:
 
 def own_range(repo: Path | str, branch: str, fallback_base: str) -> str:
     """The revision range holding only `branch`'s own commits."""
-    recorded = base_of(repo, branch)
+    recorded = base_of(repo, branch, fallback_base)
     return f"{recorded}..{branch}" if recorded else f"{fallback_base}..{branch}"
 
 

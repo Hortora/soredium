@@ -194,7 +194,7 @@ Errors from pre-land steps and `land`:
 
 | STEP | ERROR | Do |
 |---|---|---|
-| `auto_squash` | (never fails) | Mechanically squashes trivial branches: one substantive commit plus WIP, chore or style ones (its whole message is kept), or only chore or style ones. Only the branch's own commits are touched, never those of the branch it is stacked on. A branch of only WIP commits goes to `squash_review`, because no subject says what changed. Every branch is named with what was decided: squashed, skipped, or not needed |
+| `auto_squash` | (never fails) | Mechanically squashes trivial branches: one substantive commit plus WIP, chore or style ones (its whole message is kept), or only chore or style ones. Only the branch's own commits are touched, never those of the branch it is stacked on. When which commits are its own is in doubt (the base record is stale, or another branch ends inside it) or something is staged, it leaves the branch for review. A branch of only WIP commits goes to `squash_review`, because no subject says what changed. Every branch is named with what was decided: squashed, skipped, or not needed |
 | `squash_review` | (judgment step) | The LLM invokes `git-squash` on each branch that `auto_squash` could not handle. Skipped when `auto_squash` handled everything |
 | `land` | `squash_review_needed` | The branches in `DETAIL` have commits nobody reviewed. Run `git-squash` on each, then run the command again. Nothing was landed |
 | `land` | `land_failed` | Read `DETAIL`. Usually uncommitted changes or a rebase conflict. Nothing was landed |
@@ -336,9 +336,11 @@ It never squashes, never pushes, never archives.
 
 The `squash_review` pipeline step asks the same question earlier, so the session can act on it. It does not replace the check in `_close`: between #599 and #735 the step was the only check, and it skipped every repo that was its own workspace.
 
-A repo is a **companion workspace** (`is_workspace`, no squash review, not reported as landed) only when it holds the queue of a project kept elsewhere. A repo that is its own workspace is the project. `_is_companion_workspace` decides; do not compare paths to find out.
+A repo is a **companion workspace** (`is_workspace`, no squash review, not reported as landed) only when it holds the queue of a project kept elsewhere. A repo that is its own workspace is the project. `_is_companion_workspace` decides; do not compare paths to find out. The `.workspace` marker alone is not enough: a marked repo whose `proj` link names itself is a project.
 
-Landing strips pipeline files from a branch and rebases it. When the ceremony fails after that, `_keep_reviews` moves each review to the new tip, so a retry does not ask for it again.
+Landing strips pipeline files from a branch and rebases it. When the ceremony fails after that, `_keep_reviews` moves each review to the new tip, so a retry does not ask for it again. It does so only when everything new on the branch is a reviewed commit replayed or touches pipeline files alone. A branch whose tip moved between the check and its turn to land stops the ceremony.
+
+A branch's own commits start at `branch_base.base_of(repo, branch, base_branch)`. Always pass the base branch: after a rebase the recorded commit is still an ancestor, and without it other people's landed commits count as the branch's own, get squashed into it, and are replayed over newer work. It steps only over commits that have landed: canonical's base branch and the remote it is published to. A clone's own base branch or a fork's can hold commits that never landed, and stepping over one drops it from the landing while everything reports success.
 
 ### 6.4 Refs and markers
 

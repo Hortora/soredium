@@ -1759,7 +1759,8 @@ END_STEPS: list[StepDef] = _WRAP_OPENING + _CLOSE_STEPS + _WRAP_CLOSING
 # What each mechanical step printed that the final report repeats.
 _REPORTED = ("LANDED", "CLOSED_ITEM", "NOT_LANDED", "CARRIED",
              "PUBLISHED_COUNT", "NOT_PUBLISHED", "BLOG_PUBLISHED_COUNT", "BLOG_HELD",
-             "UNPUBLISHED", "WARN", "MARKED_DONE", "AUTO_SQUASH", "AUTO_SQUASH_SKIPPED")
+             "UNPUBLISHED", "WARN", "MARKED_DONE", "AUTO_SQUASH", "AUTO_SQUASH_SKIPPED",
+             "AUTO_SQUASH_NOT_NEEDED")
 
 
 def _preflight_blockers(workspace: Path) -> list[str]:

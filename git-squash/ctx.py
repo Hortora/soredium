@@ -100,10 +100,10 @@ except Exception:
 # A stacked branch answers only for its own commits: everything after the commit it
 # was cut from (project/branch_base.py). When that is recorded it is the range to
 # squash and the base to rebase on, whatever the branch sits on top of.
-own_base = git("rev-parse", "--verify", "-q", f"refs/soredium/base/{orig_branch}")
-if own_base and subprocess.run(["git", "merge-base", "--is-ancestor", own_base, "HEAD"],
-                               capture_output=True).returncode != 0:
-    own_base = ""           # the branch no longer sits on the recorded commit
+# Empty when nothing is recorded or the branch no longer sits on the recorded commit.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "project"))
+from branch_base import base_of  # noqa: E402
+own_base = base_of(Path.cwd(), orig_branch, base_branch)
 stacked_on = git("symbolic-ref", "-q", f"refs/soredium/parent/{orig_branch}").removeprefix("refs/heads/")
 if own_base:
     own_lines = git("log", "--oneline", f"{own_base}..HEAD")

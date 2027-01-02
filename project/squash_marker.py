@@ -66,13 +66,14 @@ def clear(repo: Path, branch: str) -> None:
 
 def own_base(repo: Path, branch: str, base: str) -> str:
     """Where the branch's own commits begin: the commit it was cut from when that is
-    recorded (a stacked branch does not answer for what it was stacked on), else `base`."""
+    recorded (a stacked branch does not answer for what it was stacked on), moved past
+    anything already on `base`; else `base`."""
     try:
         import branch_base
     except ImportError:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import branch_base
-    return branch_base.base_of(repo, branch) or base
+    return branch_base.base_of(repo, branch, base) or base
 
 
 def review_status(repo: Path, branch: str, base: str) -> Optional[str]:
