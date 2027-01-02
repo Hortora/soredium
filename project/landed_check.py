@@ -111,6 +111,28 @@ def _never_on_base(repo: Path, fork: str, sha: str, base: str,
             if wanted.get(path, "deleted") not in held.get(path, set())]
 
 
+def rebased_copy(repo: Path | str, sha: str, base: str = "main") -> str:
+    """The commit on base that is `sha` after a rebase, "" unless exactly one is.
+
+    A rebase keeps the author, the author date and the subject; the patch must be
+    the same too. This only names the copy. Whether all the work that led to `sha`
+    is on base is `content_on_base`'s question.
+    """
+    repo = Path(repo)
+    same = "--format=%an%x00%ae%x00%at%x00%s"
+    wanted = _run(repo, "log", "-1", same, sha)
+    listed = _run(repo, "log", "--no-merges", "--format=%H%x00%an%x00%ae%x00%at%x00%s",
+                  f"{sha}..{base}")
+    if not wanted or listed is None:
+        return ""
+    alike = [line.split("\0", 1)[0] for line in listed.splitlines()
+             if line.split("\0", 1)[1:] == [wanted.rstrip("\n")]]
+    patch = _patch_ids(repo, ["diff-tree", "-p", "--binary", sha]) if alike else None
+    copies = [commit for commit in alike
+              if patch and _patch_ids(repo, ["diff-tree", "-p", "--binary", commit]) == patch]
+    return copies[0] if len(copies) == 1 else ""
+
+
 def content_on_base(repo: Path | str, sha: str, base: str = "main",
                     ignore: tuple[str, ...] = LIFECYCLE_FILES) -> LandedResult:
     repo = Path(repo)

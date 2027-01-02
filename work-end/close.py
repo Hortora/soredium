@@ -93,6 +93,7 @@ class CloseResult:
     # Canonical repos holding commits their remote lacks: {canonical path: count}.
     unpublished: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    repaired_stamps: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -594,6 +595,52 @@ def _stamped_without_landing(repo: Path, branch: str) -> str:
     return "" if there.landed else here.describe()
 
 
+def _area_repos(workspace: Path) -> list[Path]:
+    return list(dict.fromkeys(
+        [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]))
+
+
+def _canonicals(repos: list[Path]) -> list[canonical_sync.Canonical]:
+    found: dict[str, canonical_sync.Canonical] = {}
+    for repo in repos:
+        try:
+            canon = canonical_sync.locate(repo)
+        except SyncError:
+            continue
+        found.setdefault(str(canon.repo), canon)
+    return list(found.values())
+
+
+def repair_stamps(workspace: Path) -> list[str]:
+    """Correct each closure record whose commit was rebased after it landed (#738).
+
+    `closure_refs.remap` does this for the area whose command did the rebase. The
+    records of every other area still name the old commit, and nothing tells them.
+    A record is corrected only when one commit on the base branch is the same
+    commit rebased, and everything that had landed up to it is on the base branch.
+    Any other stale record is left for `reconcile_stamps` to warn about.
+    """
+    closed = closure_refs.list_closed(workspace)
+    canonicals = _canonicals(_area_repos(workspace)) if closed else []
+    repaired: list[str] = []
+    for branch in closed:
+        sha = closure_refs.closed_sha(workspace, branch)
+        if not sha or any(_is_ancestor(c.repo, sha, c.base) for c in canonicals):
+            continue
+        for canon in canonicals:
+            copy = landed_check.rebased_copy(canon.repo, sha, canon.base)
+            if not copy or not landed_check.content_on_base(canon.repo, sha, canon.base).landed:
+                continue
+            closure_refs.remap(workspace, {sha: copy})
+            if closure_refs.closed_sha(workspace, branch) == copy:
+                worktrace.record("stamp-repaired", repo=workspace, branch=branch,
+                                 was=sha, sha=copy)
+                repaired.append(f"{branch}: landed as {copy[:12]} on {canon.base}, "
+                                f"which was {sha[:12]} before a rebase")
+            break
+    return repaired
+
+
 def reconcile_stamps(workspace: Path) -> list[str]:
     """Name every closed branch whose recorded landing is not on a base branch,
     or whose own work is not.
@@ -605,28 +652,21 @@ def reconcile_stamps(workspace: Path) -> list[str]:
     closed = closure_refs.list_closed(workspace)
     if not closed:
         return []
-    canonicals: dict[str, canonical_sync.Canonical] = {}
-    repos = list(dict.fromkeys(
-        [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]))
-    for repo in repos:
-        try:
-            canon = canonical_sync.locate(repo)
-        except SyncError:
-            continue
-        canonicals.setdefault(str(canon.repo), canon)
+    repos = _area_repos(workspace)
+    canonicals = _canonicals(repos)
     warnings: list[str] = []
     for branch in closed:
         sha = closure_refs.closed_sha(workspace, branch)
         if not sha:
             continue
-        if any(_is_ancestor(c.repo, sha, c.base) for c in canonicals.values()):
+        if any(_is_ancestor(c.repo, sha, c.base) for c in canonicals):
             for repo in repos:
                 why = _stamped_without_landing(repo, branch)
                 if why:
                     warnings.append(f"{branch}: stamped closed in {repo.name}, but its work "
                                     f"is not on the base branch ({why})")
             continue
-        bases = ", ".join(sorted({c.base for c in canonicals.values()})) or "the base branch"
+        bases = ", ".join(sorted({c.base for c in canonicals})) or "the base branch"
         warnings.append(
             f"{branch}: stamp SHA {sha[:12]} is not reachable from {bases} — "
             f"the stamp disagrees with what is on main")
@@ -1520,6 +1560,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
 
         _purge_stale_pause_entries(workspace, set(closed_branches.values()))
 
+        repaired_stamps = repair_stamps(workspace)
         stamp_warnings = reconcile_stamps(workspace)
         warnings.extend(stamp_warnings)
 
@@ -1536,6 +1577,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             warnings=list(dict.fromkeys(warnings)),
             carried=carried,
             not_landed=not_landed,
+            repaired_stamps=repaired_stamps,
         )
     except Exception:
         _keep_reviews(reviewed)
@@ -1613,6 +1655,7 @@ def render(result: CloseResult) -> list[str]:
         lines += [f"NOT_LANDED={key} reason={why}" for key, why in result.not_landed.items()]
         if result.not_landed:
             lines.append(f"ATTENTION={len(result.not_landed)} not landed")
+        lines += [f"STAMP_REPAIRED={repair}" for repair in result.repaired_stamps]
         lines += [f"WARN={warning}" for warning in result.warnings]
         lines += [f"UNPUBLISHED={repo} commits={count}"
                   for repo, count in result.unpublished.items()]

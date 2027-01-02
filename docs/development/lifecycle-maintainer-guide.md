@@ -334,9 +334,11 @@ Canonical being ahead of its remote is normal: landed work waiting to be publish
 5. Lands each entry, stamps each branch, clears the base and review refs, marks the item complete. A stamp is written only when the branch's content is on **canonical's** base branch; the clone's own `main` can be behind or ahead and proves nothing. An active item left out of the ceremony keeps its branch checked out (#737). A done item whose branch exists only in the slot root coordinated other repos and has nothing to land: it completes, with a warning.
 
 6. Advances the queue. In a slot, carries stray commits (work on a clone's own base branch, excluding workspace clones) unless that base had diverged. Marks a drained numbered slot `.landed`. A permanent clone is settled and never archived.
-7. Reports `LANDED_*`, `CLOSED_ITEM=`, `CARRIED=`, `NOT_LANDED=`, `UNPUBLISHED=`.
+7. Reports `LANDED_*`, `CLOSED_ITEM=`, `CARRIED=`, `NOT_LANDED=`, `UNPUBLISHED=`, `STAMP_REPAIRED=`.
 
 It never squashes, never pushes, never archives.
+
+Rebasing canonical changes the commits other areas' closure records name. The area whose command did the rebase updates its own records (`closure_refs.remap`); every other area repairs its own in its next ceremony (`close.py:repair_stamps`, #738). A record is repaired only when exactly one commit on the base branch is the same commit rebased **and** `landed_check.content_on_base` proves the landing. Otherwise `reconcile_stamps` keeps warning: a record pointed at any other reachable commit would only look right. The repair does not touch the stamp message on the branch (#728).
 
 The `squash_review` pipeline step asks the same question earlier, so the session can act on it. It does not replace the check in `_close`: between #599 and #735 the step was the only check, and it skipped every repo that was its own workspace.
 

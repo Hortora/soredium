@@ -117,6 +117,9 @@ Read the output:
   `UNPUBLISHED=<canonical repo> commits=<N>` line names a canonical repo
   whose base branch holds commits its remote lacks. `WARN=` lines are
   shown to the user as they are.
+  `STAMP_REPAIRED=<branch>: ...` is a closure record that named a commit from
+  before another session's rebase and now names the rebased one: mention it in
+  one sentence, nothing needs doing.
   In a slot the ceremony also carries everything else the slot holds:
   `CARRIED=<repo>:<branch> commits=<N>` is work outside the queue's branch
   that it landed in canonical.

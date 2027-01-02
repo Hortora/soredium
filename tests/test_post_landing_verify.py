@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "work-slot"))
 from queue_io import Queue, QueueItem, QueueState
 from queue_test_helpers import write_queue
 from close import (
-    close, verify_landing_advanced, reconcile_stamps, CloseTarget,
+    close, verify_landing_advanced, reconcile_stamps, repair_stamps, CloseTarget,
 )
 from canonical_sync import LandResult
 import squash_marker
@@ -243,3 +243,114 @@ class TestEndToEndVerification:
         result = close(ws_clone)
         assert result.success, f"close failed: {result.errors}"
         assert not any("not reachable" in w for w in result.warnings)
+
+
+class TestRepairStamps:
+    """#738: another session's publish rebases canonical, and this area's closure
+    records still name the commits from before."""
+
+    def _commit(self, repo, name, text="content\n", message=""):
+        (repo / name).write_text(text)
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", message or f"feat: {name}")
+        return _main_head(repo)
+
+    def _rebased(self, repo, *names, drop=()):
+        """Land one commit per name, then rebase them onto someone else's commit.
+        Returns the landed SHAs from before the rebase."""
+        start = _main_head(repo)
+        old = [self._commit(repo, name) for name in names]
+        _git(repo, "reset", "-q", "--hard", start)
+        self._commit(repo, "theirs.txt")
+        for name, sha in zip(names, old):
+            if name not in drop:
+                assert _git(repo, "cherry-pick", sha).returncode == 0
+        self._commit(repo, "later.txt")          # main has moved on since
+        return old
+
+    def _record(self, repo, branch, sha):
+        closure_refs.record(repo, branch, landed_sha=sha, base_branch="main",
+                            issue="R#7", published=["origin"])
+
+    def test_a_rebased_landing_is_recorded_as_its_new_commit(self, tmp_path):
+        repo = _init_repo(tmp_path / "repo")
+        [old] = self._rebased(repo, "a.txt")
+        copy = _git(repo, "rev-parse", "main~1").stdout.strip()
+        self._record(repo, "issue-7-a", old)
+        before = closure_refs.read(repo, "issue-7-a")
+
+        repaired = repair_stamps(repo)
+
+        assert closure_refs.closed_sha(repo, "issue-7-a") == copy != _main_head(repo)
+        assert _git(repo, "rev-parse", "refs/soredium/closed/issue-7-a").stdout.strip() == copy
+        assert closure_refs.read(repo, "issue-7-a") == {**before, "landed_sha": copy}
+        assert len(repaired) == 1 and "issue-7-a" in repaired[0] and copy[:12] in repaired[0]
+        assert reconcile_stamps(repo) == []
+
+    def test_work_that_is_not_on_main_keeps_its_warning(self, tmp_path):
+        repo = _init_repo(tmp_path / "repo")
+        lost, kept = self._rebased(repo, "lost.txt", "kept.txt", drop=("lost.txt",))
+        self._record(repo, "issue-7-lost", lost)
+
+        assert repair_stamps(repo) == []
+        assert closure_refs.closed_sha(repo, "issue-7-lost") == lost
+        assert len(reconcile_stamps(repo)) == 1
+
+    def test_a_landing_whose_earlier_commit_was_dropped_is_not_repaired(self, tmp_path):
+        """The last commit has a copy on main; the branch's first one does not."""
+        repo = _init_repo(tmp_path / "repo")
+        _, last = self._rebased(repo, "first.txt", "last.txt", drop=("first.txt",))
+        self._record(repo, "issue-7-two", last)
+
+        assert repair_stamps(repo) == []
+        assert closure_refs.closed_sha(repo, "issue-7-two") == last
+
+    def test_a_copy_that_was_changed_is_not_taken_for_the_same_commit(self, tmp_path):
+        repo = _init_repo(tmp_path / "repo")
+        [old] = self._rebased(repo, "a.txt", drop=("a.txt",))
+        _git(repo, "cherry-pick", old)                       # same author, date and subject,
+        (repo / "extra.txt").write_text("more\n")            # and not the same change
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-q", "--amend", "--no-edit")
+        self._record(repo, "issue-7-a", old)
+
+        assert repair_stamps(repo) == []
+        assert closure_refs.closed_sha(repo, "issue-7-a") == old
+
+    def test_the_same_change_by_another_commit_is_not_the_copy(self, tmp_path):
+        """Somebody else made the change as well. Theirs is not what this branch landed as."""
+        repo = _init_repo(tmp_path / "repo")
+        [old] = self._rebased(repo, "a.txt", drop=("a.txt",))
+        self._commit(repo, "a.txt", message="feat: theirs")
+        self._record(repo, "issue-7-a", old)
+
+        assert repair_stamps(repo) == []
+        assert closure_refs.closed_sha(repo, "issue-7-a") == old
+
+    def test_only_the_provable_one_of_two_is_repaired(self, tmp_path):
+        repo = _init_repo(tmp_path / "repo")
+        good, lost = self._rebased(repo, "good.txt", "lost.txt", drop=("lost.txt",))
+        self._record(repo, "issue-7-good", good)
+        self._record(repo, "issue-8-lost", lost)
+
+        assert [line.split(":")[0] for line in repair_stamps(repo)] == ["issue-7-good"]
+        [warning] = reconcile_stamps(repo)
+        assert "issue-8-lost" in warning
+
+    def test_a_correct_record_is_not_touched(self, tmp_path):
+        repo = _init_repo(tmp_path / "repo")
+        self._record(repo, "issue-7-a", self._commit(repo, "a.txt"))
+        refs = _git(repo, "for-each-ref", "refs/soredium").stdout
+
+        assert repair_stamps(repo) == []
+        assert _git(repo, "for-each-ref", "refs/soredium").stdout == refs
+
+    def test_a_repair_is_in_the_worklog(self, tmp_path):
+        import worktrace
+        repo = _init_repo(tmp_path / "repo")
+        [old] = self._rebased(repo, "a.txt")
+        self._record(repo, "issue-7-trace", old)
+        repair_stamps(repo)
+        [event] = [e for e in worktrace.recent(50, "stamp-repaired") if str(repo) in e["repo"]]
+        assert event["details"]["was"] == old
+        assert event["details"]["sha"] == closure_refs.closed_sha(repo, "issue-7-trace")
