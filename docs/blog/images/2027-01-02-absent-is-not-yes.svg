@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <rect width="760" height="360" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">Is there code on this branch? (There isn't.)</text>
+  <text x="200" y="66" text-anchor="middle" font-weight="600" fill="#c62828">Patched: ask every repo</text>
+  <text x="560" y="66" text-anchor="middle" font-weight="600" fill="#2e7d32">Fixed: ask the repos that have it</text>
+  <line x1="380" y1="52" x2="380" y2="336" stroke="#ddd" stroke-width="1.5"/>
+
+  <rect x="40" y="86" width="150" height="32" rx="5" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/><text x="115" y="107" text-anchor="middle">has the branch</text>
+  <text x="210" y="107" fill="#555">no commits</text><text x="340" y="107" text-anchor="end" font-weight="600">no</text>
+  <rect x="40" y="126" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-width="1.5" stroke-dasharray="4 3"/><text x="115" y="147" text-anchor="middle">lacks it</text>
+  <text x="210" y="147" fill="#555">git fails</text><text x="340" y="147" text-anchor="end" font-weight="600" fill="#c62828">yes</text>
+  <rect x="40" y="166" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-width="1.5" stroke-dasharray="4 3"/><text x="115" y="187" text-anchor="middle">lacks it</text>
+  <text x="210" y="187" fill="#555">git fails</text><text x="340" y="187" text-anchor="end" font-weight="600" fill="#c62828">yes</text>
+  <rect x="40" y="206" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-width="1.5" stroke-dasharray="4 3"/><text x="115" y="227" text-anchor="middle">lacks it</text>
+  <text x="210" y="227" fill="#555">git fails</text><text x="340" y="227" text-anchor="end" font-weight="600" fill="#c62828">yes</text>
+  <rect x="40" y="246" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-width="1.5" stroke-dasharray="4 3"/><text x="115" y="267" text-anchor="middle">lacks it</text>
+  <text x="210" y="267" fill="#555">git fails</text><text x="340" y="267" text-anchor="end" font-weight="600" fill="#c62828">yes</text>
+  <text x="200" y="318" text-anchor="middle" font-weight="600" fill="#c62828">any yes: marked done, issue closed</text>
+
+  <rect x="420" y="86" width="150" height="32" rx="5" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/><text x="495" y="107" text-anchor="middle">has the branch</text>
+  <text x="590" y="107" fill="#555">no commits</text><text x="720" y="107" text-anchor="end" font-weight="600">no</text>
+  <g opacity="0.45">
+    <rect x="420" y="126" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-dasharray="4 3"/><text x="495" y="147" text-anchor="middle">lacks it</text>
+    <rect x="420" y="166" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-dasharray="4 3"/><text x="495" y="187" text-anchor="middle">lacks it</text>
+    <rect x="420" y="206" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-dasharray="4 3"/><text x="495" y="227" text-anchor="middle">lacks it</text>
+    <rect x="420" y="246" width="150" height="32" rx="5" fill="#fff" stroke="#888" stroke-dasharray="4 3"/><text x="495" y="267" text-anchor="middle">lacks it</text>
+  </g>
+  <text x="590" y="207" fill="#555">not asked</text>
+  <text x="560" y="318" text-anchor="middle" font-weight="600" fill="#2e7d32">no code: stops, nothing closed</text>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs><marker id="a" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker></defs>
+  <rect width="760" height="270" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">Three ways to finish, one set of rules</text>
+  <rect x="24" y="60" width="200" height="40" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/><text x="124" y="85" text-anchor="middle">work done</text>
+  <rect x="24" y="120" width="200" height="40" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/><text x="124" y="145" text-anchor="middle">work wrap / work end</text>
+  <rect x="24" y="180" width="200" height="40" rx="6" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/><text x="124" y="205" text-anchor="middle">work next: "it's done"</text>
+  <text x="124" y="240" text-anchor="middle" font-size="12" fill="#ef6c00">the one that got missed</text>
+  <line x1="224" y1="80" x2="300" y2="126" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="224" y1="140" x2="300" y2="140" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="224" y1="200" x2="300" y2="154" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="304" y="86" width="210" height="108" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="409" y="110" text-anchor="middle" font-weight="600">one function</text>
+  <text x="409" y="134" text-anchor="middle" font-size="12">which branch is the item on?</text>
+  <text x="409" y="154" text-anchor="middle" font-size="12">which repo has it, still open?</text>
+  <text x="409" y="174" text-anchor="middle" font-size="12">no branch: done on main</text>
+  <line x1="514" y1="140" x2="580" y2="140" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="584" y="110" width="152" height="60" rx="6" fill="#fff" stroke="#888" stroke-width="1.5"/>
+  <text x="660" y="136" text-anchor="middle">mark it done,</text><text x="660" y="154" text-anchor="middle">close the issue</text>
+</svg>
