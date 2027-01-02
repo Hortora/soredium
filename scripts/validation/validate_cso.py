@@ -33,7 +33,9 @@ from utils.yaml_utils import extract_frontmatter
 WORKFLOW_KEYWORDS = [
     'step', 'then', 'invoke', 'run', 'execute', 'dispatch',
     'call', 'trigger', 'spawn', 'launch', 'start',
-    'first', 'second', 'third', 'next', 'after', 'before',
+    # Not 'before': "before implementing" says when to use a skill, which is what a
+    # description is for.
+    'first', 'second', 'third', 'next', 'after',
     'reads', 'writes', 'creates', 'updates', 'deletes',
     'analyzes', 'validates', 'checks', 'verifies'
 ]
@@ -53,13 +55,21 @@ PROCESS_PATTERNS = [
 ]
 
 
+def without_quotes(description: str) -> str:
+    """The description without the words a user says ("work start") and slash
+    commands. Those are triggering conditions, whatever words they are made of."""
+    text = re.sub(r'"[^"]*"', ' ', description)
+    return re.sub(r'(?<![\w/])/[a-z][a-z0-9-]*', ' ', text)
+
+
 def check_workflow_keywords(description: str) -> list[str]:
     """Find workflow keywords in description."""
     found = []
     desc_lower = description.lower()
 
     for keyword in WORKFLOW_KEYWORDS:
-        if re.search(rf'\b{keyword}\b', desc_lower):
+        # A word of its own: not part of a name or compound (work-start, multi-step)
+        if re.search(rf'(?<![\w-]){keyword}(?![\w-])', desc_lower):
             found.append(keyword)
 
     return found
@@ -101,7 +111,7 @@ def validate_skill_cso(skill_path: Path) -> list[ValidationIssue]:
     description = frontmatter['description']
 
     # Check for workflow keywords
-    workflow_keywords = check_workflow_keywords(description)
+    workflow_keywords = check_workflow_keywords(without_quotes(description))
     if workflow_keywords:
         issues.append(ValidationIssue(
             severity=Severity.CRITICAL,

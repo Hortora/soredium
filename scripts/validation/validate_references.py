@@ -40,6 +40,8 @@ def build_skill_index() -> dict[str, Path]:
 # Terms that look like skill names (2-4 hyphenated parts) but are not skill
 # directories. Keeping this explicit prevents false-positive CRITICALs.
 KNOWN_NON_SKILLS = {
+    # An agent type (Agent tool), not a skill
+    'garden-retriever',
     # Check categories defined in project-health (not separate skill directories)
     'docs-sync', 'user-journey', 'primary-doc', 'cross-refs',
     # Check categories defined in java-project-health

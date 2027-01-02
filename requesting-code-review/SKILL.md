@@ -2,8 +2,8 @@
 name: requesting-code-review
 description: >
   Use when completing tasks, implementing major features, or before merging
-  to verify work meets requirements. Dispatches a fresh subagent for review —
-  distinct from the session-level code-review skill which reviews staged changes
+  to verify work meets requirements. An independent review by a fresh subagent —
+  distinct from the session-level code-review skill, which reviews staged changes
   using language-specific checklists.
 ---
 
@@ -127,9 +127,8 @@ See template at: [code-reviewer.md](code-reviewer.md)
 
 ## Skill Chaining
 
-**Invoked by:**
-- `subagent-driven-development` — final whole-branch review after all
-  tasks complete
+**Invoked by:** the user or a prompt, after significant work. Plan execution
+does not: it leaves the final review to the close ceremony.
 
 **Complements:**
 - `code-review` — different scope. `code-review` is the routine

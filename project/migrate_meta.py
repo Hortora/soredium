@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from plan_io import write_plan
+from queue_path import queue_dir, queue_dir_ensure
 
 
 def _parse_meta(meta_path: Path) -> dict[str, str]:
@@ -81,7 +82,9 @@ def migrate(root: Path) -> int:
 
     print(f"META_PATH={meta_path}")
 
-    plan_path = _find_plan(root)
+    workspace = meta_path.parent.parent if meta_path.parent.name == "design" else meta_path.parent
+    in_use = queue_dir(workspace) / ".plan"
+    plan_path = _find_plan(root) or (in_use if in_use.exists() else None)
     if plan_path:
         _git_rm(meta_path)
         print(f"ACTION=deleted")
@@ -119,21 +122,12 @@ def migrate(root: Path) -> int:
     if queue_line:
         plan_content += f"\n## Queue\n{queue_line}\n"
 
-    new_plan = meta_path.parent / ".plan"
+    # Where every command looks for it, not beside the .meta (#721). In a git repo
+    # that is the notes store, which commits it.
+    new_plan = queue_dir_ensure(workspace) / ".plan"
     write_plan(new_plan, plan_content)
 
     _git_rm(meta_path)
-
-    # Stage the new .plan
-    git_root = meta_path.parent
-    while git_root != git_root.parent:
-        if (git_root / ".git").exists():
-            break
-        git_root = git_root.parent
-    subprocess.run(
-        ["git", "-C", str(git_root), "add", str(new_plan)],
-        capture_output=True, text=True,
-    )
 
     print(f"ACTION=migrated")
     print(f"PLAN_PATH={new_plan}")

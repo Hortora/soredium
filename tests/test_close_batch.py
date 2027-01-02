@@ -266,7 +266,8 @@ class TestFailurePartWay:
         with pytest.raises(RuntimeError):
             _close(proj, ws)
 
-        committed = _git(ws, "show", "HEAD:.plan").stdout
+        # The queue is kept on the workspace's notes branch.
+        committed = _git(ws, "show", "notes:.plan").stdout
         assert "- [x] test/repo#1" in committed
         assert "done on b2" in committed
 
@@ -898,6 +899,16 @@ class TestWorkEndAtIntervals:
         queue = read_queue(ws)
         assert queue.state.get("status", "") == "active" and queue.state.get("branch", "") == "b3"
         assert _git(proj, "branch", "--show-current").stdout.strip() == "b3"
+
+    def test_a_done_item_s_own_checkout_still_goes_to_the_base_branch(self, repos):
+        """Only the branch of the item left out is kept checked out (#737)."""
+        proj, ws = repos
+        self._two_done_and_one_in_progress(proj, ws)
+        _git(proj, "checkout", "-q", "b2")
+
+        _close_done_only(proj, ws)
+
+        assert _git(proj, "branch", "--show-current").stdout.strip() == "main"
 
     def test_the_active_item_lands_later_with_only_its_own_commit(self, repos):
         proj, ws = repos

@@ -24,17 +24,18 @@ Exit codes:
 import sys
 from pathlib import Path
 
-_lib = Path.home() / ".claude" / "lib"
-if _lib.exists():
-    sys.path.insert(0, str(_lib))
+_project_dir = str(Path(__file__).resolve().parent.parent / "project")
+if _project_dir not in sys.path:
+    sys.path.insert(0, _project_dir)
+for _lib in (Path.home() / ".claude" / "lib", Path(__file__).resolve().parent.parent / "scripts"):
+    if (_lib / "worklog.py").is_file():
+        sys.path.insert(0, str(_lib))
+        break
 try:
     import worklog as _wl
 except ImportError:
     _wl = None
 
-_soredium_root = str(Path(__file__).resolve().parent.parent)
-if _soredium_root not in sys.path:
-    sys.path.insert(0, _soredium_root)
 from plan_io import parse_covers
 
 

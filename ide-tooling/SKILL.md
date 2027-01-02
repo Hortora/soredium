@@ -1,8 +1,8 @@
 ---
 name: ide-tooling
 description: >
-  Use when mcp__intellij-index__* tools are visible — invoke immediately. Covers ALL code
-  navigation, editing, refactoring, and diagnostics. Also invoke for any IDE operation:
+  Use when mcp__intellij-index__* tools are visible — immediately, for ALL code
+  navigation, editing, refactoring, and diagnostics, and for any IDE operation:
   rename, move, edit member, change signature, structural search/replace, find references,
   type hierarchy, diagnostics. Never fall back to bash grep or text tools for semantic
   code operations.

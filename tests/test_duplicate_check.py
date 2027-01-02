@@ -49,6 +49,11 @@ class TestDuplicateCheck:
         out = parse(result)
         assert out.get("DUPLICATE") == "yes"
 
+    def test_works_where_nothing_is_installed(self, tmp_path, monkeypatch):
+        """It found its own modules only through the installed copies under ~/.claude."""
+        monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+        self.test_blocks_when_issue_active_elsewhere(tmp_path)
+
     def test_passes_when_no_active_work(self, tmp_path):
         db_path = str(tmp_path / "test-worklog.db")
         sys.path.insert(0, str(SCRIPTS_DIR))

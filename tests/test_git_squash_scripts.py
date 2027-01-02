@@ -362,6 +362,25 @@ class TestRebaseExecMulti:
         assert (repo / "b.txt").exists()
         assert (repo / "c.txt").exists()
 
+    def test_a_squash_never_opens_an_editor(self, tmp_path, monkeypatch):
+        """A session has no terminal: an editor fails there, or waits unseen."""
+        opened = tmp_path / "opened"
+        editor = tmp_path / "editor.sh"
+        editor.write_text(f"#!/bin/sh\ntouch {opened}\nexit 1\n")
+        editor.chmod(0o755)
+        for name in ("GIT_EDITOR", "EDITOR", "VISUAL"):
+            monkeypatch.setenv(name, str(editor))
+        repo = init_repo(tmp_path / "repo")
+        base_sha = get_sha(repo)
+        shas = [add_commit(repo, f"{n}.txt", n, f"feat: {n}") for n in "ab"]
+        todo = tmp_path / "todo"
+        todo.write_text(f"pick {shas[0][:7]} a\nsquash {shas[1][:7]} b\n")
+
+        result = run_script(REBASE_EXEC, "multi", str(repo), f"base={base_sha}", f"todo-file={todo}")
+
+        assert result.returncode == 0, result.stdout
+        assert not opened.exists()
+
     def test_multi_pick_all(self, tmp_path):
         """Pick all commits — count should not change."""
         repo = init_repo(tmp_path / "repo")

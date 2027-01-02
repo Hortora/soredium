@@ -48,6 +48,15 @@ _AREAS = Path(tempfile.mkdtemp(prefix="soredium-test-areas-"))
 os.environ["SOREDIUM_AREAS_ROOT"] = str(_AREAS / "claude")
 os.environ["SOREDIUM_AREA_STORE"] = str(_AREAS / "area-backup.git")
 
+# And GitHub (Hortora/soredium#725): the ceremony, `done` and the queue call `gh`,
+# and the tests reached the real one, `gh issue close` included. This one always
+# fails, as it does for a user who is offline. A test that needs an answer puts
+# its own `gh` first on PATH or replaces the call.
+_NO_GH = Path(tempfile.mkdtemp(prefix="soredium-test-gh-"))
+(_NO_GH / "gh").write_text("#!/bin/sh\necho 'gh is not available in tests' >&2\nexit 1\n")
+(_NO_GH / "gh").chmod(0o755)
+os.environ["PATH"] = f"{_NO_GH}{os.pathsep}{os.environ['PATH']}"
+
 # Pin the repo's own directories at the front of sys.path so that
 # imports always resolve to the code under test, not to the installed
 # copies under ~/.claude/skills/.

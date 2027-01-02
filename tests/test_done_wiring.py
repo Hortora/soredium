@@ -35,7 +35,8 @@ def _advance_step():
 
 
 def _ctx(tmp_path, branch, base="main"):
-    return SimpleNamespace(plan_path=tmp_path / ".queue", branch=branch, base_branch=base)
+    return SimpleNamespace(plan_path=tmp_path / ".queue", branch=branch, base_branch=base,
+                           workspace=tmp_path, project=tmp_path, slot_path=None)
 
 
 class TestWorkNextMarksDone:

@@ -410,7 +410,7 @@ class TestSlotOccupantPid:
 class TestAllPipelinesRegistered:
     def test_all_commands_have_pipelines(self):
         from work import PIPELINES, VALID_COMMANDS
-        for cmd in VALID_COMMANDS:
+        for cmd in VALID_COMMANDS - {"audit"}:      # only reads state; has no steps
             assert cmd in PIPELINES, f"Missing pipeline for '{cmd}'"
 
     def test_all_steps_have_valid_types(self):
@@ -584,16 +584,18 @@ class TestRoutedEntry:
         assert "DECISION=branch_matches_no_open_item" in lines
         assert (tmp_path / ".queue").read_text() == QUEUE_TEXT
 
-    def test_only_finished_items_hands_over_to_work_end(self, tmp_path):
+    def test_only_finished_items_says_they_wait_for_work_end(self, tmp_path):
+        """Carrying on finds nothing to do and says so. The wrap-or-continue question
+        belongs to `work done`, not to every later command."""
         from work import apply_route
         text = QUEUE_TEXT.replace("- [ ] o/r#289 — deprecated url",
                                   "- [ ] o/r#289 — deprecated url ← done on issue-289-url"
                                   ).replace("- [ ] o/r#290", "- [x] o/r#290")
         args, lines, stop = apply_route(self._args(tmp_path, "continue", "main", text))
         assert stop
-        assert "ACTION=stop" in lines and "NEXT=work end" in lines
-        assert "OFFER=wrap_or_continue" in lines
-        assert "DONE_ITEMS=o/r#289@issue-289-url" in lines
+        assert "ACTION=stop" in lines and "DONE_WAITING=1" in lines
+        assert any(l.startswith("DETAIL=1 finished item") and "work end" in l for l in lines)
+        assert "OFFER=wrap_or_continue" not in lines
 
     def test_nothing_left_names_work_find(self, tmp_path):
         from work import apply_route
@@ -630,19 +632,21 @@ class TestRoutedEntry:
         assert "ACTION=complete" not in out
 
 
-class TestNextIsContinue:
+class TestNextAndDoneOnAnActiveItem:
     def _args(self, tmp_path, command):
         (tmp_path / ".queue").write_text(
             QUEUE_TEXT.replace("status: drained", "status: active")
+            .replace("branch:", "branch: issue-289-url")
             .replace("deprecated url", "deprecated url ← active"))
         return {"command": command, "workspace": str(tmp_path), "project": str(tmp_path),
                 "branch": "issue-289-url", "base_branch": "main", "on_main": "no"}
 
-    def test_next_on_an_active_item_continues_it(self, tmp_path):
+    def test_next_on_an_active_item_asks_for_its_release(self, tmp_path):
+        """`next` means move on, so the active item is released first (#596)."""
         from work import apply_route
         args, lines, stop = apply_route(self._args(tmp_path, "next"))
-        assert (args["command"], stop) == ("continue", False)
-        assert "COMMAND=continue" in lines
+        assert stop
+        assert "ACTION=decision" in lines and "DECISION=current_item_not_released" in lines
         assert "← done on" not in (tmp_path / ".queue").read_text()
 
     def test_done_runs_the_mark_done_pipeline(self, tmp_path):
@@ -759,16 +763,21 @@ class TestNamedStartRegistersTheIssue:
         item = self._active_item(tmp_path)
         assert (str(item.ref), item.title) == ("o/r#551", "issue 551")
 
-    def test_no_network_is_used(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("failure", [FileNotFoundError("gh"), "timeout"])
+    def test_the_start_does_not_depend_on_github(self, tmp_path, monkeypatch, failure):
+        """GitHub is asked for the scale label only; without it the item has none."""
         import subprocess as sp
         from work import apply_route
         real = sp.run
-        def guarded(cmd, *a, **k):
-            assert "gh" not in (cmd[0] if isinstance(cmd, (list, tuple)) else cmd), cmd
+        def offline(cmd, *a, **k):
+            if cmd[0] == "gh":
+                assert k.get("timeout"), "a lookup that can hang would hold up the start"
+                raise sp.TimeoutExpired(cmd, 10) if failure == "timeout" else failure
             return real(cmd, *a, **k)
-        monkeypatch.setattr(sp, "run", guarded)
+        monkeypatch.setattr(sp, "run", offline)
         args, lines, stop = apply_route(self._args(tmp_path, self.DRAINED, issue_n="551"))
         assert not stop
+        assert str(self._active_item(tmp_path).ref) == "o/r#551"
 
     def test_an_open_item_already_queued_is_activated_not_duplicated(self, tmp_path):
         from work import apply_route
@@ -805,6 +814,10 @@ class TestNamedStartRegistersTheIssue:
 
     def test_naming_the_item_already_in_progress_continues_it(self, tmp_path):
         from work import apply_route
+        import subprocess as sp
+        for command in (["init", "-q", "-b", "issue-551-x"],
+                        ["commit", "-q", "--allow-empty", "-m", "start"]):
+            sp.run(["git", "-C", str(tmp_path), *command], check=True)
         text = ("- [ ] o/r#551 — In progress ← active\n\n## State\nbranch: issue-551-x\n"
                 "issue-repo: O/r\nstatus: active\ncovers: o/r#551\n")
         args, lines, stop = apply_route(self._args(tmp_path, text, branch="issue-551-x",

@@ -416,11 +416,10 @@ class TestSlotMultiRepo:
         assert _on_branch(agency) == "main"
         assert _on_branch(connectors) == "main"
 
-    def test_multi_repo_different_branches(self, tmp_path):
-        """Cumulative close: repos on different feature branches."""
+    def test_a_repo_on_a_branch_the_queue_does_not_name_stops_the_close(self, tmp_path):
+        """#513: it may be someone's unfinished work, so nothing at all is landed."""
         slot_dir, [agency, connectors] = _setup_slot(
             tmp_path, ["agency", "connectors"], "issue-1-feat")
-        ws = slot_dir / "wsp-test"
 
         _add_commits(agency, "issue-1-feat", 2)
         _add_commits(connectors, "issue-2-other", 2)
@@ -428,9 +427,11 @@ class TestSlotMultiRepo:
 
         result = close(slot_dir)
 
-        assert result.success, f"ceremony failed: {result.errors}"
-        assert _file_on_main(agency, "issue-1-feat-file0.txt")
-        assert _file_on_main(connectors, "issue-2-other-file0.txt")
+        assert not result.success
+        assert any("connectors" in e and "issue-2-other" in e for e in result.errors), result.errors
+        assert not _file_on_main(agency, "issue-1-feat-file0.txt")
+        assert not _file_on_main(connectors, "issue-2-other-file0.txt")
+        assert _on_branch(connectors) == "issue-2-other"
 
     def test_one_repo_no_branch(self, tmp_path):
         """One repo has the branch, the other doesn't — should still close."""
@@ -969,7 +970,7 @@ class TestIssueReferenceHook:
         assert result.success, result.errors
         stamp = _git(repo, "log", "-1", "--format=%B", "issue-1-feat").stdout
         assert stamp.startswith("chore: branch closed")
-        assert "Refs Owner/repo#1" in stamp
+        assert "Refs owner/repo#1" in stamp
         assert not (repo / ".close-state").exists()
         assert "advance queue" in _git(repo, "log", "-1", "--format=%s", "main").stdout
         assert _is_clean(repo)
@@ -1150,7 +1151,7 @@ class TestStampReferenceNamesTheRightRepository:
         assert result.success, result.errors
         stamp = _stamp_of(repo, "issue-1-feat")
         assert "Refs #1" in stamp
-        assert "Owner/repo#1" not in stamp
+        assert "owner/repo#1" not in stamp.lower()
 
     def test_own_repository_is_matched_whatever_the_case(self, tmp_path):
         repo = self._ready(tmp_path, issue_repo="owner/Repo")
@@ -1169,7 +1170,7 @@ class TestStampReferenceNamesTheRightRepository:
 
         assert result.success, result.errors
         stamp = _stamp_of(repo, "issue-1-feat")
-        assert "Refs Owner/repo#1" in stamp
+        assert "Refs owner/repo#1" in stamp
         assert "Refs #1" not in stamp
 
     def test_a_repository_with_no_remote_keeps_the_qualified_reference(self, tmp_path):
@@ -1179,7 +1180,7 @@ class TestStampReferenceNamesTheRightRepository:
         result = _close_single(repo)
 
         assert result.success, result.errors
-        assert "Refs Owner/repo#1" in _stamp_of(repo, "issue-1-feat")
+        assert "Refs owner/repo#1" in _stamp_of(repo, "issue-1-feat")
 
     def test_the_queue_commit_follows_the_same_rule(self, tmp_path):
         repo = self._ready(tmp_path)
@@ -1189,7 +1190,7 @@ class TestStampReferenceNamesTheRightRepository:
         assert _close_single(repo).success
         message = _git(repo, "log", "-1", "--format=%B", "main").stdout
         assert "advance queue" in message
-        assert "Refs Owner/repo#1" in message
+        assert "Refs owner/repo#1" in message
         assert "Refs #1" not in message
 
     @pytest.mark.parametrize("url, slug", [

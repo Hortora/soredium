@@ -502,7 +502,8 @@ def _named_start(args: dict[str, str]) -> tuple[dict[str, str], list[str], bool]
         activated = pm.activate(queue_path, ref=str(wanted))
     except (pm.ActivateError, ValueError) as e:
         return args, lines + ["ACTION=error", "ERROR=named_start_failed", f"DETAIL={e}"], True
-    if not activated["already"]:
+    # Moving an open item to the top already makes it the active one.
+    if not activated["already"] or (item is not None and not item.active):
         lines.append(f"ACTIVATED={wanted}")
     routed["issue_n"] = number
     routed["issue_repo"] = repo
@@ -2242,7 +2243,9 @@ def main() -> int:
     for k, v in result.items():
         print(f"{k}={v}")
     if then_cmd:
-        print(f"THEN_EXECUTING={' '.join(then_cmd)}")
+        # Flushed, or the follow-up's output comes out before the report it follows:
+        # a pipe is buffered here and not in the child (#723).
+        print(f"THEN_EXECUTING={' '.join(then_cmd)}", flush=True)
         proc = subprocess.run(then_cmd)
         return proc.returncode
     return 0

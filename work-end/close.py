@@ -37,6 +37,7 @@ from queue_io import queue_dir  # noqa: E402
 import plan_manager as pm
 import squash_marker
 import canonical_sync
+import landed_check
 from canonical_sync import SyncError
 import branch_base
 import closure_refs
@@ -567,8 +568,35 @@ def verify_landing_advanced(landed: dict) -> list[str]:
 _STAMP_WARNINGS_SHOWN = 3
 
 
+def _stamped_without_landing(repo: Path, branch: str) -> str:
+    """Why the work under `branch`'s stamp is not on the base branch, "" when it is.
+
+    A stamp can name a commit that is on the base branch and still be wrong: one
+    made by hand names any commit it likes. What is checked is the commit the
+    stamp was put on, not the tip: commits added after the stamp, such as a
+    handoff, were never part of what it claims (#706).
+    """
+    if not _branch_exists(repo, branch):
+        return ""
+    stamped = _git(repo, "log", "-1", "--format=%P", "--grep=^chore: branch closed",
+                   branch).stdout.split()
+    if not stamped:
+        return ""
+    try:
+        canon = canonical_sync.locate(repo)
+    except SyncError:
+        return ""
+    if _is_ancestor(canon.repo, stamped[0], canon.base):
+        return ""
+    here = landed_check.content_on_base(repo, stamped[0], _get_base_branch(repo))
+    there = here if here.landed else landed_check.content_on_base(
+        canon.repo, stamped[0], canon.base)
+    return "" if there.landed else here.describe()
+
+
 def reconcile_stamps(workspace: Path) -> list[str]:
-    """Name every closed branch whose recorded landing is not on a base branch.
+    """Name every closed branch whose recorded landing is not on a base branch,
+    or whose own work is not.
 
     The commit is looked for in the canonical repos of this area, not in the
     workspace alone: a workspace that is its own repo never holds the project's
@@ -578,7 +606,9 @@ def reconcile_stamps(workspace: Path) -> list[str]:
     if not closed:
         return []
     canonicals: dict[str, canonical_sync.Canonical] = {}
-    for repo in [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]:
+    repos = list(dict.fromkeys(
+        [workspace, *(entry[0] for entry in discover_repo_topology(workspace))]))
+    for repo in repos:
         try:
             canon = canonical_sync.locate(repo)
         except SyncError:
@@ -587,7 +617,14 @@ def reconcile_stamps(workspace: Path) -> list[str]:
     warnings: list[str] = []
     for branch in closed:
         sha = closure_refs.closed_sha(workspace, branch)
-        if not sha or any(_is_ancestor(c.repo, sha, c.base) for c in canonicals.values()):
+        if not sha:
+            continue
+        if any(_is_ancestor(c.repo, sha, c.base) for c in canonicals.values()):
+            for repo in repos:
+                why = _stamped_without_landing(repo, branch)
+                if why:
+                    warnings.append(f"{branch}: stamped closed in {repo.name}, but its work "
+                                    f"is not on the base branch ({why})")
             continue
         bases = ", ".join(sorted({c.base for c in canonicals.values()})) or "the base branch"
         warnings.append(
@@ -879,10 +916,12 @@ def stamp(target: CloseTarget, landed_sha: str, issue: str = "") -> None:
     if _is_stamp_commit(target.repo, target.branch):
         return
 
-    import landed_check
     branch_tip = _rev_parse(target.repo, target.branch)
     if branch_tip:
-        landed = landed_check.content_on_base(target.repo, branch_tip, target.base_branch)
+        # Work lands in canonical, so that is where the proof is. A clone's own base
+        # branch may not have followed: one with extra commits of its own cannot.
+        canon = canonical_sync.locate(target.repo)
+        landed = landed_check.content_on_base(canon.repo, branch_tip, canon.base)
         if not landed.landed:
             raise RuntimeError(
                 f"{target.repo.name}: refusing to stamp {target.branch} — "
@@ -1216,6 +1255,7 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                             f"Restore the .slot file before retrying."])
 
     missing = []
+    coordination_only: set[str] = set()
     for entry in entries:
         if not entry.done and not land_active:
             entry.targets = []      # handled below like an active item that was never started
@@ -1231,7 +1271,11 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
             in_project = any(_branch_exists(repo, b) for repo in repos for b in entry.branches)
             in_slot_root = (slot_root is not None and
                             any(_branch_exists(slot_root, b) for b in entry.branches))
-            if not in_project and not in_slot_root:
+            if in_slot_root and not in_project and repos:
+                # #655: the item only coordinated others. No repo has its branch, so
+                # there is nothing to land and nothing that could be lost.
+                coordination_only.add(entry.issue)
+            elif not in_project:
                 missing.append(
                     f"{entry.issue} is marked done on branch '{entry.branches[0]}', which exists "
                     f"in no repo — nothing was landed. Restore the branch or correct the queue.")
@@ -1249,7 +1293,9 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
         return CloseResult(success=False, errors=order_errors)
 
     targets = [t for entry in entries for t in entry.targets]
-    all_closed_branches = {b for entry in entries for b in entry.branches}
+    # Not the branch of an active item that is left out: its checkout stays (#737).
+    all_closed_branches = {b for entry in entries if entry.done or entry.targets
+                           for b in entry.branches}
     done_entries = [e for e in entries if e.done]
 
     if not targets and not done_entries:
@@ -1325,6 +1371,9 @@ def _close(workspace: Path, land_active: bool = True) -> CloseResult:
                 closed.append(entry.issue)
                 closed_branches[entry.issue] = entry.branches[0] if entry.branches else ""
                 warnings.append(
+                    f"{entry.issue}: no repo has its branch, only the slot root — "
+                    f"marked complete with nothing to land"
+                    if entry.issue in coordination_only else
                     f"{entry.issue}: branch already stamped closed — "
                     f"marked complete without re-landing")
                 continue

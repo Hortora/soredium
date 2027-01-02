@@ -74,6 +74,20 @@ def world(tmp_path):
                 workspace_remote=workspace_remote)
 
 
+def read_output(done: subprocess.CompletedProcess) -> dict[str, str]:
+    out: dict[str, str] = {"_code": str(done.returncode), "_raw": done.stdout + done.stderr}
+    # `wrap` and `end` start a follow-up command after their report. What it prints
+    # is its own: read together, its ACTION replaced the one being tested.
+    report, _, follow_up = done.stdout.partition("THEN_EXECUTING=")
+    if follow_up:
+        out["THEN_EXECUTING"], _, out["_follow_up"] = follow_up.partition("\n")
+    for line in report.splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            out[key] = value
+    return out
+
+
 def run(world, command: str, *extra: str) -> dict[str, str]:
     ws, proj = world["workspace"], world["project"]
     branch = g(ws, "symbolic-ref", "--short", "HEAD")
@@ -82,12 +96,7 @@ def run(world, command: str, *extra: str) -> dict[str, str]:
          "base_branch=main", f"on_main={'yes' if branch == 'main' else 'no'}",
          "covers=o/r#1", "issue_repo=O/r", f"plan_path={ws / '.plan'}", *extra],
         capture_output=True, text=True, cwd=str(ws))
-    out: dict[str, str] = {"_code": str(done.returncode), "_raw": done.stdout + done.stderr}
-    for line in done.stdout.splitlines():
-        if "=" in line:
-            key, _, value = line.partition("=")
-            out[key] = value
-    return out
+    return read_output(done)
 
 
 def answer(world, command: str, step: str, *extra: str) -> dict[str, str]:
@@ -176,6 +185,16 @@ class TestWrap:
         assert "THEN_EXECUTING" in result, "continue should auto-execute after wrap"
         assert "work.py" in result["THEN_EXECUTING"]
         assert "continue" in result["THEN_EXECUTING"]
+
+    @pytest.mark.parametrize("unbuffered", ["", "1"])
+    def test_the_report_comes_before_the_follow_up(self, world, monkeypatch, unbuffered):
+        """#723: into a pipe the follow-up was printed first and the report last."""
+        monkeypatch.setenv("PYTHONUNBUFFERED", unbuffered)
+        drive_to_item_finished(world, "wrap")
+        answer(world, "wrap", "item_finished", "finished=yes")
+        result = answer(world, "wrap", "handoff")
+        assert result["ACTION"] == "complete" and "STEP_MARK_DONE" in result, result["_raw"]
+        assert "ROUTE_REASON=" in result["_follow_up"], result["_raw"]
 
     def test_a_repeated_first_call_resumes_where_it_stopped(self, world):
         assert run(world, "wrap")["ACTION"] == "review"
@@ -498,12 +517,7 @@ class TestEndInANumberedSlot:
              f"slot_path={slot['slot']}", f"plan_path={slot['slot'] / '.plan'}",
              "covers=o/r#1", "issue_repo=O/r", *extra],
             capture_output=True, text=True, cwd=str(ws))
-        out = {"_raw": done.stdout + done.stderr}
-        for line in done.stdout.splitlines():
-            if "=" in line:
-                key, _, value = line.partition("=")
-                out[key] = value
-        return out
+        return read_output(done)
 
     def _answer(self, slot, step, *extra):
         return self._run(slot, f"step_done={step}", "outcome=completed", *extra)
@@ -629,12 +643,7 @@ class TestEndInASlotUsingItsRootQueue(TestEndInANumberedSlot):
              f"slot_path={slot['slot']}", f"plan_path={ws / '.queue'}",
              "covers=o/r#1", "issue_repo=O/r", *extra],
             capture_output=True, text=True, cwd=str(ws))
-        out = {"_raw": done.stdout + done.stderr}
-        for line in done.stdout.splitlines():
-            if "=" in line:
-                key, _, value = line.partition("=")
-                out[key] = value
-        return out
+        return read_output(done)
 
     def test_the_context_resolved_inside_the_workspace_clone_names_the_root_queue(self, slot):
         done = subprocess.run(["python3", str(ROOT / "project" / "ctx.py")],

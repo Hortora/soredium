@@ -1209,6 +1209,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             br = backup_remote(canon)
             if br:
                 print(f"  backup remote: {br}")
+            retired = retired_push_hook(canon.repo)
+            if retired:
+                print(f"  retired push hook, publishing will refuse: {retired}")
             import area_backup
             for problem in area_backup.notes_without_backup():
                 print(f"  notes not backed up: {problem.source} ({problem.detail})")

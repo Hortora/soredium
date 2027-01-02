@@ -2,7 +2,7 @@
 name: project
 description: >
   Use when project setup needs to be verified or completed — invoked
-  automatically at session start (via hook) and by work-start before
+  automatically when a session opens (via hook) and by work-start before
   any branch work begins. NOT invoked directly by users.
 slash-command: false
 ---

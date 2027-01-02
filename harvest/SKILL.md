@@ -307,7 +307,7 @@ REVIEW is complete when:
 - DEDUPE: "dedupe the garden", "check for duplicates", drift counter at threshold
 - REVIEW: "review stale entries", "staleness review", "harvest review", or when `--freshness` shows many overdue entries
 
-**Does NOT handle:** CAPTURE, SWEEP, SEARCH, REVISE — those are forage operations.
+**Does NOT handle:** CAPTURE, SWEEP, SEARCH, REVISE — those are `forage` operations.
 
 **Reads from (git HEAD only):**
 - `git show HEAD:GARDEN.md` — index and metadata

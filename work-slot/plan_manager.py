@@ -192,6 +192,12 @@ def _indent_level(line: str) -> int:
 
 
 def parse_plan(plan_path: Path) -> PlanTree:
+    if not plan_path.exists():
+        _project_dir = str(Path(__file__).resolve().parent.parent / "project")
+        if _project_dir not in _sys.path:
+            _sys.path.insert(0, _project_dir)
+        from queue_path import follow_moved_plan
+        plan_path = follow_moved_plan(plan_path)
     return parse_plan_text(plan_path.read_text())
 
 

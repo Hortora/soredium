@@ -152,21 +152,25 @@ class TestBranchNameNotCached:
 
     def test_saved_progress_used_when_on_base_branch(self, tmp_path):
         from progress import Progress
+        from work import build_context, run_key, RUN_KEY
         ws = tmp_path / "workspace"
         ws.mkdir()
-        p = Progress()
-        p.set("branch_name_produced", "issue-42-saved")
-        p.save(ws)
-
-        from work import build_context
         args = {
-            "command": "continue",
+            "command": "start",
+            "issue_n": "42",
             "branch": "main",
             "base_branch": "main",
             "workspace": str(ws),
             "project": str(ws),
             "on_main": "yes",
         }
+        p = Progress()
+        p.set("branch_name_produced", "issue-42-saved")
+        p.set(RUN_KEY, run_key(args))
+        p.save(ws)
+
         ctx = build_context(args)
         assert ctx.branch == "issue-42-saved", \
             "saved progress should be used when on the base branch"
+        other = build_context({**args, "issue_n": "43"})
+        assert other.branch == "main", "another run's saved branch is never used (#562)"

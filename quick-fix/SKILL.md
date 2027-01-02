@@ -3,7 +3,7 @@ name: quick-fix
 description: >
   Use when landing a small change directly on main without a feature branch —
   user says "quick-fix", "land this on main", "commit to main", or invokes
-  /quick-fix. Not for feature work (use work start for that).
+  /quick-fix. Not for feature work (use "work start" for that).
 ---
 
 # quick-fix

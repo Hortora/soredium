@@ -283,12 +283,12 @@ class TestArtifactMigrateScan:
         proj = tmp_path / "project"
         proj.mkdir()
         (proj / "docs" / "_posts").mkdir(parents=True)
-        (proj / "docs" / "superpowers" / "plans").mkdir(parents=True)
+        (proj / "docs" / "plans").mkdir(parents=True)
         result = run_migrate("scan", str(proj))
         out = parse(result)
         found = json.loads(out["FOUND"])
         assert "docs/_posts/" in found
-        assert "docs/superpowers/plans/" in found
+        assert "docs/plans/" in found
 
     def test_empty_project_returns_empty_array(self, tmp_path):
         proj = tmp_path / "project"
@@ -341,14 +341,14 @@ class TestArtifactMigrateMigrate:
         assert result.returncode == 0
         assert (ws / "blog" / "post.md").is_file()
 
-    def test_migrates_superpowers_plans_to_plans(self, tmp_path):
+    def test_migrates_docs_plans_to_plans(self, tmp_path):
         proj = tmp_path / "project"
         ws = tmp_path / "workspace"
         proj.mkdir()
         ws.mkdir()
-        (proj / "docs" / "superpowers" / "plans").mkdir(parents=True)
-        (proj / "docs" / "superpowers" / "plans" / "plan.md").write_text("plan\n")
-        result = run_migrate("migrate", str(proj), str(ws), paths="docs/superpowers/plans/")
+        (proj / "docs" / "plans").mkdir(parents=True)
+        (proj / "docs" / "plans" / "plan.md").write_text("plan\n")
+        result = run_migrate("migrate", str(proj), str(ws), paths="docs/plans/")
         assert result.returncode == 0
         assert (ws / "plans" / "plan.md").is_file()
 

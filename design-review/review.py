@@ -8,7 +8,6 @@ with a Python-based PM for issue tracking and spec diff verification.
 from __future__ import annotations
 
 import os
-os.environ["PYTHONUNBUFFERED"] = "1"
 
 import argparse
 import importlib.util
@@ -384,6 +383,9 @@ def _run_implementor_chunked(
 
 def main() -> int:
     global _LOG_FILE, _REVIEW_WS, _REVIEW_NAME, _REVIEW_TYPE, _SPEC_PATH, _TIMEOUT_COUNT, _ERROR_COUNT
+    # For the sessions this starts. Not at import: that changed the environment of
+    # whatever imported the module, the whole test run included (#723).
+    os.environ["PYTHONUNBUFFERED"] = "1"
     args = parse_args()
 
     if not args.workspace:

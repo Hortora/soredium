@@ -26,8 +26,15 @@ class TestWriteFieldStateValidation:
     def test_accepts_valid_state(self, tmp_path):
         plan = tmp_path / ".plan"
         plan.write_text("## State\nstate: active\n\n## Queue\n")
-        write_field(plan, "state", "closing:review")
-        assert "state: closing:review" in plan.read_text()
+        write_field(plan, "state", "paused")
+        assert "state: paused" in plan.read_text()
+
+    def test_rejects_the_retired_closing_states(self, tmp_path):
+        """A close in progress is kept in .close-state, not in the plan (#592)."""
+        plan = tmp_path / ".plan"
+        plan.write_text("## State\nstate: active\n\n## Queue\n")
+        with pytest.raises(ValueError, match="Invalid state"):
+            write_field(plan, "state", "closing:review")
 
     def test_accepts_all_valid_states(self, tmp_path):
         from plan_io import VALID_STATES

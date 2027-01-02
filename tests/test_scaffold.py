@@ -143,32 +143,23 @@ class TestIdempotency:
 # Defaults
 # ---------------------------------------------------------------------------
 
-class TestStalePlanReplacement:
+class TestAnExistingPlanIsKept:
 
-    def test_stale_plan_replaced_when_issue_changes(self, tmp_path):
-        """When .plan exists but covers a different issue, scaffold should replace it."""
+    def test_another_issue_updates_the_state_and_keeps_every_item(self, tmp_path):
+        """#619: the plan is the area's whole queue. Starting another issue must not
+        replace it, or everything else queued there is lost."""
         ws = tmp_path / "workspace"
         ws.mkdir()
         run(ws, *required_args(branch="issue-42-old", issue="42", covers="42"))
         plan = ws / ".plan"
-        assert "42" in plan.read_text()
-        result = run(ws, *required_args(branch="issue-99-new", issue="99", covers="99"))
-        out = parse(result)
-        assert out["CREATED"] == "yes"
-        content = plan.read_text()
-        assert "covers: 99" in content
+        plan.write_text(plan.read_text() + "- [ ] test/repo#43 — Waiting\n")
 
-    def test_same_issue_plan_not_replaced(self, tmp_path):
-        """When .plan exists and covers the same issue, don't replace."""
-        ws = tmp_path / "workspace"
-        ws.mkdir()
-        run(ws, *required_args(branch="issue-42-old", issue="42", covers="42"))
-        plan = ws / ".plan"
-        plan.write_text(plan.read_text() + "\n# custom note\n")
-        result = run(ws, *required_args(branch="issue-42-continued", issue="42", covers="42"))
-        out = parse(result)
+        out = parse(run(ws, *required_args(branch="issue-99-new", issue="99", covers="99")))
+
         assert out["CREATED"] == "no"
-        assert "custom note" in plan.read_text()
+        content = plan.read_text()
+        assert "covers: 99" in content and "branch: issue-99-new" in content
+        assert "test/repo#42" in content and "test/repo#43 — Waiting" in content
 
 
 class TestDefaults:

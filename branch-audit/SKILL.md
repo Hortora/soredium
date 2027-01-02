@@ -145,5 +145,5 @@ Branch-audit fills the post-implementation lifecycle point in
 - `code-review` — different scope (per-line vs holistic); both run at work-end
 - `design-review` — different lifecycle point (post-spec vs post-implementation);
   shares four-dimension vocabulary
-- `loose-ends-sweep` — runs after branch-audit at Step 2.3; different
+- the loose-ends sweep (a `work-end` checklist step, not a skill) — runs after branch-audit at Step 2.3; different
   concern (session state vs code quality)

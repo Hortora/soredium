@@ -49,8 +49,9 @@ class TestMigrateMeta:
         assert rc == 0
         out = capsys.readouterr().out
         assert "ACTION=migrated" in out
-        plan = design / ".plan"
-        assert plan.exists()
+        from queue_path import queue_dir
+        plan = Path(next(l for l in out.splitlines() if l.startswith("PLAN_PATH=")).partition("=")[2])
+        assert plan == queue_dir(repo) / ".plan", "every command looks for the plan there"
         content = plan.read_text()
         assert "## State" in content
         assert "branch: issue-49-pluggable-workbench-layout" in content
@@ -126,8 +127,7 @@ class TestMigrateMeta:
         rc = migrate_meta.migrate(repo)
 
         assert rc == 0
-        plan = repo / ".plan"
-        assert plan.exists()
-        content = plan.read_text()
+        from queue_path import queue_dir
+        content = (queue_dir(repo) / ".plan").read_text()
         assert "branch: test-branch" in content
         assert "#42" in content

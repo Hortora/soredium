@@ -184,7 +184,7 @@ class TestConcurrentCommitConflict(unittest.TestCase):
         filename_b = self.garden_b.add_submission("GE-0101", "Session B gotcha", "proj-b")
         self.garden_b.increment_counter("GE-0101")
         self.garden_b.commit("submit(proj-b): GE-0101",
-                             f"submissions/{filename_b}", "GARDEN.MD")
+                             f"submissions/{filename_b}", "GARDEN.md")
 
         # B's push is rejected — origin has A's commit which B doesn't have
         push_result = git(self.garden_b.root, "push", "origin", "main", check=False)

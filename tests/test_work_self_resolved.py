@@ -27,6 +27,7 @@ import squash_marker  # noqa: E402
 from queue_io import Queue, QueueItem, QueueState, read_queue  # noqa: E402
 from queue_test_helpers import write_queue  # noqa: E402
 import plan_manager  # noqa: E402
+from tests.test_work_wrap_end import read_output  # noqa: E402
 
 WORK = str(ROOT / "project" / "work.py")
 CTX = str(ROOT / "project" / "ctx.py")
@@ -76,12 +77,7 @@ def run_self(cwd: Path, command: str, *extra: str) -> dict[str, str]:
     done = subprocess.run(
         ["python3", WORK, command, *extra],
         capture_output=True, text=True, cwd=str(cwd))
-    out: dict[str, str] = {"_code": str(done.returncode), "_raw": done.stdout + done.stderr}
-    for line in done.stdout.splitlines():
-        if "=" in line:
-            key, _, value = line.partition("=")
-            out[key] = value
-    return out
+    return read_output(done)
 
 
 def answer_self(cwd: Path, command: str, step: str, *extra: str) -> dict[str, str]:
@@ -174,8 +170,10 @@ class TestPlainWorkspace:
         ws = plain["workspace"]
         commit(plain["project"], "second.txt")
         drive_to_item_finished(ws, "end")
-        failed = answer_self(ws, "end", "item_finished", "finished=yes")
-        assert failed["ACTION"] == "error" and failed["STEP"] == "squash_review", failed["_raw"]
+        asked = answer_self(ws, "end", "item_finished", "finished=yes")
+        assert asked["ACTION"] == "squash_review", asked["_raw"]
+        failed = answer_self(ws, "end", "squash_review")        # said to be done, and was not
+        assert failed["ACTION"] == "error" and failed["STEP"] == "land", failed["_raw"]
 
         squash_marker.mark(plain["project"], BRANCH)
         resumed = run_self(ws, "end")
@@ -284,8 +282,10 @@ class TestPermanentClone:
         ws = clone["ws_clone"]
         commit(clone["project_clone"], "extra.txt")
         drive_to_item_finished(ws, "end")
-        failed = answer_self(ws, "end", "item_finished", "finished=yes")
-        assert failed["ACTION"] == "error" and failed["STEP"] == "squash_review", failed["_raw"]
+        asked = answer_self(ws, "end", "item_finished", "finished=yes")
+        assert asked["ACTION"] == "squash_review", asked["_raw"]
+        failed = answer_self(ws, "end", "squash_review")        # said to be done, and was not
+        assert failed["ACTION"] == "error" and failed["STEP"] == "land", failed["_raw"]
 
         squash_marker.mark(clone["project_clone"], BRANCH)
         resumed = run_self(ws, "end")
@@ -362,8 +362,10 @@ class TestNumberedSlot:
         ws = slot["clones"]["wsp"]
         commit(slot["clones"]["agency"], "extra.txt")
         drive_to_item_finished(ws, "end")
-        failed = answer_self(ws, "end", "item_finished", "finished=yes")
-        assert failed["ACTION"] == "error" and failed["STEP"] == "squash_review", failed["_raw"]
+        asked = answer_self(ws, "end", "item_finished", "finished=yes")
+        assert asked["ACTION"] == "squash_review", asked["_raw"]
+        failed = answer_self(ws, "end", "squash_review")        # said to be done, and was not
+        assert failed["ACTION"] == "error" and failed["STEP"] == "land", failed["_raw"]
 
         squash_marker.mark(slot["clones"]["agency"], BRANCH)
         resumed = run_self(ws, "end")

@@ -330,7 +330,7 @@ nothing and enable branch hygiene scans, blog recovery, and stamp verification.
 - **One workspace per slot.** The slot root is the coordination repo. The
   queue is in its notes store (`.notes/.plan`), or at the root in older slots.
   Give tools the slot directory; they find it. Permanent clones keep theirs
-  in the `.notes/` worktree of the project clone. Workspace
+  in the notes store (`.notes/`) of the project clone. Workspace
   state never flows back to canonical.
 - **Isolated .m2.** Every slot gets its own Maven local repo via
   `.mvn/maven.config`. No cross-contamination with the canonical repos.

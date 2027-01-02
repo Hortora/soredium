@@ -276,6 +276,16 @@ def check_plan_path(plan_path: Path) -> None:
         raise WrongPlanError(plan_path, home)
 
 
+def follow_moved_plan(plan_path: Path) -> Path:
+    """Where the plan is now, when a write moved it from a workspace's root into its
+    `.notes` store. A caller that was given the old path may still be using it."""
+    plan_path = Path(plan_path)
+    moved = plan_path.parent / ".notes" / ".plan"
+    if plan_path.name == ".plan" and not plan_path.exists() and moved.is_file():
+        return moved
+    return plan_path
+
+
 def resolve_plan_arg(arg: Path) -> Path:
     """The plan meant by a command-line argument: a slot, clone or workspace
     directory, or the path of the plan itself. Any other plan file is refused."""

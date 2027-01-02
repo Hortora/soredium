@@ -2,9 +2,8 @@
 name: fix-ci
 description: >
   Use when CI is red and the user asks to fix it, or when a push fails CI
-  and the user asks "is CI green?" after a fix. Fixes ALL failures — including
-  pre-existing ones — until CI is green. Reproduces locally, root-causes, and
-  verifies green before any push. Never use CI as a test runner.
+  and the user asks "is CI green?". Covers ALL failures, including
+  pre-existing ones, until CI is green. Never use CI as a test runner.
 ---
 
 # Fix CI

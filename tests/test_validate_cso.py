@@ -10,6 +10,7 @@ from scripts.validation.validate_cso import (
     check_workflow_keywords,
     check_tool_names,
     check_process_patterns,
+    without_quotes,
 )
 
 
@@ -71,6 +72,26 @@ class TestCheckWorkflowKeywords:
     def test_case_insensitive(self):
         found = check_workflow_keywords("Use when RUN is mentioned")
         assert "run" in found
+
+
+class TestQuotedAndNamedWords:
+    """A description lists what the user says; those words are triggers, not steps."""
+
+    def test_quoted_phrases_slash_commands_and_skills_are_left_out(self):
+        text = without_quotes('Use when the user says "work start", or /run (multi-step; see work-start)')
+        assert check_workflow_keywords(text) == []
+
+    def test_the_same_words_outside_quotes_still_count(self):
+        text = without_quotes('Use when the user says "start". Creates a branch, then starts.')
+        assert set(check_workflow_keywords(text)) == {"creates", "then"}
+
+    def test_a_time_condition_is_not_a_workflow(self, tmp_path):
+        skill = make_skill(tmp_path, "s", "Use when implementing a feature, before writing code")
+        assert validate_skill_cso(skill) == []
+
+    def test_a_summary_after_a_quoted_trigger_is_still_critical(self, tmp_path):
+        skill = make_skill(tmp_path, "s", 'Use when the user says "go". Creates a file and verifies it')
+        assert any(is_critical(i) for i in validate_skill_cso(skill))
 
 
 class TestCheckToolNames:

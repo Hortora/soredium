@@ -679,6 +679,36 @@ class TestAdvanceClearsBranch:
         assert tree.state.get("status", "") == "drained"
 
 
+class TestAPlanThatAWriteMoves:
+    """In a git repo the first write moves a root .plan into the notes store. The same
+    command then read the old path, and `work end` stopped with "no plan" (#725)."""
+
+    PLAN = ("# Work Plan\n\n## State\nbranch: issue-1-x\nstatus: active\nissue-repo: o/r\n"
+            "covers: o/r#1\n\n## Queue\n- [ ] o/r#1 — One ← active\n- [ ] o/r#2 — Two\n")
+
+    def _repo(self, tmp_path):
+        for command in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
+            subprocess.run(["git", "-C", str(tmp_path), *command], check=True)
+        plan = tmp_path / ".plan"
+        plan.write_text(self.PLAN)
+        return plan
+
+    def test_mark_done_completes(self, tmp_path):
+        plan = self._repo(tmp_path)
+        result = plan_manager.mark_done(plan, branch="issue-1-x")
+        assert (str(result["next"]), result["pending"]) == ("o/r#2", 1)
+        assert not plan.exists() and (tmp_path / ".notes" / ".plan").is_file()
+
+    def test_a_second_write_through_the_old_path_reaches_the_same_plan(self, tmp_path):
+        plan = self._repo(tmp_path)
+        plan_manager.mark_done(plan, branch="issue-1-x")
+        plan_manager.append_to_queue(
+            plan, [plan_manager.QueueItem(ref=plan_manager.IssueRef("o/r", 3), title="Three")],
+            skip_state_check=True)
+        assert not plan.exists()
+        assert "o/r#3" in (tmp_path / ".notes" / ".plan").read_text()
+
+
 class TestMarkDoneHardening:
     """#668: mark_done validates branch state and sets drained on queue drain."""
 

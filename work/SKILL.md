@@ -1,20 +1,12 @@
 ---
 name: work
 description: >
-  Use when the user says "work", "work done", "work end", "work pause",
-  "work resume", "work start", "work continue", "work next", "work sync",
-  "work skip", "work defer", "work audit",
-  or "work find" — detects current
-  branch state and routes to the correct work lifecycle skill automatically.
-  "work" or "work continue" carries on with the current item. "work start"
-  or "work next" moves on to the next item (gates on active work).
-  "work done" marks the current item done without starting the next.
-  "work skip" leaves the item in position and moves to the next.
-  "work defer" moves the item to deferred or removes it from queue.
-  "work end" closes the branch. "work pause" saves state. "work resume"
-  restores a paused branch from the stack. "work sync" lands completed
-  work without closing the branch. "work find" discovers and populates the
-  queue with new work. "work audit" checks state assertions without stopping.
+  Use when the user says "work", "work start", "work continue", "work next",
+  "work done", "work end", "work wrap", "work pause", "work resume", "work skip",
+  "work defer", "work find", "work sync", or "work audit" — anything about
+  beginning, carrying on, moving on from, finishing, landing, pausing, resuming,
+  or queueing a work item. "work" and "work continue" mean carry on;
+  "work next" means move on; "work end" means land and publish.
 ---
 
 # work

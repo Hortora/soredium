@@ -41,6 +41,7 @@ ALLOWED_PATTERNS = [
     r"not.*git worktree",
     r"not.*worktrees\b",
     r"indicates a git worktree",
+    r"`\.notes/` worktree",          # the notes store is one
     r"No.*`git worktree",
 ]
 

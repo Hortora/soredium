@@ -124,7 +124,9 @@ def cmd_multi(project: str, args: list[str]) -> None:
     r = subprocess.run(
         ["git", "-C", project, "rebase", "-i", base],
         capture_output=True, text=True,
-        env={**os.environ, "GIT_SEQUENCE_EDITOR": env_cmd},
+        # No editor for the messages either: a squash keeps them all, and a session
+        # without a terminal would fail here (or wait for an editor nobody can see).
+        env={**os.environ, "GIT_SEQUENCE_EDITOR": env_cmd, "GIT_EDITOR": "true"},
     )
 
     if r.returncode != 0:

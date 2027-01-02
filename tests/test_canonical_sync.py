@@ -173,7 +173,7 @@ class TestLocate:
     def test_command_line_reports_a_missing_canonical(self, fam, capsys):
         g(fam.slot, "remote", "remove", "local")
         assert cs.main(["status", str(fam.slot)]) == 1
-        assert "ERROR=no_canonical" in capsys.readouterr().out
+        assert "Error (no_canonical): engine:" in capsys.readouterr().out
 
     def test_linked_worktree_of_canonical(self, fam):
         tree = fam.root / "linked"
@@ -641,6 +641,9 @@ class TestPublish:
         g(other, "fetch", "-q", str(fam.canon), "main")
         g(other, "-c", "user.name=Merger", "-c", "user.email=m@m",
           "cherry-pick", "HEAD..FETCH_HEAD")
+        # Made in the same second with the same identity it would be the same commit.
+        subprocess.run(["git", "-C", str(other), "commit", "-q", "--amend", "--no-edit"], check=True,
+                       env={**os.environ, "GIT_COMMITTER_DATE": "2030-01-01T00:00:00Z"})
         g(other, "push", "-q", "origin", "HEAD:main")
         upstream = fam.remote_main(fam.blessed)
         assert upstream != sha(fam.canon, "refs/heads/main")
@@ -732,13 +735,13 @@ class TestPublish:
         cs.land(fam.slot, "feat")
 
         assert cs.main(["status", str(fam.slot)]) == 0
-        assert "UNPUBLISHED=2" in capsys.readouterr().out
+        assert "2 unpublished commit(s) on main (remote: upstream)" in capsys.readouterr().out
         assert fam.remote_main(fam.blessed) != sha(fam.canon, "refs/heads/main")
 
         assert cs.main(["publish", str(fam.slot)]) == 0
         out = capsys.readouterr().out
-        assert "PUBLISHED=upstream" in out and "PUSHED=2" in out and "MIRRORED=origin" in out
-        assert "STAGED=origin/publish/main" in out and "REBASED=0" in out
+        assert "2 commit(s) pushed to upstream" in out and "mirrored to origin" in out
+        assert "staged to fork as origin/publish/main" in out and "rebased" not in out
         assert fam.remote_main(fam.blessed) == sha(fam.canon, "refs/heads/main")
 
     def test_command_line_reports_a_conflict_as_an_error(self, fam, capsys):
@@ -746,7 +749,7 @@ class TestPublish:
         fam.someone_else_pushes({"a.txt": "theirs\n"})
 
         assert cs.main(["publish", str(fam.canon)]) == 1
-        assert "ERROR=rebase_conflict" in capsys.readouterr().out
+        assert "Error (rebase_conflict): engine:" in capsys.readouterr().out
 
 
 class TestPublishRemapsClosureRefs:
@@ -983,8 +986,7 @@ class TestPushHook:
         g(fam.canon, "config", "core.hooksPath", ".githooks")
         assert cs.main(["status", str(fam.canon)]) == 0
         out = capsys.readouterr().out
-        assert "PUSH_HOOK=" in out and "PUSH_HOOK=none" not in out
-        assert "PUSH_HOOK_RETIRED=yes" in out
+        assert "retired push hook" in out and ".githooks/pre-push" in out
 
     def test_command_line_reports_the_refusal(self, fam, capsys):
         cs.land(fam.slot, "feat")
@@ -992,8 +994,8 @@ class TestPushHook:
         g(fam.canon, "config", "core.hooksPath", ".githooks")
         assert cs.main(["publish", str(fam.canon)]) == 1
         out = capsys.readouterr().out
-        assert "ERROR=retired_push_hook" in out
-        assert "PUBLISHED=" not in out
+        assert "Error (retired_push_hook): engine:" in out
+        assert "Published" not in out
 
     @pytest.mark.parametrize("text, expected", [
         ("fatal: unable to access 'https://user:ghp_secret@github.com/o/r.git/'",

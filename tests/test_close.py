@@ -551,6 +551,28 @@ class TestStampVerification:
     """#679: hand-made stamps and stamps naming unrelated commits must not be
     trusted by _branch_landed or reconcile_stamps."""
 
+    def test_commits_after_an_honest_stamp_raise_no_warning(self, tmp_path: Path) -> None:
+        """A handoff written on a closed branch was never part of what landed (#706)."""
+        import closure_refs
+        from close import reconcile_stamps
+        repo = tmp_path / "project"
+        _init_repo(repo)
+        _create_branch_with_commit(repo, "issue-1-feat")
+        git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True,
+                                        text=True, check=True).stdout.strip()
+        git("checkout", "-q", "main")
+        git("merge", "-q", "--ff-only", "issue-1-feat")
+        landed = git("rev-parse", "main")
+        git("checkout", "-q", "issue-1-feat")
+        git("commit", "-q", "--allow-empty", "-m", f"chore: branch closed — landed as {landed} on main")
+        (repo / "HANDOFF.md").write_text("later")
+        git("add", "HANDOFF.md")
+        git("commit", "-q", "-m", "docs: handoff")
+        git("checkout", "-q", "main")
+        closure_refs.record(repo, "issue-1-feat", landed_sha=landed, base_branch="main")
+
+        assert reconcile_stamps(repo) == []
+
     def test_hand_made_stamp_on_unlanded_branch(self, tmp_path: Path) -> None:
         """A branch stamped by hand whose content is not on main must not
         be accepted as landed by reconcile_stamps."""

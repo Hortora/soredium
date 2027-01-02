@@ -2330,6 +2330,36 @@ class TestPurgeBuildOutputs:
         assert (repo / "src" / "target" / "Aim.java").exists()
         assert removed == 0
 
+    @pytest.mark.parametrize("name", ["build", "dist", "out", "target"])
+    def test_an_ordinary_word_goes_only_when_git_ignores_it(self, tmp_path, name, capsys):
+        """Untracked files in it are in no commit and no backup: deleted is lost (#725)."""
+        slot = tmp_path / "slots" / "5"
+        kept, generated = init_repo(slot / "kept"), init_repo(slot / "generated")
+        for repo in (kept, generated):
+            (repo / name).mkdir()
+            (repo / name / "file.txt").write_text("x")
+        (generated / ".gitignore").write_text(f"{name}/\n")
+
+        removed, _ = slot_lifecycle._purge_build_outputs(slot)
+
+        assert (kept / name / "file.txt").exists()
+        assert not (generated / name).exists()
+        assert removed == 1
+        assert "WARN=not_a_known_build_output" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("name", ["build", ".idea", "node_modules"])
+    def test_tracked_files_are_kept_whatever_the_directory_is_called(self, tmp_path, name):
+        slot = tmp_path / "slots" / "5"
+        repo = init_repo(slot / "engine")
+        (repo / name).mkdir()
+        (repo / name / "kept.txt").write_text("tracked")
+        subprocess.run(["git", "-C", str(repo), "add", "-f", name], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "track"], capture_output=True, check=True)
+
+        slot_lifecycle._purge_build_outputs(slot)
+
+        assert (repo / name / "kept.txt").exists()
+
     def test_keeps_target_holding_tracked_files(self, tmp_path, capsys):
         slot = tmp_path / "slots" / "5"
         repo = init_repo(slot / "engine")

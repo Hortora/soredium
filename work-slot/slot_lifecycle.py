@@ -865,12 +865,33 @@ def _tree_size(path: Path) -> int:
     return total
 
 
+# Names that are also ordinary words, and the build file that explains each one.
+_AMBIGUOUS_BUILD_DIRS = {
+    "target": ("pom.xml", "Cargo.toml"),
+    "build": ("build.gradle", "build.gradle.kts"),
+    "dist": (),
+    "out": (),
+}
+
+
+def _is_build_output(parent: Path, name: str) -> bool:
+    """Whether `name` in `parent` is shown to be generated: an unmistakable name, a
+    build file beside it, or git ignoring it."""
+    if name not in _AMBIGUOUS_BUILD_DIRS:
+        return True
+    if any((parent / build_file).is_file() for build_file in _AMBIGUOUS_BUILD_DIRS[name]):
+        return True
+    return run_cmd(["git", "-C", str(parent), "check-ignore", "-q", name + "/"])[0] == 0
+
+
 def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
     """Delete regenerable build outputs inside a slot before archiving.
 
-    Removes all directories listed in _REGENERABLE_DIRS: .m2, target, node_modules,
+    Removes the directories listed in _REGENERABLE_DIRS: .m2, target, node_modules,
     build, dist, .gradle, .next, .nuxt, .cache, .parcel-cache, .turbo, out, and IDE
-    artifacts. Maven target/ with tracked files is left in place.
+    artifacts. One that holds tracked files is left in place. So is a `target`,
+    `build`, `dist` or `out` that nothing shows to be a build output: those are
+    ordinary words, and the files in it would be in no commit and no backup (#725).
 
     Never follows a symlink: a symlinked directory is unlinked and its destination
     is left alone. Returns (entries removed, bytes freed). Failures warn and continue.
@@ -899,12 +920,15 @@ def _purge_build_outputs(slot_dir: Path) -> tuple[int, int]:
                 dirs.remove(name)
             elif name in _REGENERABLE_DIRS:
                 dirs.remove(name)
-                if name == "target" and (root_path / "pom.xml").is_file():
-                    if not path.is_symlink():
-                        rc, tracked, _ = run_cmd(["git", "-C", str(root_path), "ls-files", "--", "target"])
-                        if rc == 0 and tracked.strip():
-                            print(f"WARN=target_has_tracked_files path={path} — left in place")
-                            continue
+                if not path.is_symlink():
+                    rc, tracked, _ = run_cmd(["git", "-C", str(root_path), "ls-files", "--", name])
+                    if rc == 0 and tracked.strip():
+                        kind = "target" if name == "target" else "directory"
+                        print(f"WARN={kind}_has_tracked_files path={path} — left in place")
+                        continue
+                    if not _is_build_output(root_path, name):
+                        print(f"WARN=not_a_known_build_output path={path} — left in place")
+                        continue
                 _remove(path)
     return removed, freed
 

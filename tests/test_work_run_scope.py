@@ -77,9 +77,21 @@ class TestBeginRun:
         progress.mark_done("sync_main")
         progress.save(tmp_path)
 
-        assert work.begin_run(args(tmp_path, issue_n="561", step_done="branch_name")) is False
+        assert work.begin_run(args(tmp_path, issue_n="551", step_done="branch_name")) is False
         after = Progress.load(tmp_path)
         assert after.is_done("sync_main") and after.get("_run") == "start:551"
+
+    def test_a_follow_up_call_for_another_issue_starts_clean(self, tmp_path):
+        """#685: a decision's answer can move on to another item. It used to inherit
+        the finished steps of the first, so its branch was never created."""
+        work.begin_run(args(tmp_path, issue_n="551"))
+        progress = Progress.load(tmp_path)
+        progress.mark_done("create_branches")
+        progress.save(tmp_path)
+
+        assert work.begin_run(args(tmp_path, issue_n="561", step_done="move_on_gate")) is True
+        after = Progress.load(tmp_path)
+        assert not after.is_done("create_branches") and after.get("_run") == "start:561"
 
     def test_progress_written_before_runs_were_recorded_is_not_inherited(self, tmp_path):
         (tmp_path / ".work-progress").write_text("branch_name=done\ncreate_branches=done\n")

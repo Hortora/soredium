@@ -1,3 +1,6 @@
 requests
 pytest
+pytest-asyncio
+pytest-xdist
 PyYAML
+textual>=0.80.0

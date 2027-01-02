@@ -37,9 +37,10 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-_lib = Path.home() / ".claude" / "lib"
-if _lib.exists():
-    sys.path.insert(0, str(_lib))
+for _lib in (Path.home() / ".claude" / "lib", Path(__file__).resolve().parent.parent / "scripts"):
+    if (_lib / "worklog.py").is_file():
+        sys.path.insert(0, str(_lib))
+        break
 try:
     import worklog as _wl
 except ImportError:
