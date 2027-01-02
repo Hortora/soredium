@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <rect width="760" height="300" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">After a rebase, where does the branch's own work begin?</text>
+  <line x1="90" y1="140" x2="660" y2="140" stroke="#888" stroke-width="2"/>
+  <circle cx="110" cy="140" r="13" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+  <circle cx="240" cy="140" r="13" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/>
+  <circle cx="370" cy="140" r="13" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/>
+  <circle cx="520" cy="140" r="13" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <circle cx="650" cy="140" r="13" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="110" y="112" text-anchor="middle" fill="#546e7a">recorded start</text>
+  <text x="305" y="112" text-anchor="middle" fill="#ef6c00">other people's landed commits</text>
+  <text x="370" y="174" text-anchor="middle" fill="#555">main</text>
+  <text x="585" y="112" text-anchor="middle" fill="#1565c0">this branch</text>
+
+  <line x1="136" y1="212" x2="664" y2="212" stroke="#c62828" stroke-width="3"/>
+  <text x="400" y="204" text-anchor="middle" font-weight="600" fill="#c62828">before: squashes all four into one</text>
+  <line x1="506" y1="256" x2="664" y2="256" stroke="#2e7d32" stroke-width="3"/>
+  <text x="585" y="248" text-anchor="middle" font-weight="600" fill="#2e7d32">after: only its own</text>
+</svg>

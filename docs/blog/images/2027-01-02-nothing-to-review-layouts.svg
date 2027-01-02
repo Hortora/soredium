@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <rect width="760" height="330" fill="#ffffff"/>
+  <text x="380" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1a1a2e">"Skip the repo whose path is the workspace's path"</text>
+  <line x1="380" y1="48" x2="380" y2="310" stroke="#ddd" stroke-width="1.5"/>
+  <text x="195" y="68" text-anchor="middle" font-weight="600" fill="#2e7d32">Two repos</text>
+  <text x="565" y="68" text-anchor="middle" font-weight="600" fill="#c62828">One repo</text>
+
+  <rect x="40" y="88" width="145" height="66" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="112" y="116" text-anchor="middle" font-weight="600">project</text>
+  <text x="112" y="136" text-anchor="middle" fill="#555">the code</text>
+  <rect x="205" y="88" width="145" height="66" rx="6" fill="#fff" stroke="#888" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="277" y="116" text-anchor="middle" font-weight="600">workspace</text>
+  <text x="277" y="136" text-anchor="middle" fill="#555">queue and notes</text>
+  <line x1="112" y1="154" x2="112" y2="196" stroke="#2e7d32" stroke-width="2"/><path d="M106 194 L118 194 L112 204 Z" fill="#2e7d32"/>
+  <text x="112" y="224" text-anchor="middle" font-weight="600" fill="#2e7d32">reviewed</text>
+  <text x="277" y="190" text-anchor="middle" fill="#777">skipped, rightly</text>
+  <text x="195" y="284" text-anchor="middle" font-weight="600" fill="#2e7d32">unreviewed code is stopped</text>
+
+  <rect x="455" y="88" width="220" height="66" rx="6" fill="#e3f2fd" stroke="#c62828" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="565" y="116" text-anchor="middle" font-weight="600">project = workspace</text>
+  <text x="565" y="136" text-anchor="middle" fill="#555">the code, with the notes inside</text>
+  <text x="565" y="190" text-anchor="middle" fill="#c62828">skipped</text>
+  <text x="565" y="224" text-anchor="middle" font-weight="600" fill="#c62828">"nothing needs review"</text>
+  <text x="565" y="284" text-anchor="middle" font-weight="600" fill="#c62828">wip commits land and are published</text>
+</svg>
