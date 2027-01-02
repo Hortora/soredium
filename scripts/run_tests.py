@@ -62,6 +62,8 @@ INTEGRATION_SUITES = [
     "tests/test_work_pipeline.py",
     "tests/test_canonical_sync.py",
     "tests/test_landed_check.py",
+    "tests/test_area_backup.py",
+    "tests/test_slot_backup_setup.py",
 ]
 
 

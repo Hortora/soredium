@@ -295,7 +295,6 @@ def test_commit_scaffold_happy_path(workspace_repo):
     )
     assert result.returncode == 0
     assert "COMMITTED=yes" in result.stdout
-    assert "BACKED_UP=refs/backup/" in result.stdout
     assert "PUSHED" not in result.stdout
 
     # Verify commit message

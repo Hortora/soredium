@@ -1,36 +1,26 @@
 #!/usr/bin/env python3
-"""Bring existing slots and workspace repos onto the canonical backup path (#515).
+"""Take existing slots off the old backup hook and off their GitHub remotes (#515, #729).
 
     slot_backup_setup.py hooks <family-root> [--apply]
-        Every slot clone under <family-root>/slots/<N>/ whose post-commit hook is
-        the old "git push -u origin HEAD || true" gets the backup hook instead
-        (work-slot/slot_git.py install_post_commit_hook). A clone with no hook
-        gets one. A custom hook is left alone. A clone that cannot name its
-        canonical repo is left alone and reported: the backup would fail on
-        every commit.
-
-    slot_backup_setup.py remotes <root> [owner=<name>] [--apply]
-        Every workspace repo (a git repo holding a .workspace marker) under
-        <root> that has exactly one remote gets `soredium.backupRemote` set to
-        it, so slot backups of that repo also leave the machine. Repos with a
-        fork already send backups there and are not touched. With owner=<name>
-        only remotes owned by that GitHub account are set; the rest are
-        reported as OTHER_OWNER and left, so working branches are never sent
-        to a remote other people share.
+        Removes the post-commit backup hook from every slot and permanent clone,
+        archived slots included, and the failure marker it left. Branches are
+        pulled into the area store instead (project/area_backup.py). Only the two
+        hooks soredium itself installed are removed; any other is left alone.
+        Refuses until the area store's timer has run, so that no clone is ever
+        without both.
 
     slot_backup_setup.py detach <family-root> [--apply]
         Every slot clone under <family-root>/slots/<N>/ loses its GitHub remotes,
         so the only place its work can go is its canonical repo. Before a remote
-        is removed, every local branch of the clone is copied into the canonical
-        repo (refs/backup/<slot>/<branch>); if any copy fails the clone is left
-        exactly as it is. A clone whose `origin` is a local path to its canonical
-        repo and that has no `local` remote gets `origin` renamed to `local`.
-        Remotes that are local paths or non-GitHub URLs are kept. A clone that
-        cannot name a canonical repo is left alone and reported.
+        is removed, every branch of the clone is copied into the area store; if
+        any copy fails the clone is left exactly as it is. A clone whose `origin`
+        is a local path to its canonical repo and that has no `local` remote gets
+        `origin` renamed to `local`. Remotes that are local paths or non-GitHub
+        URLs are kept. A clone that cannot name a canonical repo is left alone
+        and reported.
 
 Without --apply nothing is changed: each line says what would be done.
-Output is one KEY=value line per repo and a SUMMARY line. Remote URLs are
-printed without any credentials embedded in them.
+Output is one KEY=value line per repo and a SUMMARY line.
 """
 from __future__ import annotations
 
@@ -44,11 +34,14 @@ for _sub in ("project", "work-slot"):
     if str(_root / _sub) not in sys.path:
         sys.path.insert(0, str(_root / _sub))
 
+import area_backup  # noqa: E402
 import canonical_sync  # noqa: E402
-import slot_git  # noqa: E402
 
-OLD_HOOK = slot_git._OLD_PUSH_HOOK
-BACKUP_KEY = "soredium.backupRemote"
+PUSH_HOOK = "#!/bin/sh\ngit push -u origin HEAD 2>/dev/null || true\n"
+BACKUP_HOOK = re.compile(
+    r"#!/bin/sh\n# soredium slot backup hook: [^\n]*\n"
+    r"python3 '[^'\n]*canonical_sync\.py' backup [^\n]*\n?")
+FAILURE_MARKER = "soredium-backup-failed"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -56,27 +49,12 @@ def _git(repo: Path, *args: str) -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def safe_url(url: str) -> str:
-    """The URL with any user, password or token removed."""
-    return re.sub(r"(?<=://)[^/@]*@", "", url)
-
-
-def url_owner(url: str) -> str:
-    """The account a GitHub-style URL belongs to, "" when it cannot be read."""
-    match = re.search(r"[:/]([^/:@]+)/[^/]+?(?:\.git)?/?$", safe_url(url))
-    return match.group(1) if match else ""
-
-
 def hook_state(clone: Path) -> str:
     hook = clone / ".git" / "hooks" / "post-commit"
     if not hook.exists():
         return "missing"
     text = hook.read_text()
-    if text == OLD_HOOK:
-        return "old"
-    if "canonical_sync.py" in text and " backup " in text:
-        return "current"
-    return "custom"
+    return "ours" if text == PUSH_HOOK or BACKUP_HOOK.fullmatch(text) else "custom"
 
 
 def slot_clones(family_root: Path) -> list[Path]:
@@ -90,30 +68,39 @@ def slot_clones(family_root: Path) -> list[Path]:
             if (clone / ".git").is_dir()]
 
 
+def hooked_repos(family_root: Path) -> list[Path]:
+    """Every repo of every slot, archived slot and permanent clone."""
+    found = []
+    for areas in ("slots", "slots/attic", "clone"):
+        directory = family_root / areas
+        for area in sorted(directory.iterdir()) if directory.is_dir() else []:
+            if area.is_dir() and not area.is_symlink() and area.name != "attic":
+                found += [repo for repo in [area, *sorted(area.iterdir())]
+                          if not repo.is_symlink() and (repo / ".git").is_dir()]
+    return found
+
+
 def cmd_hooks(family_root: Path, apply: bool) -> int:
+    if apply and not area_backup.is_current():
+        print("ERROR=backup_timer_not_running")
+        print("ERROR_DETAIL=the hooks are the only backup until the timer runs: "
+              "area_backup.py timer install")
+        return 1
     counts: dict[str, int] = {}
-    for clone in slot_clones(family_root):
-        label = f"{clone.parent.name}/{clone.name}"
+    for clone in hooked_repos(family_root):
         state = hook_state(clone)
-        if state in ("old", "missing"):
-            try:
-                canonical_sync.locate(clone)
-            except canonical_sync.SyncError as error:
-                action = "NO_CANONICAL"
-                print(f"{action}={label} hook={state} detail={error.detail}")
-                counts[action] = counts.get(action, 0) + 1
-                continue
-            action = "REPLACE" if state == "old" else "INSTALL"
-            if apply:
-                slot_git.install_post_commit_hook(clone)
-                action += "D" if action == "REPLACE" else "ED"
-        elif state == "current":
-            action = "OK"
-        else:
+        if state == "missing":
+            action = "NO_HOOK"
+        elif state == "custom":
             action = "CUSTOM_LEFT"
-        print(f"{action}={label}")
+        else:
+            action = "REMOVED" if apply else "REMOVE"
+        if apply and state != "custom":
+            (clone / ".git" / "hooks" / "post-commit").unlink(missing_ok=True)
+            (clone / ".git" / FAILURE_MARKER).unlink(missing_ok=True)
+        print(f"{action}={clone.relative_to(family_root)}")
         counts[action] = counts.get(action, 0) + 1
-    print("SUMMARY=" + (", ".join(f"{k}:{v}" for k, v in sorted(counts.items())) or "no slot clones"))
+    print("SUMMARY=" + (", ".join(f"{k}:{v}" for k, v in sorted(counts.items())) or "no repos"))
     return 0
 
 
@@ -164,14 +151,10 @@ def cmd_detach(family_root: Path, apply: bool) -> int:
         if rename:
             subprocess.run(["git", "-C", str(clone), "remote", "rename", "origin", "local"],
                            capture_output=True)
-        failed = []
-        for branch in _local_branches(clone):
-            try:
-                canonical_sync.backup(clone, branch)
-            except canonical_sync.SyncError as error:
-                failed.append(f"{branch}: {error.detail}")
+        failed = area_backup.collect(
+            [s for s in area_backup.area_sources(clone.parent) if s.repo == clone])
         if failed:
-            # Nothing is removed from a clone whose work is not safely in canonical.
+            # Nothing is removed from a clone whose work is not safely copied.
             if rename:
                 subprocess.run(["git", "-C", str(clone), "remote", "rename", "local", "origin"],
                                capture_output=True)
@@ -189,67 +172,18 @@ def cmd_detach(family_root: Path, apply: bool) -> int:
     return 0
 
 
-def workspace_repos(root: Path, depth: int = 3) -> list[Path]:
-    found: list[Path] = []
-
-    def walk(directory: Path, remaining: int) -> None:
-        if (directory / ".git").exists():
-            if (directory / ".workspace").exists():
-                found.append(directory)
-        if remaining == 0:
-            return
-        for child in sorted(directory.iterdir()):
-            if child.is_dir() and not child.is_symlink() and not child.name.startswith("."):
-                walk(child, remaining - 1)
-
-    walk(root, depth)
-    return found
-
-
-def cmd_remotes(root: Path, apply: bool, owner: str = "") -> int:
-    counts: dict[str, int] = {}
-    for repo in workspace_repos(root):
-        label = str(repo.relative_to(root)) if repo != root else repo.name
-        remotes = _git(repo, "remote").split()
-        configured = _git(repo, "config", "--get", BACKUP_KEY)
-        if configured:
-            action, detail = "OK", f"remote={configured}"
-        elif len(remotes) == 1:
-            url = safe_url(_git(repo, "remote", "get-url", remotes[0]))
-            action, detail = "SET", f"remote={remotes[0]} url={url}"
-            if owner and url_owner(url).lower() != owner.lower():
-                action = "OTHER_OWNER"
-            elif apply:
-                subprocess.run(["git", "-C", str(repo), "config", BACKUP_KEY, remotes[0]],
-                               capture_output=True, check=True)
-                action = "SET_DONE"
-        elif not remotes:
-            action, detail = "NO_REMOTE", "nothing to back up to"
-        else:
-            mirror = canonical_sync.locate(repo).mirror
-            action, detail = ("FORK", f"remote={mirror}") if mirror else \
-                ("AMBIGUOUS", f"remotes={','.join(remotes)}")
-        print(f"{action}={label} {detail}")
-        counts[action] = counts.get(action, 0) + 1
-    print("SUMMARY=" + (", ".join(f"{k}:{v}" for k, v in sorted(counts.items())) or "no workspace repos"))
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     apply = "--apply" in args
-    owner = next((a[len("owner="):] for a in args if a.startswith("owner=")), "")
-    args = [a for a in args if a != "--apply" and not a.startswith("owner=")]
-    if len(args) != 2 or args[0] not in ("hooks", "remotes", "detach") or not Path(args[1]).is_dir():
-        print("usage: slot_backup_setup.py <hooks|remotes|detach> <directory> [owner=<name>] [--apply]",
+    args = [a for a in args if a != "--apply"]
+    if len(args) != 2 or args[0] not in ("hooks", "detach") or not Path(args[1]).is_dir():
+        print("usage: slot_backup_setup.py <hooks|detach> <family-root> [--apply]",
               file=sys.stderr)
         return 2
     print("MODE=" + ("apply" if apply else "dry-run"))
     if args[0] == "hooks":
         return cmd_hooks(Path(args[1]), apply)
-    if args[0] == "detach":
-        return cmd_detach(Path(args[1]), apply)
-    return cmd_remotes(Path(args[1]), apply, owner)
+    return cmd_detach(Path(args[1]), apply)
 
 
 if __name__ == "__main__":

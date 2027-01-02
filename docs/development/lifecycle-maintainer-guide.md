@@ -20,7 +20,7 @@ Each of these exists because breaking it lost or nearly lost real work.
 4. **No squashing outside the `git-squash` skill.** The ceremony lands a multi-commit branch only when `refs/squash-reviewed/<branch>` equals the branch tip. `close.py` checks this itself, in every layout (#735).
 5. **A read never writes.** Reading the queue, detecting state and resolving context change no file. See `docs/protocols/a-read-never-writes.md`.
 6. **One plan per area of work, at one fixed place, never synced.** `queue_path.queue_dir()` is the only place that decides where it is. Commands take the slot or clone directory, never a file found on disk; writes to any other plan are refused, and every command stops when a second plan has open items. See section 5.
-7. **Nothing is deleted.** Not branches (ask the user, always), not attic slots, not `refs/rescue/*`, not files a clone inherited. Tools keep backups under dated names.
+7. **Nothing is deleted.** Not anything in the area store (6.7). Not branches (ask the user, always), not attic slots, not `refs/rescue/*`, not files a clone inherited. Tools keep backups under dated names.
 8. **A failed step stops; it is never skipped.** A failed commit, land or publish is reported as a failure. Never report success because the next step happened to run.
 9. **Issue references are `owner/repo#N` everywhere**, including commit messages written by hand.
 10. **Claims are observed, not assumed.** Run it, read the output, then say it. If a claim is about git behaviour, reproduce it in a scratch repo first.
@@ -277,7 +277,7 @@ A slot without the marker is refused (`adopt_first`): merging from inside one cl
 | `project/queue_home.py` | medium | `show`, `adopt`, `merge`, `mark` |
 | `project/notes_store.py` | small | `.notes` worktree store; no remotes |
 | `work-slot/plan_manager.py` | large | Queue edits by path: append, activate, mark-done, advance, detect. Older code; writes whatever path it is given |
-| `project/canonical_sync.py` | large | `locate`, `land`, `land_all`, `publish_base`, `follow`, `checked_out`, backup. The only code that moves base branches |
+| `project/canonical_sync.py` | large | `locate`, `land`, `land_all`, `publish_base`, `follow`, `checked_out`. The only code that moves base branches |
 | `work-end/close.py` | large | The ceremony |
 | `work-end/scope.py` | medium | What one `work end` may touch: `covered`, `land`, `publish`, `publish_blog`, `commit_queue` |
 | `work-end/resolve_artifact_dir.py` | small | Resolves `docs/<type>/` paths in the project repo for artifact writes |
@@ -289,6 +289,7 @@ A slot without the marker is refused (`adopt_first`): merging from inside one cl
 | `project/state_assertions.py` | small | Pre-command state assertions (#717): wraps `reconcile.py` detection as hard-stop failures |
 | `project/clone_manager.py` | small | Permanent clones |
 | `work-slot/slot_lifecycle.py` | large | Slot create, archive, restore |
+| `project/area_backup.py` | medium | The area store: collects every branch, reports what has no copy |
 | `project/worktrace.py` | small | The one worklog recorder |
 | `scripts/worklog.py` | medium | The SQLite worklog (`~/.hortora/worklog.db`) |
 | `hooks/push-guard.py` | small | Blocks `git push` from a slot or working branch |
@@ -349,7 +350,9 @@ A branch's own commits start at `branch_base.base_of(repo, branch, base_branch)`
 | `refs/soredium/base/<branch>` | `branch_base.record` | Commit the branch was cut from |
 | `refs/soredium/parent/<branch>` | `branch_base` | Branch it was stacked on |
 | `refs/squash-reviewed/<branch>` | `squash_marker.mark` (via `git-squash`) | Tip that was reviewed |
-| `refs/backup/<clone>/<branch>` | post-commit backup hook | Copy of a clone's branch held in canonical |
+| `refs/areas/<repo path>/<branch>/tip` | `area_backup`, in the area store only | Copy of a branch; see 6.7 |
+| `refs/offsite/...` | `area_backup`, in the area store only | Tip last accepted by the fork |
+| `refs/backup/<clone>/<branch>` | the post-commit hook, until #729 | Old copies held in canonical repos. Nothing writes them now. Never delete. On a fork they are still written, by `area_backup` |
 | `refs/soredium/rewritten/<sha>` | `canonical_sync.settle_base` | Canonical's base branch before its unpublished commits were rebased. Never delete |
 | `refs/rescue/*` | by hand, before history rewrites | Never delete |
 | `.slot`, `.permanent`, `.plan-root`, `.landed`, `.clone-enabled`, `.workspace` | various | Area markers; see sections 2 and 5 |
@@ -369,6 +372,37 @@ A branch's own commits start at `branch_base.base_of(repo, branch, base_branch)`
 Read it with `python3 ~/.claude/skills/project/worktrace.py show limit=40 [action=<name>]`.
 
 Rules: recording never fails the action (one `WARN=worklog_not_recorded` line on stderr); the fixed parameters are positional-only so a detail called `action` or `repo` cannot collide; only functions present in every installed `worklog.py` are called, because an older copy at `~/.claude/lib/worklog.py` may be the one imported.
+
+### 6.7 The area store (backups)
+
+`~/.hortora/area-backup.git` is one bare repo holding a copy of every branch of every area. `project/area_backup.py run` fills it, started every 10 minutes by a launchd timer (`area_backup.py timer install`; log in `~/.hortora/logs/area-backup.log`). It pulls: an area needs no hook, remote or marker, and nothing is written into one.
+
+| Area | Collected |
+|---|---|
+| Slots, permanent clones | Every branch of every repo directly inside, and of the area's own repo, which holds the notes store |
+| Canonical repos, single repos | `notes`, and branches with a base record (those `work start` cut there). Not the rest: one old branch of `casehub/neocortex` is 7 GB |
+| The attic | Not collected. A slot is collected when it is archived, and its refs stay |
+
+- **The ref is the repo's path and the branch**, each escaped by `encode`, so two stores can never share one.
+- **The store only gains.** No prune, no reflog expiry, no object pruning; `core.logAllRefUpdates=always`, because git keeps no reflog for refs outside `refs/heads` by default. The settings are applied before the store appears under its name.
+- **Tips decide, not exit codes.** `collect` compares after fetching.
+- **Every `work` command** collects its own area first and names what is still missing (`BACKUP_MISSING=`), adds failures of other areas from the last run, and says when the timer has not finished for 30 minutes (`BACKUP_NOT_RUNNING=`). `canonical_sync.py status` names areas whose notes have no current copy.
+- **Removing a repo from a slot** collects it first and refuses if that fails. Archiving collects first and warns.
+- **Code goes to the forks** it went to before, as `refs/backup/<area>/<branch>`, when it has not landed, and only to forks of the one owner named with `area_backup.py send-to <owner>`. The owner's rule (2027-01-02): backup copies go to `mdproctor` only, never `casehubio`. Publishing finished work is separate (6.5) and still goes where it always did. The URL is checked, not the remote's name, and with no owner set nothing is sent. Never notes, never a workspace, never a repo without a fork.
+
+To recover a branch, or an older tip of it:
+
+```
+git -C ~/.hortora/area-backup.git for-each-ref refs/areas/<family>/slots/<N>
+git -C ~/.hortora/area-backup.git log -g --oneline refs/areas/<path>/<branch>/tip
+git -C <repo> fetch ~/.hortora/area-backup.git <ref or sha>:refs/heads/<new name>
+```
+
+**What it protects against:** deleted slots, lost or rewritten branches, sessions that go wrong. **What it does not:** losing the disk. The store is on the same computer, and for notes and for repos without a fork there is no other copy. The owner accepted that on 2027-01-02. It is a plain bare repo, so a second copy is one fetch away: `git fetch <store> '+refs/*:refs/*'`.
+
+**Also not covered:** uncommitted and untracked files, stashes, commits on no branch, and shallow clones, which are reported.
+
+`~/.hortora/slot-backup.git` is the copy made by hand on 2027-01-01, attic included. Keep it.
 
 ---
 
@@ -413,7 +447,7 @@ Ordered by how much damage a mistake does.
 9. **Tests that touch real resources.** An environment dict built at module import bypasses per-test isolation. 797 test rows had reached the real worklog before this was found.
 10. **Silent `except Exception: pass`.** `work-start/scaffold.py` still swallows worklog errors this way. Prefer one warning line.
 11. **Message matching on git output.** Git has several wordings for the same condition. Ask git a question (`status --porcelain -- <file>`) instead of matching text.
-12. **Hook-driven side effects.** A global hook dispatcher chains to each repo's `.git/hooks`; post-commit runs the backup hook in clones. Commits made by tools (queue, stamp, notes) pass through commit-msg hooks and need an issue reference or a `no-issue:` line.
+12. **Hook-driven side effects.** A global hook dispatcher chains to each repo's `.git/hooks`; soredium installs no post-commit hook since #729. Commits made by tools (queue, stamp, notes) pass through commit-msg hooks and need an issue reference or a `no-issue:` line.
 
 ---
 
@@ -443,6 +477,8 @@ Read this as a list of mistakes not to repeat.
 | The squash check was moved out of `close.py` into a pipeline step (#599), which skipped "the workspace". In a permanent clone, and in a slot when the session stood in the repo being landed, that was the project: 13 `wip:` commits were published on 2026-12-31 and 6 more on 2027-01-02, and every step said completed (#735) | A rule belongs in the code that acts, with the step before it as a convenience. A step that skips something says what it skipped. Read the last work notes before `work end`: the second time, they already carried the warning |
 | `work done` read the branch, looked for code and checked the branch in the one repo the session stood in (#734). A patch to the installed copy looked in every repo, but a repo without the branch counted as having code, so the guard let empty branches through | Ask which repos have the branch, then ask those. Three commands finish an item (`done`, `wrap`/`end`, and "done" at the move-on gate): all build the call in `_mark_done_command`, so a rule added there holds for each. A failed git command had been read as "yes". Fix the repo, not the installed copy: the next sync overwrites it |
 | `plan_manager.py defer remove=yes` ignored the option it did not know and added the item again, three times (#733) | A command that is given an option it does not know must stop. Only `defer` does so today; the other commands still ignore one silently |
+| Notes were never backed up. The hook built a ref from the folder name, git refuses a ref part that starts with a dot, and the message went past in commit output (#729). On 2027-01-02, 41 of 126 repos in live slots had no hook at all, and 304 of 591 branches had no current copy | A backup that every repo must take part in fails one repo at a time. Pull from one place, and compare what is there with what should be. An exit code is not a comparison: fetching from a shallow clone exits 0 and copies nothing |
+| With a damaged git directory, `git -C <clone>` answered for the slot's own repo around it, so the clone's branches looked like the slot's | Name the git directory outright when the answer must be about one repo |
 | The guard against archiving a slot with work in progress looked only in its clones, after plans had moved to the root and `.notes` | When a file moves, search for every check that looked at its old place: a guard that finds nothing says "safe" |
 
 ---

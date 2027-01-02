@@ -223,6 +223,21 @@ def unpublished_lines(args: dict[str, str]) -> list[str]:
     return lines
 
 
+def backup_lines(args: dict[str, str]) -> list[str]:
+    """Work that has no current copy in the area store, and a timer that stopped (#729).
+
+    On a command's first call. This area is collected first, so what is named
+    here could not be copied; it is not merely newer than the last run.
+    """
+    if args.get("step_done") or not args.get("workspace"):
+        return []
+    try:
+        import area_backup
+        return area_backup.report(args["workspace"], args.get("project") or args["workspace"])
+    except Exception as error:      # a notice must never stop the command it precedes
+        return [f"WARN=backups_not_checked detail={error}"]
+
+
 def apply_clone_guard(args: dict[str, str]) -> tuple[list[str], bool]:
     """Present a decision when work is attempted in a canonical repo of a clone family.
 
@@ -2065,7 +2080,7 @@ def main() -> int:
     if stop:
         trace_stop(args, guard_lines)
         return 0
-    for line in unpublished_lines(args):
+    for line in unpublished_lines(args) + backup_lines(args):
         print(line)
     refused, stop = sequence_branch_check(args)
     for line in refused:

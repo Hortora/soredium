@@ -254,7 +254,7 @@ def create_branches(project: str, workspace: str, branch: str, base: str | None,
 
 
 def commit_scaffold(workspace: str, branch: str) -> int:
-    """Commit scaffold files; the canonical repo keeps a backup of the branch."""
+    """Commit scaffold files. Nothing is pushed."""
     import os
 
     ws_path = Path(workspace)
@@ -290,7 +290,6 @@ def commit_scaffold(workspace: str, branch: str) -> int:
     status_ok, status_out = run_git(workspace, "diff", "--cached", "--quiet")
     if status_ok:
         print("COMMITTED=no_changes")
-        _back_up_branch(workspace, branch)
         return 0
 
     commit_msg = f"init({branch}): scaffold workspace branch"
@@ -300,18 +299,7 @@ def commit_scaffold(workspace: str, branch: str) -> int:
         return 1
 
     print("COMMITTED=yes")
-    _back_up_branch(workspace, branch)
     return 0
-
-
-def _back_up_branch(repo: str, branch: str) -> None:
-    """The canonical repo keeps a copy of the new branch. Nothing is pushed. Never fatal."""
-    cs = _canonical_sync()
-    try:
-        print(f"BACKED_UP={cs.backup(repo, branch)}")
-    except cs.SyncError as error:
-        print("BACKED_UP=no")
-        print(f"WARN={error.detail}")
 
 
 def _canonical_sync():

@@ -134,8 +134,6 @@ def test_push_and_stack_happy_path(workspace_with_stack, clean_git_repo, tmp_pat
 
     assert result.returncode == 0, result.stdout
     assert "STACKED=yes" in result.stdout
-    assert "PROJECT_BACKED_UP=refs/backup/repo/issue-1-test" in result.stdout
-    assert "WORKSPACE_BACKED_UP=refs/backup/workspace/issue-1-test" in result.stdout
     assert "PUSHED" not in result.stdout
 
     # Verify stack entry was added
@@ -189,7 +187,6 @@ def test_push_and_stack_pushes_nothing(workspace_with_stack, clean_git_repo, tmp
     assert _refs(workspace_remote) == ["refs/heads/main"]
     assert subprocess.run(["git", "-C", str(workspace_remote), "rev-parse", "main"],
                           capture_output=True, text=True).stdout.strip() == remote_main
-    assert "refs/backup/repo/issue-2-test" in _refs(project)
 
 
 def test_push_and_stack_no_slug_when_absent(workspace_with_stack, clean_git_repo):
@@ -481,8 +478,6 @@ def test_pause_in_slot_writes_to_original_workspace(slot_clone_setup):
     orig_stack = s["orig_workspace"] / ".pause-stack"
     orig_content = orig_stack.read_text()
     assert "branch: issue-50-feature" in orig_content
-    assert "PROJECT_BACKED_UP=refs/backup/3/issue-50-feature" in result.stdout
-    assert "refs/backup/3/issue-50-feature" in _refs(s["orig_project"])
     merges = subprocess.run(["git", "-C", str(s["orig_workspace"]), "rev-list", "--merges", "--count", "main"],
                             capture_output=True, text=True).stdout.strip()
     assert merges == "0"

@@ -153,26 +153,11 @@ def _commit_leftovers(repo: str, branch: str) -> bool:
     return committed
 
 
-def _back_up(cs, repo: str, branch: str, label: str) -> None:
-    """Ask the canonical repo to keep a copy of the paused branch. Never fatal, never silent."""
-    try:
-        ref = cs.backup(repo, branch)
-        print(f"{label}_BACKED_UP={ref}")
-        if cs.is_clone(repo):
-            try:
-                where = cs.backup_offsite(cs.locate(repo), ref)
-                print(f"{label}_OFFSITE={where}")
-            except cs.SyncError as error:
-                print(f"{label}_OFFSITE=failed")
-                print(f"WARN={error.detail}")
-    except cs.SyncError as error:
-        print(f"{label}_BACKED_UP=no")
-        print(f"WARN={error.detail}")
-
-
 def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_branch: str) -> int:
     """
-    Back the paused branch up, put both checkouts on the base branch, add the stack entry.
+    Put both checkouts on the base branch and add the stack entry.
+
+    The paused branch is copied by the area store (project/area_backup.py), not here.
 
     Nothing is pushed, pulled or stashed, and no checkout but the session's own
     is switched. In a slot clone the stack entry is committed in the clone's
@@ -181,9 +166,6 @@ def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_b
 
     Output:
         STACKED=yes
-        PROJECT_BACKED_UP=<ref>|no      (the canonical repo's copy of the branch)
-        WORKSPACE_BACKED_UP=<ref>|no
-        *_OFFSITE=<remote>|none|failed  (slot clones only)
         LATE_WIP=<repo>                 (leftover changes committed onto the branch)
         WARN=<detail>
     """
@@ -210,9 +192,6 @@ def push_and_stack(workspace: str, project: str, branch: str, issue: str, base_b
 
     _commit_leftovers(project, branch)
     _commit_leftovers(workspace, branch)
-
-    _back_up(cs, project, branch, "PROJECT")
-    _back_up(cs, workspace, branch, "WORKSPACE")
 
     # The session's own checkouts go to the base branch.
     checkout_ok, _ = run_git(project, "checkout", base_branch)

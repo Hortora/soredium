@@ -127,7 +127,8 @@ Local work lifecycle tracking and enriched backlog for what-next recommendations
 | `scripts/worklog_mcp_server.py` | MCP server exposing worklog queries |
 | `scripts/query_worklog.py` | Audit tool for inspecting worklog state |
 | `scripts/migrate_slot_state.py` | Backfill `state:` field in existing .slot files |
-| `scripts/slot_backup_setup.py` | Move existing slot clones and single-remote workspace repos onto the canonical backup path, and remove GitHub remotes from existing slot clones (dry run unless `--apply`) |
+| `project/area_backup.py` | Pulls every branch of every slot and clone, and all notes, into one local store every 10 minutes; names what has no current copy |
+| `scripts/slot_backup_setup.py` | Remove the old backup hook and GitHub remotes from existing slot clones (dry run unless `--apply`) |
 | `scripts/install_linear_pre_push.py` | Replace the old squash-candidate and always-prompt pre-push hooks with the one that checks linear history only (dry run unless `--apply`) |
 
 ## Developer Setup

@@ -56,41 +56,6 @@ def configure_slot_remotes(clone_path: Path, canonical_path: Path) -> dict[str, 
     return {"origin": "", "upstream": "", "local": str(canonical_path)}
 
 
-_OLD_PUSH_HOOK = "#!/bin/sh\ngit push -u origin HEAD 2>/dev/null || true\n"
-
-
-def _canonical_sync_script() -> str:
-    override = os.environ.get("SOREDIUM_CANONICAL_SYNC")
-    if override:
-        return override
-    return str(Path.home() / ".claude" / "skills" / "project" / "canonical_sync.py")
-
-
-def install_post_commit_hook(clone_path: Path) -> None:
-    """Install the post-commit hook that backs every commit up through canonical.
-
-    A slot never pushes. The canonical repo takes a copy of the branch into
-    refs/backup/<slot>/<branch> and sends that ref to the backup remote. A
-    failure is printed to the committer and remembered in the clone's git
-    directory; nothing is redirected away or swallowed.
-
-    The earlier hook, which pushed the branch to origin and hid every failure,
-    is replaced. Any other existing hook is left alone.
-    """
-    hooks_dir = clone_path / ".git" / "hooks"
-    hooks_dir.mkdir(parents=True, exist_ok=True)
-    hook_file = hooks_dir / "post-commit"
-    if hook_file.exists() and hook_file.read_text() != _OLD_PUSH_HOOK:
-        return
-    script = _canonical_sync_script()
-    hook_file.write_text(
-        "#!/bin/sh\n"
-        "# soredium slot backup hook: canonical takes a copy of every commit.\n"
-        f"python3 '{script}' backup \"$(git rev-parse --show-toplevel)\" offsite=yes >/dev/null\n"
-    )
-    hook_file.chmod(0o755)
-
-
 def sync_main(repo_path: str) -> None:
     """Fetch and fast-forward local main so git clone --shared --branch main
     starts from the latest remote state.

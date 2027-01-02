@@ -340,25 +340,17 @@ Read `COMMITTED=yes, SHA=<sha>` from output. If `ERROR=nothing_to_commit` → wa
 
 ### Step 8 — Backup (slot mode)
 
-After committing, check if the repo is inside a slot clone. A slot commit
-must have a copy outside the clone — `git clone --shared` objects live only
-in the clone's `.git/objects/` and are lost if the clone is destroyed. The
-copy is taken by the canonical repo, not pushed by the slot.
-
 ```bash
 python3 ~/.claude/skills/git-commit/commit_exec.py is-slot <project>
 ```
 
-If `IS_SLOT=yes`: **do not push.** A slot never pushes to a remote. The clone's
-post-commit hook has already asked the canonical repo to take a copy of the
-branch. If the commit printed a line starting `soredium: BACKUP FAILED`, show it
-to the user and run the backup again once the cause is fixed:
+If `IS_SLOT=yes`: **do not push.** A slot never pushes to a remote. A timer copies
+every branch of every slot into the area store within ten minutes, and the next
+`work` command names anything it could not copy. To copy this slot at once:
 ```bash
-python3 ~/.claude/skills/project/canonical_sync.py backup <project> offsite=yes
+python3 ~/.claude/skills/project/area_backup.py collect <project>
 ```
-`BACKUP_REF=<ref>` is the copy in the canonical repo on disk;
-`BACKUP_OFFSITE=<remote>` is the copy off the machine (`none` when the repo has
-no backup remote, `failed` when it could not be reached).
+`BACKUP_MISSING=` names a branch with no current copy and why: show it to the user.
 
 If `IS_SLOT=no`: do not push (publishing is `canonical_sync.py publish`, when the user asks).
 
@@ -379,7 +371,7 @@ If `IS_SLOT=no`: do not push (publishing is `canonical_sync.py publish`, when th
 | Subject ends with period | Not conventional commits standard | Remove trailing period |
 | Using past tense ("Added X") | Not imperative mood (wrong mental model for git revert/cherry-pick) | Use "Add X" (command form) |
 | Type `chore` for production code | Wrong semantics | Use `feat`, `fix`, or `refactor` |
-| Pushing from a slot clone | Only the canonical repo publishes; branches pushed from slots are what made audits report false divergence | Never `git push` in a slot. The post-commit hook backs the commit up through canonical; if it prints `BACKUP FAILED`, report it and rerun `canonical_sync.py backup <project> offsite=yes` |
+| Pushing from a slot clone | Only the canonical repo publishes; branches pushed from slots are what made audits report false divergence | Never `git push` in a slot. The area store copies the commit; `area_backup.py collect <project>` does it at once |
 | Wrong type (`refactor` for bug fix) | Misleading git history | `fix` if it was wrong, `refactor` if working |
 | Vague scope (`(skills)`, `(stuff)`) | Unclear what changed, hard to search history | Use specific component name or omit scope entirely |
 | Wrong scope level (too broad/narrow) | Misleading - doesn't match actual change scope | Choose primary affected component, omit if 5+ components |

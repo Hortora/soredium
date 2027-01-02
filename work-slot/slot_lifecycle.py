@@ -51,7 +51,7 @@ from slot_claude import (
 )
 from slot_git import (
     configure_slot_remotes,
-    install_post_commit_hook, sync_main,
+    sync_main,
     _exclude_symlinks,
     _cleanup_inherited_symlinks,
     _repack_broken_alternates,
@@ -164,7 +164,7 @@ def clone_repo_pair(
     """Clone a project repo and its workspace into target_dir.
 
     Clones repo_path into target_dir/<repo_name> with --shared, checks out
-    branch (if non-empty), configures remotes, installs the post-commit hook,
+    branch (if non-empty), configures remotes,
     discovers or uses the provided workspace, and sets up wksp/proj symlinks.
 
     ws_info: None -> auto-discover workspace from repo_path's wksp symlink.
@@ -202,7 +202,6 @@ def clone_repo_pair(
     _cleanup_inherited_symlinks(clone_dest, target_dir)
     _exclude_symlinks(clone_dest)
     configure_slot_remotes(clone_dest, repo_path)
-    install_post_commit_hook(clone_dest)
     path_map[str(repo_path.resolve())] = str(clone_dest)
 
     if m2_dir:
@@ -740,9 +739,28 @@ def remove_repo(family_root: Path, slot_number: int, repo_name: str) -> None:
         print(f"ERROR=uncommitted_changes repo={repo_name}")
         sys.exit(1)
 
+    uncopied = _without_backup(slot_dir, repo_name)
+    if uncopied:
+        print(f"ERROR=not_backed_up repo={repo_name}")
+        for problem in uncopied:
+            print(f"ERROR_DETAIL={problem}")
+        sys.exit(1)
+
     shutil.rmtree(str(clone_dest), ignore_errors=True)
     _update_slot_repos(slot_dir, repo_name, add=False)
     print(f"REMOVED={repo_name} SLOT={slot_number}")
+
+
+def _without_backup(slot_dir: Path, repo_name: str = "") -> list[str]:
+    """Collect a slot's branches into the area store now, before its clones are moved
+    or deleted, and name every branch that could not be copied."""
+    import area_backup
+    try:
+        sources = [s for s in area_backup.area_sources(slot_dir)
+                   if not repo_name or s.repo.name == repo_name]
+        return [str(problem) for problem in area_backup.collect(sources)]
+    except Exception as error:
+        return [f"{slot_dir} reason={error}"]
 
 
 def _update_slot_repos(slot_dir: Path, repo_name: str, add: bool) -> None:
@@ -996,6 +1014,9 @@ def archive_slot(family_root: Path, slot_num: int, force: bool = False,
             if not _tick_epic(epic_repo, epic_num, completed):
                 print("WARN=github_unreachable_for_checkbox_verify")
 
+    for problem in _without_backup(slot_dir):       # an archived slot is not collected
+        print(f"WARN=not_backed_up {problem}")
+
     repacked = _repack_broken_alternates(slot_dir, family_root)
     if repacked:
         print(f"ALTERNATES_REPACKED={repacked}")
@@ -1152,6 +1173,9 @@ def remove_slot(family_root: Path, slot_num: int, force: bool = False,
         print("HINT=run work-end first, or pass --force to archive without .landed check")
         sys.exit(1)
 
+    for problem in _without_backup(slot_dir):       # an archived slot is not collected
+        print(f"WARN=not_backed_up {problem}")
+
     _teardown_isx(slot_dir)
 
     escaped, cwd_offset = _escape_slot_cwd(slot_dir, family_root)
@@ -1207,7 +1231,7 @@ def migrate_remotes(family_root: Path) -> int:
 
     For clones made before slots carried `local`. Clones that still hold GitHub
     remotes alongside `local` are handled by `scripts/slot_backup_setup.py detach`,
-    which backs their branches up into canonical first."""
+    which copies their branches into the area store first."""
     migrated = 0
     for dir_name in (SLOT_DIR_NAME, LEGACY_SLOT_DIR_NAME):
         slots_dir = family_root / dir_name

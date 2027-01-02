@@ -123,8 +123,8 @@ def _verdict(repo, args):
         return None                                  # not a repo: git will say so itself
 
     if _is_slot_clone(repo):
-        return ("this is a slot clone, and a slot never pushes. Its commits are already "
-                "backed up through the canonical repo by the post-commit hook.")
+        return ("this is a slot clone, and a slot never pushes. Its commits are "
+                "copied to the area store by the backup timer (area_backup.py).")
     if flags & {"--all", "--mirror", "--branches"}:
         return "this would push every branch; only the base branch is ever published."
 

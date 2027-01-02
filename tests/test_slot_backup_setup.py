@@ -1,4 +1,4 @@
-"""scripts/slot_backup_setup.py: move existing slots and workspace repos onto the backup path."""
+"""scripts/slot_backup_setup.py: take existing slots off the old hook and off GitHub remotes."""
 from __future__ import annotations
 
 import subprocess
@@ -52,132 +52,68 @@ def lines(capsys) -> list[str]:
     return capsys.readouterr().out.splitlines()
 
 
+BACKUP_HOOK = ("#!/bin/sh\n"
+               "# soredium slot backup hook: canonical takes a copy of every commit.\n"
+               "python3 '/h/.claude/skills/project/canonical_sync.py' backup "
+               "\"$(git rev-parse --show-toplevel)\" offsite=yes >/dev/null\n")
+
+
 class TestHooks:
+    @pytest.fixture(autouse=True)
+    def store(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SOREDIUM_AREAS_ROOT", str(tmp_path))
+        monkeypatch.setenv("SOREDIUM_AREA_STORE", str(tmp_path / "store.git"))
+
     def test_dry_run_reports_and_changes_nothing(self, family, capsys):
         root, clone = family
         old = clone("old")
-        hook(old).write_text(setup.OLD_HOOK)
+        hook(old).write_text(BACKUP_HOOK)
 
         assert setup.main(["hooks", str(root)]) == 0
 
-        out = lines(capsys)
-        assert out[0] == "MODE=dry-run"
-        assert "REPLACE=7/old" in out
-        assert hook(old).read_text() == setup.OLD_HOOK
+        assert lines(capsys)[:2] == ["MODE=dry-run", "REMOVE=slots/7/old"]
+        assert hook(old).read_text() == BACKUP_HOOK
 
-    def test_apply_replaces_old_installs_missing_and_leaves_custom(self, family, capsys):
+    def test_apply_removes_both_soredium_hooks_everywhere_and_nothing_else(self, family, capsys):
         root, clone = family
-        old, missing, custom, current = clone("a-old"), clone("b-missing"), clone("c-custom"), clone("d-current")
-        hook(old).write_text(setup.OLD_HOOK)
+        backup, push, custom, near = clone("a"), clone("b"), clone("c"), clone("d")
+        permanent = init(root / "clone" / "engine" / "engine")
+        archived = init(root / "slots" / "attic" / "3" / "engine")
+        for repo in (backup, permanent, archived):
+            hook(repo).write_text(BACKUP_HOOK)
+        hook(push).write_text(setup.PUSH_HOOK)
         hook(custom).write_text("#!/bin/sh\necho mine\n")
-        setup.slot_git.install_post_commit_hook(current)
-        if hook(missing).exists():
-            hook(missing).unlink()
+        hook(near).write_text(BACKUP_HOOK + "echo mine too\n")
+        marker = backup / ".git" / "soredium-backup-failed"
+        marker.write_text("old failure\n")
+        setup.area_backup.run()
 
         assert setup.main(["hooks", str(root), "--apply"]) == 0
 
-        out = lines(capsys)
-        assert {"REPLACED=7/a-old", "INSTALLED=7/b-missing", "CUSTOM_LEFT=7/c-custom", "OK=7/d-current"} <= set(out)
-        for repo in (old, missing):
-            assert "canonical_sync.py" in hook(repo).read_text()
-            assert "git push" not in hook(repo).read_text()
+        for repo in (backup, push, permanent, archived):
+            assert not hook(repo).exists(), repo
+        assert not marker.exists()
         assert hook(custom).read_text() == "#!/bin/sh\necho mine\n"
-        assert out[-1] == "SUMMARY=CUSTOM_LEFT:1, INSTALLED:1, OK:1, REPLACED:1"
+        assert hook(near).read_text().endswith("echo mine too\n")
+        assert lines(capsys)[-1] == "SUMMARY=CUSTOM_LEFT:2, REMOVED:4"
 
-    def test_clone_with_no_canonical_keeps_its_hook(self, family, capsys):
+    def test_no_hook_is_removed_before_the_timer_has_run(self, family, capsys):
         root, clone = family
-        stray = clone("stray", local=False)
-        hook(stray).write_text(setup.OLD_HOOK)
-
-        setup.main(["hooks", str(root), "--apply"])
-
-        assert any(line.startswith("NO_CANONICAL=7/stray hook=old") for line in lines(capsys))
-        assert hook(stray).read_text() == setup.OLD_HOOK
-
-    def test_attic_and_non_numbered_directories_are_ignored(self, family, capsys):
-        root, _ = family
-        attic = init(root / "slots" / "attic" / "3" / "engine")
-        hook(attic).write_text(setup.OLD_HOOK)
-
-        setup.main(["hooks", str(root), "--apply"])
-
-        assert hook(attic).read_text() == setup.OLD_HOOK
-        assert not any("attic" in line for line in lines(capsys))
-
-
-class TestRemotes:
-    def _workspace(self, path: Path, remotes: dict[str, str]) -> Path:
-        repo = init(path)
-        (repo / ".workspace").write_text("project: x\n")
-        for name, url in remotes.items():
-            g(repo, "remote", "add", name, url)
-        return repo
-
-    def test_single_remote_workspace_gets_it_as_backup_remote(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        repo = self._workspace(root / "fam" / "engine", {"origin": "https://github.com/me/ws.git"})
-
-        setup.main(["remotes", str(root)])
-        assert "SET=fam/engine remote=origin url=https://github.com/me/ws.git" in lines(capsys)
-
-        setup.main(["remotes", str(root), "--apply"])
-        assert any(line.startswith("SET_DONE=fam/engine") for line in lines(capsys))
-        assert g(repo, "config", "--get", "soredium.backupRemote") == "origin"
-
-        setup.main(["remotes", str(root), "--apply"])
-        assert "OK=fam/engine remote=origin" in lines(capsys)
-
-    def test_dry_run_sets_nothing(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        repo = self._workspace(root / "engine", {"origin": "https://github.com/me/ws.git"})
-        setup.main(["remotes", str(root)])
-        assert subprocess.run(["git", "-C", str(repo), "config", "--get", "soredium.backupRemote"],
-                              capture_output=True).returncode != 0
-
-    def test_credentials_in_a_url_are_never_printed(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        self._workspace(root / "engine", {"origin": "https://someone:s3cr3t-token@github.com/me/ws.git"})
-        setup.main(["remotes", str(root)])
-        out = capsys.readouterr().out
-        assert "s3cr3t-token" not in out and "someone" not in out
-        assert "url=https://github.com/me/ws.git" in out
-
-    def test_owner_filter_leaves_other_peoples_remotes_alone(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        mine = self._workspace(root / "mine", {"origin": "https://tok3n@github.com/Me/ws.git"})
-        ssh = self._workspace(root / "ssh", {"origin": "git@github.com:me/other.git"})
-        shared = self._workspace(root / "shared", {"origin": "https://github.com/org/ws.git"})
-
-        setup.main(["remotes", str(root), "owner=me", "--apply"])
-
-        out = lines(capsys)
-        assert any(line.startswith("SET_DONE=mine") for line in out)
-        assert any(line.startswith("SET_DONE=ssh") for line in out)
-        assert "OTHER_OWNER=shared remote=origin url=https://github.com/org/ws.git" in out
-        assert g(mine, "config", "--get", "soredium.backupRemote") == "origin"
-        assert g(ssh, "config", "--get", "soredium.backupRemote") == "origin"
-        assert subprocess.run(["git", "-C", str(shared), "config", "--get", "soredium.backupRemote"],
-                              capture_output=True).returncode != 0
-
-    def test_workspace_with_a_fork_is_left_to_the_default(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        repo = self._workspace(root / "engine", {"origin": "https://github.com/org/ws.git",
-                                                 "fork": "https://github.com/me/ws.git"})
-        setup.main(["remotes", str(root), "--apply"])
-        assert "FORK=engine remote=fork" in lines(capsys)
-        assert subprocess.run(["git", "-C", str(repo), "config", "--get", "soredium.backupRemote"],
-                              capture_output=True).returncode != 0
-
-    def test_repos_without_the_workspace_marker_are_not_touched(self, tmp_path, capsys):
-        root = tmp_path / "public"
-        project = init(root / "project")
-        g(project, "remote", "add", "origin", "https://github.com/org/shared.git")
-        setup.main(["remotes", str(root), "--apply"])
-        assert lines(capsys)[-1] == "SUMMARY=no workspace repos"
+        repo = clone("a")
+        hook(repo).write_text(BACKUP_HOOK)
+        assert setup.main(["hooks", str(root), "--apply"]) == 1
+        assert "ERROR=backup_timer_not_running" in lines(capsys)
+        assert hook(repo).exists()
 
 
 class TestDetach:
-    """Existing slot clones lose their GitHub remotes, after their branches are safe in canonical."""
+    """Existing slot clones lose their GitHub remotes, after their branches are safely copied."""
+
+    @pytest.fixture(autouse=True)
+    def store(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SOREDIUM_AREAS_ROOT", str(tmp_path))
+        monkeypatch.setenv("SOREDIUM_AREA_STORE", str(tmp_path / "store.git"))
+        self.copies = tmp_path / "store.git"
 
     def _slot(self, tmp_path):
         root = tmp_path / "family"
@@ -215,8 +151,9 @@ class TestDetach:
         assert setup.main(["detach", str(root), "--apply"]) == 0
 
         assert g(clone, "remote").split() == ["local"]
-        assert g(canon, "rev-parse", "refs/backup/7/issue-1") == tip
-        assert g(canon, "rev-parse", "refs/backup/7/main") == g(clone, "rev-parse", "main")
+        kept = "refs/areas/family/slots/7/engine"
+        assert g(self.copies, "rev-parse", f"{kept}/issue-1/tip") == tip
+        assert g(self.copies, "rev-parse", f"{kept}/main/tip") == g(clone, "rev-parse", "main")
         assert g(clone, "rev-parse", "issue-1") == tip                  # the work is untouched
         assert g(clone, "rev-parse", "--abbrev-ref", "main@{upstream}") == "local/main"
         assert "DETACHED=7/engine" in capsys.readouterr().out
@@ -224,10 +161,7 @@ class TestDetach:
     def test_nothing_is_removed_when_a_branch_cannot_be_backed_up(self, tmp_path, capsys, monkeypatch):
         root, canon, clone = self._slot(tmp_path)
 
-        def refuse(repo, branch):
-            raise setup.canonical_sync.SyncError("backup_failed", "disk full")
-
-        monkeypatch.setattr(setup.canonical_sync, "backup", refuse)
+        monkeypatch.setattr(setup.area_backup, "_fetch", lambda *a: "disk full")
 
         setup.main(["detach", str(root), "--apply"])
 

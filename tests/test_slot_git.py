@@ -281,57 +281,6 @@ class TestRepackBrokenAlternates:
 
 
 
-class TestInstallPostCommitHook:
-    def test_installs_hook_in_clone(self, tmp_path):
-        """install_post_commit_hook creates an executable post-commit hook."""
-        clone = init_repo(tmp_path / "engine")
-        slot_git.install_post_commit_hook(clone)
-        hook = clone / ".git" / "hooks" / "post-commit"
-        assert hook.exists()
-        assert os.access(hook, os.X_OK)
-
-    def test_hook_backs_up_through_canonical_and_never_pushes(self, tmp_path):
-        """#515: a slot never pushes; canonical takes a copy, and failures are not hidden."""
-        clone = init_repo(tmp_path / "engine")
-        slot_git.install_post_commit_hook(clone)
-        content = (clone / ".git" / "hooks" / "post-commit").read_text()
-        assert "canonical_sync.py" in content and "backup" in content
-        assert "git push" not in content
-        assert "|| true" not in content
-        assert "2>/dev/null" not in content
-
-    def test_old_push_hook_is_replaced(self, tmp_path):
-        clone = init_repo(tmp_path / "engine")
-        hook = clone / ".git" / "hooks" / "post-commit"
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text("#!/bin/sh\ngit push -u origin HEAD 2>/dev/null || true\n")
-        hook.chmod(0o755)
-        slot_git.install_post_commit_hook(clone)
-        assert "git push" not in hook.read_text()
-        assert "canonical_sync.py" in hook.read_text()
-
-    def test_hook_is_idempotent(self, tmp_path):
-        """Calling install twice doesn't duplicate or corrupt the hook."""
-        clone = init_repo(tmp_path / "engine")
-        slot_git.install_post_commit_hook(clone)
-        content1 = (clone / ".git" / "hooks" / "post-commit").read_text()
-        slot_git.install_post_commit_hook(clone)
-        content2 = (clone / ".git" / "hooks" / "post-commit").read_text()
-        assert content1 == content2
-
-    def test_hook_does_not_clobber_existing(self, tmp_path):
-        """If a post-commit hook already exists, don't overwrite it."""
-        clone = init_repo(tmp_path / "engine")
-        hooks_dir = clone / ".git" / "hooks"
-        hooks_dir.mkdir(parents=True, exist_ok=True)
-        existing_hook = hooks_dir / "post-commit"
-        existing_hook.write_text("#!/bin/sh\necho custom\n")
-        existing_hook.chmod(0o755)
-        slot_git.install_post_commit_hook(clone)
-        assert existing_hook.read_text() == "#!/bin/sh\necho custom\n"
-
-
-
 class TestSyncMain:
     def _advance_origin(self, tmp_path, repo):
         """Push a new commit to origin/main from a second clone."""

@@ -53,7 +53,6 @@ from git_util import git
 
 LANDING_REF = "refs/landing"
 STAGING_BRANCH = "publish"
-BACKUP_REF = "refs/backup"
 REWRITTEN_REF = "refs/soredium/rewritten"   # canonical's own commits before they were rebased
 PUBLISH_ATTEMPTS = 3
 LOCK_TIMEOUT = 120.0
@@ -1174,35 +1173,10 @@ def refresh(repo: Path | str, branch: str) -> str:
     return rebase(repo, branch, canon)
 
 
-def _backup_namespace(repo: Path) -> str:
-    return repo.parent.name if (repo.parent / ".slot").exists() else repo.name
-
-
-def backup(repo: Path | str, branch: str) -> str:
-    """Keep a copy of a working branch in canonical. Replaces pushing from a slot.
-
-    Returns the ref it was stored under. Works whatever state canonical is in,
-    because the ref is not a branch.
-    """
-    repo = Path(repo)
-    canon = locate(repo)
-    ref = f"{BACKUP_REF}/{_backup_namespace(repo)}/{branch}"
-    if _same_store(repo, canon):
-        result = git(canon.repo, "update-ref", ref, f"refs/heads/{branch}")
-    else:
-        result = git(canon.repo, "fetch", "-q", str(repo), f"+refs/heads/{branch}:{ref}")
-    if result.returncode != 0 or not _sha(canon.repo, ref):
-        raise SyncError(
-            "backup_failed",
-            f"{canon.repo.name}: cannot back up {branch} from {repo}: {result.stderr.strip()}")
-    return ref
-
-
-BACKUP_FAILED_MARKER = "soredium-backup-failed"
-
-
 def backup_remote(canon: Canonical) -> str:
-    """The remote that receives off-machine copies of working branches, "" for none.
+    """The remote that receives off-machine copies of code branches, "" for none.
+
+    `area_backup` sends them; nothing here does.
 
     `git config soredium.backupRemote <name>` in the canonical repo decides. By
     default it is the fork (the mirror): never a blessed remote other people
@@ -1214,67 +1188,15 @@ def backup_remote(canon: Canonical) -> str:
     return canon.mirror
 
 
-def backup_offsite(canon: Canonical, ref: str) -> str:
-    """Push one backup ref from canonical to the backup remote, under the same name.
-
-    The ref is not a branch, so it does not show up as one. Returns the remote
-    name, "none" when there is nowhere to send it; raises when the push fails.
-    """
-    remote = backup_remote(canon)
-    if not remote:
-        return "none"
-    result = git(canon.repo, "push", "-q", remote, f"+{ref}:{ref}", timeout=60)
-    if result.returncode != 0:
-        raise SyncError(
-            "backup_offsite_failed",
-            f"{canon.repo.name}: backup of {ref} was not copied to {remote}: "
-            f"{result.stderr.strip()}")
-    return remote
-
-
-def _backup_marker(repo: Path) -> Path:
-    return _git_dir(repo) / BACKUP_FAILED_MARKER
-
-
-def _run_backup(repo: Path, offsite: bool) -> int:
-    """The post-commit hook's entry: back up the checked-out branch, hide nothing."""
-    marker = _backup_marker(repo)
-    branch = _out(repo, "symbolic-ref", "-q", "--short", "HEAD")
-    if not branch:
-        print("BACKUP_REF=none")
-        return 0
-    try:
-        ref = backup(repo, branch)
-        print(f"BACKUP_REF={ref}")
-        where = backup_offsite(locate(repo), ref) if offsite else "skipped"
-        print(f"BACKUP_OFFSITE={where}")
-    except SyncError as error:
-        if error.code == "backup_offsite_failed":
-            print("BACKUP_OFFSITE=failed")
-        else:
-            print(f"ERROR={error.code}")
-            print(f"ERROR_DETAIL={error.detail}")
-        print(f"soredium: BACKUP FAILED for {repo.name}:{branch} - {error.detail}",
-              file=sys.stderr)
-        marker.write_text(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {branch}: {error.detail}\n")
-        return 1
-    if marker.exists():
-        marker.unlink()
-    return 0
-
-
 # --- command line ---
 
 def main(argv: Optional[list[str]] = None) -> int:
-    """canonical_sync.py status <repo> | publish <repo> | backup <repo> [offsite=yes]"""
+    """canonical_sync.py status <repo> | publish <repo>"""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) < 2 or args[0] not in ("status", "publish", "backup"):
-        print("usage: canonical_sync.py <status|publish|backup> <repo> [offsite=yes]",
-              file=sys.stderr)
+    if len(args) < 2 or args[0] not in ("status", "publish"):
+        print("usage: canonical_sync.py <status|publish> <repo>", file=sys.stderr)
         return 2
     command, repo = args[0], Path(args[1])
-    if command == "backup":
-        return _run_backup(repo, "offsite=yes" in args[2:])
     try:
         canon = locate(repo)
         if command == "status":
@@ -1287,9 +1209,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             br = backup_remote(canon)
             if br:
                 print(f"  backup remote: {br}")
-            marker = _backup_marker(repo)
-            if marker.exists():
-                print(f"  backup failed: {marker.read_text().strip()}")
+            import area_backup
+            for problem in area_backup.notes_without_backup():
+                print(f"  notes not backed up: {problem.source} ({problem.detail})")
             return 0
         result = publish_base(repo)
         repo_name = canon.repo.name

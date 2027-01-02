@@ -183,6 +183,13 @@ many commits. `behind=M` means GitHub also has commits that repo lacks; the
 next `work end` brings the two together before it lands anything. `work end`
 publishes its own repos; otherwise never publish without the user saying so.
 
+**`BACKUP_MISSING=<area> branch=<name> reason=<why>`** — on a command's first
+call: a branch with no current copy in the area store. Tell the user in one
+sentence which branch and why. It does not stop the command.
+**`BACKUP_NOT_RUNNING=<detail>`** — the backup timer has stopped or was never
+installed, so new work in other slots and clones is not being copied. Say so and
+offer `python3 ~/.claude/skills/project/area_backup.py timer install`.
+
 **`ACTION=user_input`** — A judgment step failed repeatedly. Report
 `STEP=`, `REASON=` and `ATTEMPTS=` to the user and ask what to do.
 

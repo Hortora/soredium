@@ -107,16 +107,13 @@ class TestCreateClone:
         remotes = _git(ws, "remote").stdout.strip().split()
         assert remotes == [], f"workspace has unexpected remotes: {remotes}"
 
-    def test_post_commit_hook_installed(self, family_with_repo):
-        """Test 3: post-commit backup hook is installed in project clone."""
+    def test_no_hook_is_installed(self, family_with_repo):
+        """Test 3: backups are pulled (#729); a clone needs no hook for them."""
         family, canonical = family_with_repo
         from clone_manager import create_clone
         create_clone(family, "engine")
         hook = family / "clone" / "engine" / "engine" / ".git" / "hooks" / "post-commit"
-        assert hook.exists()
-        assert hook.stat().st_mode & 0o111
-        content = hook.read_text()
-        assert "canonical_sync" in content
+        assert not hook.exists()
 
     def test_proj_wksp_symlinks(self, family_with_repo):
         """Test 4: proj/ and wksp/ links resolve to each other inside the clone."""
